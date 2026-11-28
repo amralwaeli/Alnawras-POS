@@ -36,6 +36,20 @@ describe('shift report', () => {
     expect(value(lines, 'Bills paid')).toBe('12');
   });
 
+  it('lists online-transfer pay-outs without taking them off the expected cash', () => {
+    const online = shiftReportLines({
+      businessName: 'B', openedBy: 'A', closedBy: 'A', openedAt: new Date(), closedAt: new Date(),
+      openingCash: 100, countedCash: 170, debtCash: 0, sales: { revenue: 100, discount: 0, orders: 1, byMethod: { cash: 100 } },
+      paidOut: [{ category: 'supplies', description: 'Gas', amount: 30, payment_method: 'cash' },
+        { category: 'supplies', description: 'Meat supplier', amount: 250, payment_method: 'transfer' }],
+    });
+    expect(value(online, 'Expected cash')).toBe('RM 170.00');   // 100 + 100 - 30 cash; the 250 transfer not
+    expect(value(online, '- Paid out')).toBe('RM 30.00');
+    expect(online.some((l: any) => l.text === 'PAID ONLINE (NOT FROM DRAWER)')).toBe(true);
+    expect(online.some((l: any) => l.text === '  Meat supplier')).toBe(true);
+    expect(value(online, 'Total paid online')).toBe('RM 250.00');
+  });
+
   it('takes cash refunds off the expected cash, not card refunds, and lists every refund', () => {
     const withRefunds = shiftReportLines({
       businessName: 'B', openedBy: 'A', closedBy: 'A', openedAt: new Date(), closedAt: new Date(),

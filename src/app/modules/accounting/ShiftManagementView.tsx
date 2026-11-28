@@ -20,14 +20,17 @@ export function shiftReportLines(r: {
   businessName: string; openedBy: string; closedBy: string; openedAt: Date; closedAt: Date;
   openingCash: number; countedCash: number; debtCash: number;
   sales: { revenue: number; discount: number; orders: number; byMethod: Record<string, number> };
-  paidOut: { category: string; description: string; amount: number; employee_name?: string | null }[];
+  /** Drawer pay-outs, plus transfer ones (payment_method 'transfer') that never touched the drawer. */
+  paidOut: { category: string; description: string; amount: number; employee_name?: string | null; payment_method?: string | null }[];
   /** Refunds made during the shift; only CASH ones came out of the drawer. */
   refunds?: { bill: string | null; method: string; amount: number; reason: string }[];
 }): PrintLine[] {
   const when = (d: Date) => d.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true });
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   const cashSales = r.sales.byMethod.cash ?? 0;
-  const paidOutTotal = r.paidOut.reduce((s, e) => s + e.amount, 0);
+  const drawerOut = r.paidOut.filter(e => e.payment_method !== 'transfer');
+  const onlineOut = r.paidOut.filter(e => e.payment_method === 'transfer');
+  const paidOutTotal = drawerOut.reduce((s, e) => s + e.amount, 0);
   const refunds = r.refunds ?? [];
   const cashRefunds = refunds.filter(f => f.method === 'cash').reduce((s, f) => s + f.amount, 0);
   const expected = r.openingCash + cashSales + r.debtCash - paidOutTotal - cashRefunds;
@@ -55,14 +58,18 @@ export function shiftReportLines(r: {
     { text: 'Counted cash', value: fmt(r.countedCash), style: 'bold' },
     { text: 'Difference', value: fmt(r.countedCash - expected), style: 'large' },
   ];
-  if (r.paidOut.length) {
-    lines.push('rule', { text: 'PAID OUT FROM DRAWER', style: 'bold' });
-    for (const e of r.paidOut) {
+  const listPaidOut = (title: string, items: typeof r.paidOut) => {
+    if (!items.length) return;
+    lines.push('rule', { text: title, style: 'bold' });
+    for (const e of items) {
       const who = e.employee_name ? `${cap(e.category)}: ${cleanPrintText(e.employee_name)}` : cap(e.category);
       lines.push({ text: who, value: fmt(e.amount) });
       if (e.description && e.description !== 'Salary / advance') lines.push({ text: `  ${cleanPrintText(e.description)}` });
     }
-  }
+  };
+  listPaidOut('PAID OUT FROM DRAWER', drawerOut);
+  listPaidOut('PAID ONLINE (NOT FROM DRAWER)', onlineOut);
+  if (onlineOut.length) lines.push({ text: 'Total paid online', value: fmt(onlineOut.reduce((s, e) => s + e.amount, 0)), style: 'bold' });
   if (refunds.length) {
     lines.push('rule', { text: 'REFUNDS', style: 'bold' });
     for (const f of refunds) {
@@ -129,8 +136,8 @@ export function ShiftManagementView() {
       .eq('kind', 'payment').eq('method', 'cash').gte('created_at', currentShift!.opened_at);
     // Money paid out of the drawer during the shift (salary advances, small purchases).
     const { data: paidOut, error: expErr } = await supabase.from('expenses')
-      .select('category, description, amount, employee_name')
-      .eq('branch_id', currentUser!.branchId).eq('from_drawer', true).gte('created_at', currentShift!.opened_at)
+      .select('category, description, amount, employee_name, payment_method')
+      .eq('branch_id', currentUser!.branchId).or('from_drawer.eq.true,payment_method.eq.transfer').gte('created_at', currentShift!.opened_at)
       .order('created_at');
     // Refunds made during the shift (migration 0059); cash ones left the drawer.
     const { data: refundRows, error: refErr } = await supabase.from('refunds')
@@ -284,19 +291,20 @@ export function ShiftManagementView() {
   );
 }
 
-/** Cash taken out of the drawer during the shift: salary advances (by employee) and small
- *  purchases. Saved as expenses paid from the drawer; the shift report subtracts them. */
+/** Money paid out during the shift: salary advances (by employee) and small purchases, either
+ *  cash from the drawer (the shift report subtracts it) or an online transfer (listed only). */
 function PayOutCard({ shift }: { shift: Shift }) {
   const { currentUser, users } = usePOS();
   const staff = users.filter(u => u.status === 'active' && u.role !== 'admin').sort((a, b) => a.name.localeCompare(b.name));
-  const [list, setList] = useState<{ id: string; category: string; description: string; amount: number; employee_name?: string | null }[]>([]);
+  const [list, setList] = useState<{ id: string; category: string; description: string; amount: number; employee_name?: string | null; payment_method?: string | null }[]>([]);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ category: 'salary', employeeId: '', amount: '', note: '' });
+  const blank = { category: 'salary', employeeId: '', amount: '', note: '', method: 'cash' as 'cash' | 'transfer' };
+  const [form, setForm] = useState(blank);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    supabase.from('expenses').select('id, category, description, amount, employee_name')
-      .eq('branch_id', shift.branch_id).eq('from_drawer', true).gte('created_at', shift.opened_at).order('created_at')
+    supabase.from('expenses').select('id, category, description, amount, employee_name, payment_method')
+      .eq('branch_id', shift.branch_id).or('from_drawer.eq.true,payment_method.eq.transfer').gte('created_at', shift.opened_at).order('created_at')
       .then(({ data }) => setList((data ?? []).map((e: any) => ({ ...e, amount: Number(e.amount) }))));
   }, [shift.id]);
 
@@ -310,12 +318,13 @@ function PayOutCard({ shift }: { shift: Shift }) {
     setSaving(true);
     const res = await addExpense({
       category: form.category, description, amount, date: localDateStr(new Date()),
-      employee: employee && { id: employee.id, name: employee.name }, fromDrawer: true,
+      employee: employee && { id: employee.id, name: employee.name },
+      fromDrawer: form.method === 'cash', paymentMethod: form.method,
     }, currentUser!);
     setSaving(false);
     if (!res.success) return toast.error(friendlyError(res.error));
-    setList(l => [...l, { id: res.expense!.id, category: form.category, description, amount, employee_name: employee?.name }]);
-    setForm({ category: 'salary', employeeId: '', amount: '', note: '' });
+    setList(l => [...l, { id: res.expense!.id, category: form.category, description, amount, employee_name: employee?.name, payment_method: form.method }]);
+    setForm(blank);
     setOpen(false);
     toast.success('Paid out recorded');
   };
@@ -324,7 +333,7 @@ function PayOutCard({ shift }: { shift: Shift }) {
   return (
     <div className="bg-white rounded-[32px] border border-gray-100 p-5 sm:p-8 shadow-sm space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-bold text-gray-900">Paid out from drawer</h3>
+        <h3 className="font-bold text-gray-900">Paid out</h3>
         <button onClick={() => setOpen(o => !o)} className="min-h-11 px-4 rounded-xl bg-gray-900 text-white text-sm font-bold">
           {open ? 'Cancel' : 'Pay out'}
         </button>
@@ -347,6 +356,14 @@ function PayOutCard({ shift }: { shift: Shift }) {
             onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} className={input} />
           <input type="text" placeholder={form.category === 'salary' ? 'Note (optional)' : 'What was it for?'} value={form.note}
             onChange={e => setForm(f => ({ ...f, note: e.target.value }))} className={input} />
+          <div role="group" aria-label="Paid by" className="grid grid-cols-2 gap-2">
+            {([['cash', 'Cash from drawer'], ['transfer', 'Online transfer']] as const).map(([m, label]) => (
+              <button key={m} type="button" aria-pressed={form.method === m} onClick={() => setForm(f => ({ ...f, method: m }))}
+                className={`min-h-11 px-3 rounded-xl text-sm font-bold border ${form.method === m ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
           <button onClick={save} disabled={saving} className="w-full min-h-11 rounded-xl bg-emerald-600 text-white font-bold disabled:opacity-50">
             {saving ? 'Saving…' : 'Save'}
           </button>
@@ -359,6 +376,7 @@ function PayOutCard({ shift }: { shift: Shift }) {
               <span className="min-w-0 break-words" dir="auto">
                 <b className="capitalize">{e.category}</b>{e.employee_name ? `: ${e.employee_name}` : ''}
                 {e.description !== 'Salary / advance' && <span className="text-gray-500"> — {e.description}</span>}
+                {e.payment_method === 'transfer' && <span className="ml-2 px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 text-xs font-bold">Online</span>}
               </span>
               <span className="shrink-0 font-bold">{fmt(e.amount)}</span>
             </div>

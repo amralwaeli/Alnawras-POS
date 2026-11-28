@@ -3,7 +3,7 @@ import type { Expense, User } from '../models/types';
 
 /** Saves one expense (Accounting screen, and the cashier's "Pay out from drawer"). */
 export async function addExpense(
-  input: { category: string; description: string; amount: number; date: string; employee?: { id: string; name: string }; fromDrawer: boolean },
+  input: { category: string; description: string; amount: number; date: string; employee?: { id: string; name: string }; fromDrawer: boolean; paymentMethod?: 'cash' | 'transfer' },
   user: User,
 ): Promise<{ success: boolean; expense?: Expense; error?: string }> {
   const id = `exp-${crypto.randomUUID()}`;
@@ -20,6 +20,7 @@ export async function addExpense(
     employee_id: input.employee?.id ?? null,
     employee_name: input.employee?.name ?? null,
     from_drawer: input.fromDrawer,
+    ...(input.paymentMethod && { payment_method: input.paymentMethod }),
   }]);
   if (error) return { success: false, error: error.message };
   return {

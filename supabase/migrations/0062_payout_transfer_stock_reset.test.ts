@@ -19,7 +19,7 @@ const expense = (id: string, method: string | null) => asA(() => fails(db,
    VALUES ($1, 'A', 'pay-out', 5, 'u1', 'Sara', false, $2)`, [id, method]));
 
 beforeAll(async () => {
-  db = await makeDb();
+  db = await makeDb('0062_payout_transfer_stock_reset.sql');
   await db.exec(`
     INSERT INTO organizations(id, name) VALUES ('o', 'O');
     INSERT INTO branches(id, org_id, name) VALUES ('A', 'o', 'A'), ('B', 'o', 'B');

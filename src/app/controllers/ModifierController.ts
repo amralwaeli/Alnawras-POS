@@ -20,6 +20,8 @@ export interface ModifierOptionInput {
   station?: string | null;
   /** After this choice, also ask these groups (migration 0066). */
   followUpGroupIds?: string[];
+  /** After this choice, ask for a note (migration 0069). */
+  askNote?: boolean;
 }
 
 export interface ModifierGroupInput {
@@ -177,6 +179,7 @@ export class ModifierController {
       is_default: !!o.isDefault,
       station: o.station || null,
       follow_up_group_ids: o.followUpGroupIds ?? [],
+      ask_note: !!o.askNote,
       display_order: i,
     }));
     const { error } = await supabase.from('modifier_options').insert(rows);

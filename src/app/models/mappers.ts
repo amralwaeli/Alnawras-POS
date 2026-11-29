@@ -156,6 +156,7 @@ export const mapModifierOption = (row: any): ModifierOption => ({
   displayOrder: row.display_order ?? 0,
   station: row.station ?? null,
   followUpGroupIds: row.follow_up_group_ids ?? [],
+  askNote: row.ask_note ?? false,
 });
 
 export const mapModifierGroup = (row: any): ModifierGroup => ({

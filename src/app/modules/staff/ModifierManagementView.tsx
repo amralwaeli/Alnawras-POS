@@ -13,9 +13,9 @@ import { ModifierController } from '../../controllers/ModifierController';
 import type { ModifierGroup } from '../../models/types';
 import { friendlyError } from '../../../lib/errors';
 
-interface OptionRow { name: string; addOnPrice: string; isDefault: boolean; station: string; followUpGroupIds: string[] }
+interface OptionRow { name: string; addOnPrice: string; isDefault: boolean; station: string; followUpGroupIds: string[]; askNote: boolean }
 
-const emptyOption = (): OptionRow => ({ name: '', addOnPrice: '0', isDefault: false, station: '', followUpGroupIds: [] });
+const emptyOption = (): OptionRow => ({ name: '', addOnPrice: '0', isDefault: false, station: '', followUpGroupIds: [], askNote: false });
 
 export function ModifierManagementView() {
   const { products, currentUser } = usePOS();
@@ -65,7 +65,7 @@ export function ModifierManagementView() {
     setType(g.type);
     setPrintDefault(g.printDefault !== false);
     setOptions(g.options.length
-      ? g.options.map(o => ({ name: o.name, addOnPrice: String(o.addOnPrice), isDefault: o.isDefault, station: o.station ?? '', followUpGroupIds: o.followUpGroupIds ?? [] }))
+      ? g.options.map(o => ({ name: o.name, addOnPrice: String(o.addOnPrice), isDefault: o.isDefault, station: o.station ?? '', followUpGroupIds: o.followUpGroupIds ?? [], askNote: !!o.askNote }))
       : [emptyOption()]);
     setLinkedIds(new Set(g.productIds ?? []));
     setProductSearch('');
@@ -122,6 +122,7 @@ export function ModifierManagementView() {
         station: o.station || null,
         // Groups deleted since are dropped.
         followUpGroupIds: o.followUpGroupIds.filter(id => otherGroups.some(g => g.id === id)),
+        askNote: o.askNote,
       })),
       printDefault,
       productIds: Array.from(linkedIds) as string[],
@@ -302,6 +303,11 @@ export function ModifierManagementView() {
                           </div>
                         </fieldset>
                       )}
+                      <label className="col-span-full -mt-1 mb-2 flex items-center gap-2 min-h-9 px-2 text-xs text-gray-700">
+                        <input type="checkbox" className="size-4 accent-orange-500"
+                          checked={o.askNote} onChange={() => setOption(i, { askNote: !o.askNote })} />
+                        Ask for a note after choosing
+                      </label>
                     </div>
                   ))}
                 </div>

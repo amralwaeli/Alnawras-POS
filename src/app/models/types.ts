@@ -155,6 +155,8 @@ export interface ModifierOption {
   station?: string | null;
   /** After this choice, also ask these groups (e.g. a free drink → Ice, Sugar); migration 0066. */
   followUpGroupIds?: string[];
+  /** After this choice, ask for a short note (e.g. a free drink); migration 0069. */
+  askNote?: boolean;
   /** Those groups, loaded for ordering surfaces (ModifierController.getGroupsForProducts). */
   followUpGroups?: ModifierGroup[];
 }

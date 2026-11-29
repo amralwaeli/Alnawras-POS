@@ -6,6 +6,8 @@ import type { ModifierGroup, ModifierOption, SelectedModifier } from '../models/
 export type FollowUps = Record<string, Record<string, string>>;
 
 const followGroups = (o: ModifierOption) => o.followUpGroups ?? [];
+/** Choosing this opens a second step: follow-up groups and/or a note (migrations 0066, 0069). */
+const asksMore = (o: ModifierOption) => followGroups(o).length > 0 || !!o.askNote;
 const entry = (g: ModifierGroup, o: ModifierOption): SelectedModifier => ({
   groupId: g.id, groupName: g.name, optionId: o.id, optionName: o.name, price: o.addOnPrice,
   // "Don't print the default choice" groups (migration 0066): Normal ice stays off tickets.
@@ -40,7 +42,7 @@ export function buildChoices(groups: ModifierGroup[], selected: Record<string, S
  * modifier groups linked to a product and returns the chosen options plus the
  * total add-on price. Single-choice groups are required (radio); multiple are
  * optional (checkbox). Defaults are pre-selected. An option with follow-up
- * groups (a set meal's free drink → Ice, Sugar) opens a second step for it.
+ * groups or ask-note (a set meal's free drink) opens a second step for it.
  */
 export function ModifierPickerModal({
   productName,
@@ -62,8 +64,8 @@ export function ModifierPickerModal({
       const set = new Set<string>();
       const defaults = g.options.filter(o => o.isDefault);
       if (g.type === 'single') {
-        // A drink choice (options with follow-ups) starts empty: tapping a drink opens its Ice/Sugar step.
-        const pick = defaults[0] ?? (g.options.some(o => followGroups(o).length) ? undefined : g.options[0]);
+        // A drink choice (options with follow-ups or a note) starts empty: tapping a drink opens its second step.
+        const pick = defaults[0] ?? (g.options.some(asksMore) ? undefined : g.options[0]);
         if (pick) set.add(pick.id);
       } else {
         for (const o of defaults) set.add(o.id);
@@ -80,7 +82,7 @@ export function ModifierPickerModal({
   const [asking, setAsking] = useState<ModifierOption | null>(null);
 
   const ask = (o: ModifierOption) => {
-    if (!followGroups(o).length) return;
+    if (!asksMore(o)) return;
     setFollow(prev => ({ ...prev, [o.id]: prev[o.id] ?? defaultFollowUps(o) }));
     setAsking(o);
   };
@@ -189,10 +191,10 @@ export function ModifierPickerModal({
                               <span className="text-sm font-semibold text-gray-600 whitespace-nowrap shrink-0">+{currency} {o.addOnPrice.toFixed(2)}</span>
                             )}
                           </label>
-                          {isOn && followGroups(o).length > 0 && (
+                          {isOn && asksMore(o) && (
                             <button type="button" onClick={() => ask(o)}
                               className="w-full text-left min-h-11 px-3 text-xs font-semibold text-orange-600">
-                              <span dir="auto">{summary(o)}</span> · Change
+                              {summary(o) && <><span dir="auto">{summary(o)}</span> · </>}Change
                             </button>
                           )}
                         </div>

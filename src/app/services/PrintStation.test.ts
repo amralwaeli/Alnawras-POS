@@ -88,6 +88,14 @@ describe('routeItems', () => {
       expect(PrintService.formatKitchenTicket({}, [{ product_name: 'Tea', quantity: 1, modifiers: [{ optionName: 'Normal', hideOnTicket: true }] }], 'juice')
         .some((l: any) => typeof l === 'object' && l.text.includes('Normal'))).toBe(false);
     });
+
+    it('sends an ask-note drink with no follow-ups to drinks with its note (0069)', () => {
+      const r = routeItems([{ id: 'n', product_name: 'Set Meal', quantity: 1, station: 'kitchen',
+        modifiers: [{ optionId: 'water', optionName: 'Water', groupName: 'Free drink', note: 'no ice' }, { optionId: 'rice', optionName: 'Rice' }],
+        option_stations: { water: 'juice' } }]);
+      expect(r.get('juice')).toEqual([expect.objectContaining({ product_name: 'Water', quantity: 1, notes: 'no ice', modifiers: [] })]);
+      expect(r.get('kitchen')![0].modifiers.map((m: any) => m.optionName)).toEqual(['Rice']);
+    });
   });
 
   it('keeps a plain item at its own station only', () => {

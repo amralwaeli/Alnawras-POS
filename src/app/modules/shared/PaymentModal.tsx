@@ -23,10 +23,12 @@ import { ROLE_PERMISSIONS, permissionsFor } from '../../models/types';
 import { DeviceService } from '../../services/DeviceService';
 import { PrintService, cleanPrintText, type PrintLine, type ReceiptLine } from '../../services/PrintService';
 import { useBranch } from '../../context/BranchContext';
-import { computeTax, presetDiscountAmount, splitDue } from '../../../lib/money';
+import { useOrders } from '../../context/OrdersContext';
+import { computeTax, presetDiscountAmount, splitDue, splitLineQty, withSplitLines, round2, type SplitLine } from '../../../lib/money';
 import QRCode from 'qrcode';
 import { friendlyError } from '../../../lib/errors';
 import { isNativeApp } from '../../../lib/platform';
+import { choicesText } from '../../models/modifierLines';
 
 const NO_RECEIPT_PRINTER = 'No receipt printer set up — add one in Printers (station: Receipts)';
 
@@ -89,9 +91,8 @@ export function buildReceiptLines(o: {
       const name = cleanPrintText(i.productName || i.product_name || 'Item');
       const qty = Number(i.quantity ?? i.qty ?? 1);
       const lineTotal = Number(i.price ?? i.unit_price ?? 0) * qty;
-      const mods = Array.isArray(i.modifiers) && i.modifiers.length
-        ? [{ text: `     + ${i.modifiers.map((m: any) => cleanPrintText(m.optionName || m.option_name || '')).join(', ')}` }]
-        : [];
+      const shown = choicesText(i.modifiers);
+      const mods = shown ? [{ text: `     + ${cleanPrintText(shown)}` }] : [];
       return [{ text: `${qty} x ${name}`, value: fmt(lineTotal) }, ...mods];
     }),
     'rule',
@@ -115,9 +116,8 @@ export function printReceipt(order: any, paymentSummary: string, billNo: string)
     const price  = Number(item.price ?? item.unit_price ?? 0).toFixed(2);
     const qty    = Number(item.quantity ?? item.qty ?? 1);
     const amount = Number(item.subtotal ?? (item.price ?? 0) * qty).toFixed(2);
-    const mods = Array.isArray(item.modifiers) && item.modifiers.length
-      ? `<div class="item-name" style="font-size:11px;color:#777;">${escapeHtml(item.modifiers.map((m: any) => m.optionName || m.option_name || '').join(', '))}</div>`
-      : '';
+    const shown = choicesText(item.modifiers);
+    const mods = shown ? `<div class="item-name" style="font-size:11px;color:#777;">${escapeHtml(shown)}</div>` : '';
     return `<div class="item-block"><div class="item-name">${name}</div>${mods}<div class="item-row"><span></span><span class="right">${price}</span><span class="right">${qty}</span><span class="right">0.00</span><span class="right">${amount}</span></div></div>`;
   }).join('');
 
@@ -394,6 +394,11 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
 
   // ── Split-by-item payment state ("everyone pays for what they ate") ──────
   const [splitSelected, setSplitSelected] = useState<Set<string>>(new Set());
+  // Units chosen per selected line (missing = the whole line); fewer than all splits the line at Pay.
+  const [splitQty, setSplitQty] = useState<Record<string, number>>({});
+  // Lines split here, shown until the live bill (realtime) carries them.
+  const [splitLines, setSplitLines] = useState<SplitLine[]>([]);
+  const { orders: liveOrders } = useOrders();
   const [splitMethod, setSplitMethod] = useState<SimpleMethod>('cash');
   const [splitAmountReceived, setSplitAmountReceived] = useState('');
   const [paidItemIds, setPaidItemIds] = useState<Set<string>>(new Set());
@@ -417,6 +422,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     setLoyaltyDiscount(0);
     setLoyaltyPointsToRedeem(0);
     setSplitSelected(new Set());
+    setSplitQty({});
+    setSplitLines([]);
     setSplitMethod('cash');
     setSplitAmountReceived('');
     setPaidItemIds(new Set());
@@ -447,20 +454,26 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
 
   // Items still owed on this bill — already-paid (via a prior split) or
   // voided items drop out as soon as they're settled.
+  // The bill's items as they are now: the live copy (other tablets, splits) over the snapshot the modal opened with.
+  const liveOrder = liveOrders.find(o => o.id === order?.id);
+  const billItems = useMemo(
+    () => withSplitLines(((liveOrder?.items?.length ? liveOrder.items : order?.items) ?? []) as any[], splitLines),
+    [liveOrder, order, splitLines]);
   const unpaidItems = useMemo(
-    () => ((order?.items ?? []) as any[]).filter(i => !paidItemIds.has(i.id) && !i.paid && i.status !== 'cancelled'),
-    [order, paidItemIds]
+    () => billItems.filter(i => !paidItemIds.has(i.id) && !i.paid && i.status !== 'cancelled'),
+    [billItems, paidItemIds]
   );
   const splitSelectedTotal = useMemo(
-    () => unpaidItems.filter(i => splitSelected.has(i.id)).reduce((s, i) => s + Number(i.price ?? 0) * Number(i.quantity ?? 1), 0),
-    [unpaidItems, splitSelected]
+    () => unpaidItems.filter(i => splitSelected.has(i.id))
+      .reduce((s, i) => s + Number(i.price ?? 0) * splitLineQty(i.quantity ?? 1, splitQty[i.id]), 0),
+    [unpaidItems, splitSelected, splitQty]
   );
   // Once any item is paid (in this window or before), whole-order payment modes
   // are no longer safe — they'd re-charge items another guest already paid for.
-  const lockedToSplit = paidItemIds.size > 0 || ((order?.items ?? []) as any[]).some(i => i.paid && i.status !== 'cancelled');
+  const lockedToSplit = paidItemIds.size > 0 || billItems.some(i => i.paid && i.status !== 'cancelled');
   // The split %: chosen by the cashier until the first payment, then locked to what the server stored.
   const splitPct = lockedToSplit
-    ? (usedSplitPct ?? Number(order?.splitDiscountPct ?? 0))
+    ? (usedSplitPct ?? Number(liveOrder?.splitDiscountPct ?? order?.splitDiscountPct ?? 0))
     : Math.round(Math.min(Math.max(Number(splitPctText) || 0, 0), 100) * 100) / 100;   // server keeps NUMERIC(5,2)
   // What the selected guest actually pays — same as pay_order_items: % off first, then exclusive branch tax.
   const { net: splitSelectedNet, due: splitSelectedDue } = useMemo(
@@ -746,10 +759,29 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     }
 
     setSplitProcessing(true);
+    let didSplit = false;
     try {
+      // Part of a line ("1 of 4"): cut those units off into their own line (0067), then pay that line.
+      const payIds: string[] = [];
+      for (const item of unpaidItems.filter(i => splitSelected.has(i.id))) {
+        const n = splitLineQty(item.quantity ?? 1);
+        const qty = splitLineQty(n, splitQty[item.id]);
+        if (qty >= n) { payIds.push(item.id); continue; }
+        const { data: newId, error: splitErr } = await supabase.rpc('split_order_item', {
+          p_branch_id: currentUser.branchId, p_order_id: order.id, p_item_id: item.id, p_qty: qty,
+        });
+        if (splitErr) throw splitErr;
+        didSplit = true;
+        const price = Number(item.price ?? 0);
+        setSplitLines(prev => [...prev, { fromId: item.id, fromQty: n,
+          row: { ...item, id: newId as string, quantity: qty, subtotal: round2(price * qty), paid: false } }]);
+        payIds.push(newId as string);
+      }
+      if (payIds.length === 0) { toast.error('Select at least one item to pay for'); return; }
+
       const { data, error } = await supabase.rpc('pay_order_items', {
         p_order_id: order.id,
-        p_item_ids: Array.from(splitSelected),
+        p_item_ids: payIds,
         p_method: splitMethod,
         p_amount_received: splitMethod === 'cash' && splitAmountReceived.trim() !== '' ? parseFloat(splitAmountReceived) : null,
         p_cashier_id: currentUser.id,
@@ -762,9 +794,10 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
       const row = Array.isArray(data) ? data[0] : data;
 
       setUsedSplitPct(splitPct);
-      setPaidItemIds(prev => new Set([...prev, ...splitSelected]));
+      setPaidItemIds(prev => new Set([...prev, ...payIds]));
       toast.success(`Paid ${fmt(Number(row.amount))} via ${splitMethod.toUpperCase()}`);
       setSplitSelected(new Set());
+      setSplitQty({});
       setSplitAmountReceived('');
 
       if (row.order_completed) {
@@ -772,6 +805,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
       }
     } catch (err: any) {
       toast.error(friendlyError(err, 'Payment failed. Please try again.'));
+      // A line was split but not paid: the bill is right and shows both lines; pick again from them.
+      if (didSplit) { setSplitSelected(new Set()); setSplitQty({}); }
     } finally {
       setSplitProcessing(false);
     }
@@ -863,16 +898,16 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
 
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
             <div className="px-4 sm:px-6 py-4 space-y-2">
-              {(order.items ?? []).length === 0 ? (
+              {billItems.length === 0 ? (
                 <p className="text-center text-gray-400 py-8">No items in this order</p>
-              ) : (order.items ?? []).map((item: any) => {
+              ) : billItems.map((item: any) => {
                 const isPaid = item.status !== 'cancelled' && (item.paid || paidItemIds.has(item.id));
                 return (
                 <div key={item.id} className={`flex items-center justify-between gap-2 py-2.5 border-b border-gray-50 last:border-0 ${isPaid || item.status === 'cancelled' ? 'opacity-50' : ''}`}>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate" dir="auto">{item.productName || item.product_name}</p>
                     {Array.isArray(item.modifiers) && item.modifiers.length > 0 && (
-                      <p className="text-xs text-gray-500 truncate" dir="auto">{item.modifiers.map((m: any) => m.optionName || m.option_name).join(', ')}</p>
+                      <p className="text-xs text-gray-500 truncate" dir="auto">{choicesText(item.modifiers)}</p>
                     )}
                     <p className="text-xs text-gray-400 truncate">by {item.addedByName || item.added_by_name}</p>
                   </div>
@@ -1107,24 +1142,42 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                       <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                         {unpaidItems.map(item => {
                           const checked = splitSelected.has(item.id);
+                          const n = splitLineQty(item.quantity ?? 1);
+                          const qty = checked ? splitLineQty(n, splitQty[item.id]) : n;
+                          const step = (d: number) => setSplitQty(prev => ({ ...prev, [item.id]: splitLineQty(n, qty + d) }));
                           return (
-                            <button
-                              key={item.id}
-                              onClick={() => setSplitSelected(prev => {
-                                const next = new Set(prev);
-                                next.has(item.id) ? next.delete(item.id) : next.add(item.id);
-                                return next;
-                              })}
-                              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg border text-left transition-colors ${
+                            <div key={item.id}
+                              className={`w-full flex items-center gap-2 pr-2 rounded-lg border transition-colors ${
                                 checked ? 'bg-pink-100 border-pink-300' : 'bg-white border-pink-100 hover:border-pink-200'
-                              }`}
-                            >
-                              <span className={`size-4 rounded flex items-center justify-center border-2 flex-shrink-0 ${checked ? 'bg-pink-600 border-pink-600' : 'border-gray-300'}`}>
-                                {checked && <Check className="size-3 text-white" strokeWidth={3} />}
-                              </span>
-                              <span className="flex-1 min-w-0 text-xs font-medium text-gray-800 truncate" dir="auto">{item.productName || item.product_name} ×{item.quantity}</span>
-                              <span className="text-xs font-bold text-gray-900 shrink-0 whitespace-nowrap">{fmt(Number(item.price ?? 0) * Number(item.quantity ?? 1))}</span>
-                            </button>
+                              }`}>
+                              <button
+                                onClick={() => setSplitSelected(prev => {
+                                  const next = new Set(prev);
+                                  next.has(item.id) ? next.delete(item.id) : next.add(item.id);
+                                  return next;
+                                })}
+                                className="flex-1 min-w-0 flex items-center gap-2.5 pl-3 py-2 text-left"
+                              >
+                                <span className={`size-4 rounded flex items-center justify-center border-2 flex-shrink-0 ${checked ? 'bg-pink-600 border-pink-600' : 'border-gray-300'}`}>
+                                  {checked && <Check className="size-3 text-white" strokeWidth={3} />}
+                                </span>
+                                <span className="flex-1 min-w-0 text-xs font-medium text-gray-800 truncate" dir="auto">{item.productName || item.product_name} ×{item.quantity}</span>
+                                <span className="text-xs font-bold text-gray-900 shrink-0 whitespace-nowrap">{fmt(Number(item.price ?? 0) * qty)}</span>
+                              </button>
+                              {checked && n > 1 && (
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button onClick={() => step(-1)} disabled={qty <= 1} aria-label="Pay one less"
+                                    className="size-7 rounded-md border border-pink-300 bg-white flex items-center justify-center text-pink-700 disabled:opacity-40">
+                                    <Minus className="size-3" />
+                                  </button>
+                                  <span className="min-w-8 text-center text-xs font-bold text-pink-800">{qty}/{n}</span>
+                                  <button onClick={() => step(1)} disabled={qty >= n} aria-label="Pay one more"
+                                    className="size-7 rounded-md border border-pink-300 bg-white flex items-center justify-center text-pink-700 disabled:opacity-40">
+                                    <Plus className="size-3" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           );
                         })}
                       </div>

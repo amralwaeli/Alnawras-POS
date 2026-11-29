@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { ProductImage } from '../../components/ProductImage';
 import { friendlyError } from '../../../lib/errors';
+import { choicesText } from '../../models/modifierLines';
 
 const RM = (n: number) => fmt(n);
 
@@ -324,7 +325,7 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
                   <div className="flex-1 min-w-0">
                     <h4 dir="auto" className="font-bold text-gray-800 text-sm break-words">{item.productName}</h4>
                     {!!item.modifiers?.length && (
-                      <p dir="auto" className="text-[11px] text-gray-500 break-words">{item.modifiers.map(m => m.optionName).join(', ')}</p>
+                      <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>
                     )}
                     <p className="text-orange-600 font-black text-xs whitespace-nowrap">{RM(item.price)}</p>
                   </div>

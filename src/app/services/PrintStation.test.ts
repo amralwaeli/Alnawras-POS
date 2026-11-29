@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('../../lib/supabase', () => ({ supabase: {} }));
 import { routeItems, fallbackTargets, offlineBanner } from './PrintStation';
+import { PrintService } from './PrintService';
 
 describe('routeItems', () => {
   it('sends a free drink choice to the drinks ticket and the meal to the kitchen', () => {
@@ -39,6 +40,54 @@ describe('routeItems', () => {
     expect(r.get('juice')!.map(l => [l.product_name, l.quantity, l.ids])).toEqual([
       ['Tea', 3, ['a', 'e']], ['Coffee', 1, ['b']], ['Tea', 1, ['c']], ['Tea', 1, ['d']],
     ]);
+  });
+
+  describe('follow-up choices (0066)', () => {
+    const drinkMeal = (id: string, ice: string, note?: string) => ({
+      id, product_name: 'Set Meal', quantity: 2, station: 'kitchen',
+      modifiers: [
+        { optionId: 'mojito', optionName: 'Mojito', groupName: 'Free drink', ...(note ? { note } : {}) },
+        { optionId: ice, optionName: ice === 'ice-n' ? 'Normal' : 'Less', groupName: 'Ice', parentOptionId: 'mojito', ...(ice === 'ice-n' ? { hideOnTicket: true } : {}) },
+        { optionId: 'sug-0', optionName: 'No sugar', groupName: 'Sugar', parentOptionId: 'mojito' },
+        { optionId: 'rice', optionName: 'Rice' },
+      ],
+      option_stations: { mojito: 'juice' },
+    });
+
+    it('sends the free drink with its follow-ups and note to drinks; the meal keeps none of them', () => {
+      const r = routeItems([drinkMeal('a', 'ice-l', 'no mint')]);
+      expect(r.get('juice')).toEqual([expect.objectContaining({
+        product_name: 'Mojito', quantity: 2, notes: 'no mint',
+        modifiers: [expect.objectContaining({ optionName: 'Ice: Less' }), expect.objectContaining({ optionName: 'No sugar' })],
+      })]);
+      expect(r.get('juice')![0].modifiers.some((m: any) => m.parentOptionId)).toBe(false);
+      expect(r.get('kitchen')![0].modifiers.map((m: any) => m.optionName)).toEqual(['Rice']);
+    });
+
+    it('drops hidden defaults and does not merge different ice or notes', () => {
+      const r = routeItems([drinkMeal('a', 'ice-n'), drinkMeal('b', 'ice-l'), drinkMeal('c', 'ice-l', 'warm'), drinkMeal('d', 'ice-l')]);
+      expect(r.get('juice')!.map(l => [l.modifiers.map((m: any) => m.optionName), l.notes, l.ids])).toEqual([
+        [['No sugar'], undefined, ['a']],
+        [['Ice: Less', 'No sugar'], undefined, ['b', 'd']],
+        [['Ice: Less', 'No sugar'], 'warm', ['c']],
+      ]);
+      expect(r.get('kitchen')).toHaveLength(1);
+    });
+
+    it('keeps follow-ups of a choice made at the item station under the item', () => {
+      const r = routeItems([{ ...drinkMeal('a', 'ice-l', 'cold'), option_stations: {} }]);
+      expect([...r.keys()]).toEqual(['kitchen']);
+      const lines = PrintService.choiceLines(r.get('kitchen')![0].modifiers).map((l: any) => l.text.trim());
+      expect(lines).toEqual(['+ Mojito', '+ Ice: Less', '+ No sugar', '*** cold', '+ Rice']);
+    });
+
+    it('prints a plain drink with only hidden defaults as one line', () => {
+      const r = routeItems([{ id: 't', product_name: 'Lemon Juice', quantity: 1, station: 'juice',
+        modifiers: [{ optionId: 'ice-n', optionName: 'Normal', hideOnTicket: true }] }]);
+      expect(r.get('juice')![0].modifiers).toEqual([]);
+      expect(PrintService.formatKitchenTicket({}, [{ product_name: 'Tea', quantity: 1, modifiers: [{ optionName: 'Normal', hideOnTicket: true }] }], 'juice')
+        .some((l: any) => typeof l === 'object' && l.text.includes('Normal'))).toBe(false);
+    });
   });
 
   it('keeps a plain item at its own station only', () => {

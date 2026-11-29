@@ -12,6 +12,7 @@ import { PickupController } from '../../controllers/PickupController';
 import { TableController } from '../../controllers/TableController';
 import { friendlyError } from '../../../lib/errors';
 import { OrderController } from '../../controllers/OrderController';
+import { choicesText } from '../../models/modifierLines';
 
 // ─── Move Table modal ───────────────────────────────────────────────────────
 // Step 1 ticks the items (all by default), step 2 picks a free table.
@@ -76,7 +77,7 @@ function MoveTableModal({ items, tables, onMove, onClose }: {
                         <div className="flex-1 min-w-0">
                           <p dir="auto" className={`text-sm font-semibold text-gray-900 break-words ${item.status === 'cancelled' ? 'line-through' : ''}`}>{`${item.quantity} x ${item.productName}`}</p>
                           {!!item.modifiers?.length && (
-                            <p dir="auto" className="text-[11px] text-gray-500 break-words">{item.modifiers.map((m: any) => m.optionName).join(', ')}</p>
+                            <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>
                           )}
                           {locked && <p className="text-[11px] text-gray-500">{item.paid ? 'Paid' : 'Cancelled'}</p>}
                         </div>
@@ -257,7 +258,7 @@ function CancelTakeawayItemsModal({ order, currentUser, onClose }: { order: any;
                   <div className="flex-1 min-w-0">
                     <p dir="auto" className="text-sm font-semibold text-gray-900 break-words">{`${item.quantity} x ${item.productName}`}</p>
                     {!!item.modifiers?.length && (
-                      <p dir="auto" className="text-[11px] text-gray-500 break-words">{item.modifiers.map((m: any) => m.optionName).join(', ')}</p>
+                      <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>
                     )}
                   </div>
                   <button onClick={() => setConfirming(item)} disabled={busy} className="min-h-11 px-4 bg-red-600 text-white rounded-xl text-xs font-semibold hover:bg-red-700 transition-colors disabled:opacity-50">

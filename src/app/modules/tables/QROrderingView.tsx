@@ -17,6 +17,7 @@ import {
 import { ProductImage } from '../../components/ProductImage';
 import { friendlyError } from '../../../lib/errors';
 import { BUSINESS_NAME } from '../../../lib/branding';
+import { choicesText } from '../../models/modifierLines';
 
 interface CartItem {
   id: string;
@@ -418,7 +419,7 @@ export function QROrderingView() {
       <div className="flex items-center gap-2 min-[360px]:gap-3">
         <div className="flex-1 min-w-0">
           <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>
-          {!!item.modifiers?.length && <p dir="auto" className="text-[11px] text-gray-500 break-words">{item.modifiers.map(m => m.optionName).join(', ')}</p>}
+          {!!item.modifiers?.length && <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>}
           <p className="text-orange-600 font-black text-xs mt-0.5 whitespace-nowrap">RM {item.price.toFixed(2)}</p>
         </div>
         <button onClick={() => setCartItems(prev => prev.filter(i => i.id !== item.id))} aria-label="Remove item" title="Remove (not sent)" className="size-11 shrink-0 flex items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100"><Trash2 className="size-4" /></button>

@@ -13,9 +13,9 @@ import { ModifierController } from '../../controllers/ModifierController';
 import type { ModifierGroup } from '../../models/types';
 import { friendlyError } from '../../../lib/errors';
 
-interface OptionRow { name: string; addOnPrice: string; isDefault: boolean; station: string }
+interface OptionRow { name: string; addOnPrice: string; isDefault: boolean; station: string; followUpGroupIds: string[] }
 
-const emptyOption = (): OptionRow => ({ name: '', addOnPrice: '0', isDefault: false, station: '' });
+const emptyOption = (): OptionRow => ({ name: '', addOnPrice: '0', isDefault: false, station: '', followUpGroupIds: [] });
 
 export function ModifierManagementView() {
   const { products, currentUser } = usePOS();
@@ -32,6 +32,7 @@ export function ModifierManagementView() {
   // form state
   const [name, setName] = useState('');
   const [type, setType] = useState<'single' | 'multiple'>('single');
+  const [printDefault, setPrintDefault] = useState(true);
   const [options, setOptions] = useState<OptionRow[]>([emptyOption()]);
   const [linkedIds, setLinkedIds] = useState<Set<string>>(new Set());
   const [productSearch, setProductSearch] = useState('');
@@ -50,6 +51,7 @@ export function ModifierManagementView() {
     setEditing(null);
     setName('');
     setType('single');
+    setPrintDefault(true);
     setOptions([emptyOption()]);
     setLinkedIds(new Set());
     setProductSearch('');
@@ -61,8 +63,9 @@ export function ModifierManagementView() {
     setEditing(g);
     setName(g.name);
     setType(g.type);
+    setPrintDefault(g.printDefault !== false);
     setOptions(g.options.length
-      ? g.options.map(o => ({ name: o.name, addOnPrice: String(o.addOnPrice), isDefault: o.isDefault, station: o.station ?? '' }))
+      ? g.options.map(o => ({ name: o.name, addOnPrice: String(o.addOnPrice), isDefault: o.isDefault, station: o.station ?? '', followUpGroupIds: o.followUpGroupIds ?? [] }))
       : [emptyOption()]);
     setLinkedIds(new Set(g.productIds ?? []));
     setProductSearch('');
@@ -95,6 +98,13 @@ export function ModifierManagementView() {
     return products.filter(p => p.name.toLowerCase().includes(q) || p.category?.toLowerCase().includes(q));
   }, [products, productSearch]);
 
+  // Groups an option can ask after it (e.g. a free drink → Ice, Sugar): the branch's other groups.
+  const otherGroups = groups.filter(g => g.id !== editing?.id);
+  const toggleFollowUp = (i: number, id: string) =>
+    setOptions(prev => prev.map((o, idx) => idx !== i ? o : {
+      ...o, followUpGroupIds: o.followUpGroupIds.includes(id) ? o.followUpGroupIds.filter(x => x !== id) : [...o.followUpGroupIds, id],
+    }));
+
   const handleSave = async () => {
     if (!name.trim()) { toast.error('Modifier group name is required'); setActiveTab('group'); return; }
     const cleanOptions = options.filter(o => o.name.trim());
@@ -110,7 +120,10 @@ export function ModifierManagementView() {
         addOnPrice: parseFloat(o.addOnPrice) || 0,
         isDefault: o.isDefault,
         station: o.station || null,
+        // Groups deleted since are dropped.
+        followUpGroupIds: o.followUpGroupIds.filter(id => otherGroups.some(g => g.id === id)),
       })),
+      printDefault,
       productIds: Array.from(linkedIds) as string[],
     };
     const res = editing
@@ -275,6 +288,20 @@ export function ModifierManagementView() {
                         <option value="juice">Also prints at: Drinks</option>
                         <option value="shawarma">Also prints at: Shawarma</option>
                       </select>
+                      {otherGroups.length > 0 && (
+                        <fieldset className="col-span-full -mt-1 mb-2 rounded-md border border-gray-200 px-2 py-1.5">
+                          <legend className="px-1 text-xs font-semibold text-gray-600">After choosing this, also ask:</legend>
+                          <div className="flex flex-wrap gap-x-4">
+                            {otherGroups.map(g => (
+                              <label key={g.id} className="flex items-center gap-2 min-h-9 text-xs text-gray-700">
+                                <input type="checkbox" className="size-4 accent-orange-500"
+                                  checked={o.followUpGroupIds.includes(g.id)} onChange={() => toggleFollowUp(i, g.id)} />
+                                <span dir="auto" className="break-words">{g.name}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -282,6 +309,15 @@ export function ModifierManagementView() {
                   <Plus className="size-4 mr-1" /> Add More Option
                 </Button>
               </div>
+
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" className="size-4 mt-0.5 accent-orange-500"
+                  checked={!printDefault} onChange={() => setPrintDefault(v => !v)} />
+                <span>
+                  <span className="block text-sm font-semibold">Don't print the default choice</span>
+                  <span className="block text-xs text-gray-500">e.g. "Normal" ice is not printed on tickets, so a plain drink stays one line</span>
+                </span>
+              </label>
             </TabsContent>
 
             {/* ── Tab 2: link products ── */}

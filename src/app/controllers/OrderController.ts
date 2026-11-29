@@ -6,6 +6,7 @@ import { OfflineSyncEngine, isNetworkError } from '../services/OfflineSyncEngine
 import { toast } from 'sonner';
 import { cachedPrinters } from './PrinterController';
 import { watchPrinting } from '../services/PrintStation';
+import { rpcChoices } from '../models/modifierLines';
 
 export interface SubmitOrderItem {
   productId: string;
@@ -138,7 +139,7 @@ export class OrderController {
         product_id: item.productId,
         quantity: item.quantity,
         notes: item.notes || null,
-        option_ids: (item.modifiers ?? []).map(m => m.optionId).filter(Boolean),
+        ...rpcChoices(item.modifiers),
         client_id: lineIds[i],
       }));
 

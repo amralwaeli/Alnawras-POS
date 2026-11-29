@@ -24,6 +24,7 @@ import {
 import { ProductImage } from '../../components/ProductImage';
 import { useBranchProfile } from '../../hooks/useBranchProfile';
 import { friendlyError } from '../../../lib/errors';
+import { choicesText, rpcChoices } from '../../models/modifierLines';
 
 // ─── Full ordering UI (receives tableId as prop, never from URL) ──────────────
 
@@ -211,7 +212,7 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
         p_session_token: sessionToken,
         p_items: cartItems.map(item => ({
           product_id: item.productId, quantity: item.quantity, notes: item.notes || null,
-          option_ids: (item.modifiers ?? []).map(m => m.optionId).filter(Boolean),
+          ...rpcChoices(item.modifiers),
         })),
       });
       // The server's message is written for customers (e.g. "… is not available right now").
@@ -471,7 +472,7 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
                 <div className="flex-1 min-w-0">
                   <h4 dir="auto" className="font-bold text-gray-800 text-sm break-words">{item.productName}</h4>
                   {!!item.modifiers?.length && (
-                    <p dir="auto" className="text-[11px] text-gray-500 break-words">{item.modifiers.map(m => m.optionName).join(', ')}</p>
+                    <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>
                   )}
                   <p className="text-orange-600 font-black text-xs mt-0.5 whitespace-nowrap">RM {item.price.toFixed(2)}</p>
                 </div>

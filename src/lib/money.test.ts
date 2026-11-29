@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { round2, computeTax, presetDiscountAmount, taxInclusiveDue, splitDue } from './money';
+import { round2, computeTax, presetDiscountAmount, taxInclusiveDue, splitDue, splitLineQty, withSplitLines } from './money';
 import type { DiscountPreset } from '../app/models/types';
 
 describe('round2', () => {
@@ -80,5 +80,34 @@ describe('splitDue', () => {
 
   it('is the plain tax-inclusive due at 0%', () => {
     expect(splitDue(50, 0, true, 10, false).due).toBe(55);
+  });
+});
+
+describe('splitLineQty', () => {
+  it('defaults to the whole line and clamps a chosen count to 1..quantity', () => {
+    expect(splitLineQty(4)).toBe(4);
+    expect(splitLineQty(4, 1)).toBe(1);
+    expect(splitLineQty(4, 0)).toBe(1);
+    expect(splitLineQty(4, 9)).toBe(4);
+    expect(splitLineQty(3, 4)).toBe(3);   // the line shrank (another tablet paid part of it)
+  });
+});
+
+describe('withSplitLines', () => {
+  const juice = { id: 'j', quantity: 4, price: 3.35, subtotal: 13.4, paid: false };
+  const split = { fromId: 'j', fromQty: 4, row: { ...juice, id: 'n', quantity: 1, subtotal: 3.35 } };
+
+  it('shrinks the original and adds the new line before the live bill shows the split', () => {
+    expect(withSplitLines([juice], [split]).map(i => [i.id, i.quantity, i.subtotal])).toEqual([['j', 3, 10.05], ['n', 1, 3.35]]);
+  });
+  it('changes nothing once the live bill carries the split (or only half of it)', () => {
+    const live = [{ ...juice, quantity: 3, subtotal: 10.05 }, { ...split.row }];
+    expect(withSplitLines(live, [split])).toEqual(live);
+    expect(withSplitLines([juice, split.row], [split]).map(i => i.quantity)).toEqual([3, 1]);   // INSERT arrived, UPDATE not yet
+    expect(withSplitLines([{ ...juice, quantity: 3 }], [split]).map(i => i.id)).toEqual(['j', 'n']); // UPDATE arrived, INSERT not yet
+  });
+  it('a second split of the same line applies on top of the first', () => {
+    const second = { fromId: 'j', fromQty: 3, row: { ...juice, id: 'm', quantity: 2, subtotal: 6.7 } };
+    expect(withSplitLines([juice], [split, second]).map(i => [i.id, i.quantity])).toEqual([['j', 1], ['n', 1], ['m', 2]]);
   });
 });

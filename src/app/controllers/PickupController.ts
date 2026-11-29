@@ -11,6 +11,7 @@ import type { SubmitOrderItem } from './OrderController';
 import { completePickupToken } from '../services/PickupService';
 import { mapOrder } from '../models/mappers';
 import { Order, Result } from '../models/types';
+import { rpcChoices } from '../models/modifierLines';
 
 interface AuditActor { id?: string; name?: string; branchId?: string }
 
@@ -57,7 +58,7 @@ export class PickupController {
       },
       p_items: params.items.map(i => ({
         product_id: i.productId, quantity: i.quantity, notes: i.notes || null,
-        option_ids: (i.modifiers ?? []).map(m => m.optionId).filter(Boolean),
+        ...rpcChoices(i.modifiers),
       })),
     });
     if (error) return { success: false, error: error.message || 'Could not place order.' };

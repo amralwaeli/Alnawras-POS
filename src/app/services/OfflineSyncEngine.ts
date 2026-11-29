@@ -23,7 +23,7 @@ interface QueuedItems {
   branchId: string;
   addedBy: string;
   addedByName: string;
-  items: { product_id: string; quantity: number; notes: string | null; option_ids: string[]; client_id?: string; printed?: boolean }[];
+  items: { product_id: string; quantity: number; notes: string | null; option_ids: string[]; follow_ups?: { option_id: string; parent_id?: string }[]; option_notes?: Record<string, string>; client_id?: string; printed?: boolean }[];
   /** The orders row to create first, when the bill itself was started offline. */
   newOrder?: Record<string, any>;
 }

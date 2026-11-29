@@ -18,12 +18,16 @@ export interface ModifierOptionInput {
   isDefault: boolean;
   /** Prints at this station instead of with the item (migration 0053); null = with the item. */
   station?: string | null;
+  /** After this choice, also ask these groups (migration 0066). */
+  followUpGroupIds?: string[];
 }
 
 export interface ModifierGroupInput {
   name: string;
   type: 'single' | 'multiple';
   branchId: string;
+  /** false = the default choice is not printed on tickets (migration 0066). */
+  printDefault?: boolean;
   options: ModifierOptionInput[];
   /** Product ids to link this group to. */
   productIds: string[];
@@ -62,6 +66,7 @@ export class ModifierController {
         type: input.type,
         branch_id: input.branchId,
         is_active: true,
+        print_default: input.printDefault ?? true,
       });
       if (gErr) throw gErr;
 
@@ -79,7 +84,7 @@ export class ModifierController {
     try {
       const { error: gErr } = await supabase
         .from('modifier_groups')
-        .update({ name: input.name.trim(), type: input.type })
+        .update({ name: input.name.trim(), type: input.type, print_default: input.printDefault ?? true })
         .eq('id', groupId);
       if (gErr) throw gErr;
 
@@ -140,10 +145,23 @@ export class ModifierController {
         const pid = (link as any).product_id;
         (result[pid] ||= []).push(group);
       }
+      await ModifierController.attachFollowUps(Object.values(result).flat());
     } catch (err) {
       console.warn('[ModifierController] getGroupsForProducts failed', err);
     }
     return result;
+  }
+
+  /** Loads the groups each option asks after it (e.g. Ice, Sugar after a free drink) onto option.followUpGroups. */
+  private static async attachFollowUps(groups: ModifierGroup[]) {
+    const ids = [...new Set(groups.flatMap(g => g.options.flatMap(o => o.followUpGroupIds ?? [])))];
+    if (!ids.length) return;
+    const { data, error } = await supabase.from('modifier_groups').select('*, modifier_options(*)').in('id', ids);
+    if (error) throw error;
+    const byId = new Map((data ?? []).filter((r: any) => r.is_active !== false).map((r: any) => [r.id, mapModifierGroup(r)]));
+    for (const o of groups.flatMap(g => g.options)) {
+      o.followUpGroups = (o.followUpGroupIds ?? []).map(id => byId.get(id)).filter((g): g is ModifierGroup => !!g && g.options.length > 0);
+    }
   }
 
   // ── internals ──────────────────────────────────────────────────────────────
@@ -158,6 +176,7 @@ export class ModifierController {
       add_on_price: Number.isFinite(o.addOnPrice) ? o.addOnPrice : 0,
       is_default: !!o.isDefault,
       station: o.station || null,
+      follow_up_group_ids: o.followUpGroupIds ?? [],
       display_order: i,
     }));
     const { error } = await supabase.from('modifier_options').insert(rows);

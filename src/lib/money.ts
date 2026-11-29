@@ -76,3 +76,30 @@ export function splitDue(
   const net = round2(subtotal * (1 - Math.min(Math.max(pct, 0), 100) / 100));
   return { net, due: taxInclusiveDue(net, taxEnabled, taxRate, taxInclusive) };
 }
+
+/** Split-by-item: how many units of a line this guest pays — all by default, else 1..quantity. */
+export function splitLineQty(quantity: number, chosen?: number): number {
+  const n = Math.max(1, Math.floor(Number(quantity) || 1));
+  return chosen == null ? n : Math.min(Math.max(1, Math.floor(chosen)), n);
+}
+
+/** A line this device split (split_order_item, 0067): `row` is the new line cut off a line of `fromQty`. */
+export interface SplitLine { fromId: string; fromQty: number; row: { id: string; quantity: number; price: number } }
+
+/**
+ * The bill's items with this device's splits applied until the live copy shows them:
+ * the original shrinks only while it still has its old quantity, the new line is added
+ * only while it is missing, so a live update that already carries a split changes nothing.
+ */
+export function withSplitLines<T extends { id: string; quantity?: number; price?: number; subtotal?: number }>(
+  items: T[], splits: SplitLine[],
+): T[] {
+  let out = items;
+  for (const s of splits) {   // in split order, so a second split of the same line applies on top
+    const left = s.fromQty - s.row.quantity;
+    out = out.map(i => i.id === s.fromId && Number(i.quantity) === s.fromQty
+      ? { ...i, quantity: left, subtotal: round2(Number(i.price ?? 0) * left) } : i);
+    if (!out.some(i => i.id === s.row.id)) out = [...out, s.row as unknown as T];
+  }
+  return out;
+}

@@ -4,6 +4,7 @@ import { isNativeApp } from '../../lib/platform';
 import { PrintService, keepStationRunning, type PrintLine } from './PrintService';
 import { cachedPrinters } from '../controllers/PrinterController';
 import { AlertService } from './AlertService';
+import { followUpName } from '../models/modifierLines';
 
 /**
  * Print station (migration 0048). Waiter phones and customer QR orders can be on any
@@ -86,21 +87,31 @@ export function routeItems(items: any[]): Map<string, any[]> {
   for (const it of items) {
     const main = it.station || 'kitchen';
     const here = new Set([main, ...(it.also ?? [])]);
-    const mods: any[] = Array.isArray(it.modifiers) ? it.modifiers : [];
-    const elsewhere = (m: any) => { const s = it.option_stations?.[m.optionId]; return s && !here.has(s) ? s : null; };
-    // A choice made at another station is left off this item's ticket (saves paper; staff match by bill number).
-    const own = { ...it, modifiers: mods.filter(m => !elsewhere(m)) };
+    // "Don't print the default" choices (Normal ice) never print (migration 0066).
+    const mods: any[] = (Array.isArray(it.modifiers) ? it.modifiers : []).filter((m: any) => !m.hideOnTicket);
+    const elsewhere = (m: any) => {
+      if (m.parentOptionId) return null;                       // a follow-up goes where its choice goes
+      const s = it.option_stations?.[m.optionId]; return s && !here.has(s) ? s : null;
+    };
+    const away = new Set(mods.filter(m => elsewhere(m)).map(m => m.optionId));
+    // A choice made at another station is left off this item's ticket with its follow-ups (saves paper; staff match by bill number).
+    const own = { ...it, modifiers: mods.filter(m => !elsewhere(m) && !away.has(m.parentOptionId)) };
     for (const s of here) add(s, own);
     for (const m of mods) {
       const s = elsewhere(m);
-      if (s) add(s, { id: it.id, product_name: m.optionName, quantity: it.quantity, modifiers: [], added_by_name: it.added_by_name });
+      if (s) add(s, {
+        id: it.id, product_name: m.optionName, quantity: it.quantity, added_by_name: it.added_by_name,
+        // Its Ice/Sugar print as this line's choices, its note as the line's note.
+        modifiers: mods.filter(f => f.parentOptionId === m.optionId).map(({ parentOptionId: _p, ...f }) => ({ ...f, optionName: followUpName(f) })),
+        ...(m.note ? { notes: m.note } : {}),
+      });
     }
   }
   // Lines that would print the same (name, choices, notes) become one "7 x Lemon Juice" row.
   for (const [station, lines] of out) {
     const merged = new Map<string, any>();
     for (const l of lines) {
-      const key = JSON.stringify([l.product_name || l.productName, (l.modifiers ?? []).map((m: any) => m.optionName || m.option_name), l.notes || '']);
+      const key = JSON.stringify([l.product_name || l.productName, (l.modifiers ?? []).map((m: any) => [m.optionName || m.option_name, m.note || '', m.parentOptionId || '']), l.notes || '']);
       const m = merged.get(key);
       if (!m) merged.set(key, { ...l, ids: [l.id] });
       else { m.quantity = Number(m.quantity) + Number(l.quantity); if (!m.ids.includes(l.id)) m.ids.push(l.id); }

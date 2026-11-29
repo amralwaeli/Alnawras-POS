@@ -139,6 +139,9 @@ export const mapOrderItem = (row: any): OrderItem => ({
         optionId: m.optionId ?? m.option_id ?? '',
         optionName: m.optionName ?? m.option_name ?? '',
         price: Number(m.price ?? 0),
+        ...(m.parentOptionId ? { parentOptionId: m.parentOptionId } : {}),
+        ...(m.note ? { note: m.note } : {}),
+        ...(m.hideOnTicket ? { hideOnTicket: true } : {}),
       }))
     : undefined,
 });
@@ -152,6 +155,7 @@ export const mapModifierOption = (row: any): ModifierOption => ({
   isDefault: row.is_default ?? false,
   displayOrder: row.display_order ?? 0,
   station: row.station ?? null,
+  followUpGroupIds: row.follow_up_group_ids ?? [],
 });
 
 export const mapModifierGroup = (row: any): ModifierGroup => ({
@@ -160,6 +164,7 @@ export const mapModifierGroup = (row: any): ModifierGroup => ({
   type: row.type === 'multiple' ? 'multiple' : 'single',
   branchId: row.branch_id,
   isActive: row.is_active ?? true,
+  printDefault: row.print_default ?? true,
   options: (row.modifier_options ?? row.options ?? [])
     .map(mapModifierOption)
     .sort((a: ModifierOption, b: ModifierOption) => a.displayOrder - b.displayOrder),

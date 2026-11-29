@@ -6,6 +6,7 @@ import { CheckCircle2, Clock4, ChefHat, Bell, Search, Wifi, ShoppingCart } from 
 import { toast } from 'sonner';
 import { IngredientOrdersTab } from './IngredientOrdersTab';
 import { loadStations } from '../../models/types';
+import { shownChoices } from '../../models/modifierLines';
 
 // Which station's items this screen shows (per device): the kitchen tablet sees only
 // kitchen items, a drinks-bar screen only drinks. Matches the product's station.
@@ -232,11 +233,14 @@ export function KitchenView() {
                             <div className="flex justify-between items-start gap-2">
                               <div className="flex-1 min-w-0">
                                 <p className="text-base font-bold leading-tight break-words" dir="auto">{item.product_name}</p>
-                                {Array.isArray(item.modifiers) && item.modifiers.length > 0 && (
+                                {shownChoices(item.modifiers).length > 0 && (
                                   <div className="mt-1 flex flex-wrap gap-1">
-                                    {item.modifiers.map((m: any, idx: number) => (
+                                    {shownChoices(item.modifiers).map((c, idx) => (
                                       <span key={idx} dir="auto" className="text-[10px] font-bold text-cyan-300 break-words bg-cyan-500/10 border border-cyan-900/40 rounded-md px-1.5 py-0.5">
-                                        {m.optionName || m.option_name}
+                                        {c.name}
+                                        {/* the free drink's Ice/Sugar and note, under it */}
+                                        {c.followUps.map(f => <span key={f} className="block pl-2 text-cyan-200/80">+ {f}</span>)}
+                                        {c.note && <span className="block pl-2 text-amber-400">"{c.note}"</span>}
                                       </span>
                                     ))}
                                   </div>

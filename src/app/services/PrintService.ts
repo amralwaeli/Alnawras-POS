@@ -8,6 +8,7 @@
 
 import { registerPlugin } from '@capacitor/core';
 import { isNativeApp } from '../../lib/platform';
+import { shownChoices } from '../models/modifierLines';
 
 /** Native socket printing in the Android app (LanPrinterPlugin.java). */
 export interface FoundPrinter { ip: string; port: number }
@@ -340,6 +341,15 @@ export class PrintService {
     return name ? [{ text: name, style: 'bold', align: 'center' }] : [];
   }
 
+  /** An item's choices under it: hidden defaults left out, follow-ups and a choice's note indented under it. */
+  static choiceLines(mods: unknown): PrintLine[] {
+    return shownChoices(mods).flatMap((c): PrintLine[] => [
+      { text: `     + ${cleanPrintText(c.name)}`, style: 'bold' },
+      ...c.followUps.map(f => ({ text: `         + ${cleanPrintText(f)}`, style: 'bold' as const })),
+      ...(c.note ? [{ text: `         *** ${cleanPrintText(c.note)}`, style: 'medium' as const }] : []),
+    ]);
+  }
+
   /** Printed at the item's station when an item is cancelled after it was sent. */
   static formatCancelTicket(order: any, item: any, by: string, reason?: string): PrintLine[] {
     const when = new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true });
@@ -353,7 +363,7 @@ export class PrintService {
       'rule',
       { text: `${clean(item.quantity)} x ${clean(item.product_name || item.productName || 'Item')}`, style: 'large' },
     ];
-    for (const m of (Array.isArray(item.modifiers) ? item.modifiers : [])) lines.push({ text: `     + ${clean(m.optionName || m.option_name || '')}`, style: 'bold' });
+    lines.push(...PrintService.choiceLines(item.modifiers));
     if (reason) lines.push({ text: `Reason: ${clean(reason)}`, style: 'bold' });
     lines.push({ text: 'DO NOT PREPARE', style: 'large', align: 'center' }, 'rule');
     return lines;
@@ -385,10 +395,7 @@ export class PrintService {
     newItems.forEach(item => {
       const name = clean(item.productName || item.product_name || 'Item');
       lines.push({ text: `${clean(item.quantity)} x ${name}`, style: 'large' });
-      const mods = item.modifiers || item.modifiers_json || [];
-      if (Array.isArray(mods)) {
-        mods.forEach((m: any) => { lines.push({ text: `     + ${clean(m.optionName || m.option_name || '')}`, style: 'bold' }); });
-      }
+      lines.push(...PrintService.choiceLines(item.modifiers || item.modifiers_json));
       if (item.notes) lines.push({ text: `     *** ${clean(item.notes)}`, style: 'medium' });
     });
     lines.push('rule');

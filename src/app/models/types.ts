@@ -153,6 +153,10 @@ export interface ModifierOption {
   displayOrder: number;
   /** Station that makes this choice when it isn't the item's own (e.g. a free juice → drinks). */
   station?: string | null;
+  /** After this choice, also ask these groups (e.g. a free drink → Ice, Sugar); migration 0066. */
+  followUpGroupIds?: string[];
+  /** Those groups, loaded for ordering surfaces (ModifierController.getGroupsForProducts). */
+  followUpGroups?: ModifierGroup[];
 }
 
 export interface ModifierGroup {
@@ -162,6 +166,8 @@ export interface ModifierGroup {
   type: 'single' | 'multiple';
   branchId: string;
   isActive: boolean;
+  /** false = the default choice ("Normal ice") is not printed on tickets (migration 0066). */
+  printDefault?: boolean;
   options: ModifierOption[];
   /** Ids of products this group is linked to (loaded on demand). */
   productIds?: string[];
@@ -178,6 +184,12 @@ export interface SelectedModifier {
   optionName: string;
   /** Add-on price at the time of ordering. */
   price: number;
+  /** A follow-up choice (e.g. Less ice) of this chosen option (migration 0066). */
+  parentOptionId?: string;
+  /** The waiter's note for this choice (e.g. the free drink). */
+  note?: string;
+  /** A default of a "don't print the default" group: left off tickets. */
+  hideOnTicket?: boolean;
 }
 
 export interface ProductImportData {

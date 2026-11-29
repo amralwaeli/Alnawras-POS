@@ -50,7 +50,8 @@ export interface PrintJob {
 export type PrintLine = 'rule' | {
   text: string;
   value?: string;
-  style?: 'bold' | 'large';
+  /** bold; medium = bold ~25% larger (station ticket notes); large = bold, 1.5x. */
+  style?: 'bold' | 'medium' | 'large';
   align?: 'left' | 'center' | 'right';
 };
 
@@ -239,7 +240,7 @@ export class PrintService {
   static render(lines: ReceiptLine[], paperWidth: 58 | 80 = 80): Uint8Array {
     const width = paperWidth === 58 ? 384 : 576;
     // 58 mm stays at 20 px, not 16: smaller Arabic is hard to read on thermal paper.
-    const [normalPx, largePx] = paperWidth === 58 ? [20, 30] : [24, 36];
+    const [normalPx, mediumPx, largePx] = paperWidth === 58 ? [20, 25, 30] : [24, 30, 36];
     const pad = 4, max = width - pad * 2, gap = 12, ruleH = 14;
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -256,7 +257,7 @@ export class PrintService {
     for (const l of lines) {
       if (l === 'rule') { rows.push('rule'); height += ruleH; continue; }
       if (l === 'logo') { if (logo) { rows.push('logo'); height += logoH; } continue; }
-      const px = l.style === 'large' ? largePx : normalPx;
+      const px = l.style === 'large' ? largePx : l.style === 'medium' ? mediumPx : normalPx;
       const font = `${l.style ? 'bold ' : ''}${px}px sans-serif`;
       const rtl = startsRtl(l.text);
       // Arabic lines read right-to-left from the right edge unless explicitly centered.
@@ -333,6 +334,12 @@ export class PrintService {
     return `TABLE ${order.tableNumber ?? '?'}${no}`;
   }
 
+  /** Bold customer-name line printed under the order label, when the order has one. */
+  static customerLines(order: { customerName?: string | null }): PrintLine[] {
+    const name = cleanPrintText(order.customerName).trim();
+    return name ? [{ text: name, style: 'bold', align: 'center' }] : [];
+  }
+
   /** Printed at the item's station when an item is cancelled after it was sent. */
   static formatCancelTicket(order: any, item: any, by: string, reason?: string): PrintLine[] {
     const when = new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true });
@@ -340,6 +347,7 @@ export class PrintService {
     const lines: PrintLine[] = [
       { text: '*** CANCELLED ***', style: 'large', align: 'center' },
       { text: PrintService.ticketLabel(order), style: 'large', align: 'center' },
+      ...PrintService.customerLines(order),
       { text: when, align: 'left' },
       { text: `By: ${clean(by)}`, align: 'left' },
       'rule',
@@ -364,6 +372,7 @@ export class PrintService {
     const lines: PrintLine[] = [
       { text: `${title} TICKET`, align: 'center' },
       { text: PrintService.ticketLabel(order), style: 'large', align: 'center' },
+      ...PrintService.customerLines(order),
       // More items for a table that already ordered: the kitchen adds them to that table's food.
       ...(addOn ? [{ text: '*** ADD ON ***', style: 'large' as const, align: 'center' as const }] : []),
       { text: when, align: 'left' },
@@ -380,7 +389,7 @@ export class PrintService {
       if (Array.isArray(mods)) {
         mods.forEach((m: any) => { lines.push({ text: `     + ${clean(m.optionName || m.option_name || '')}`, style: 'bold' }); });
       }
-      if (item.notes) lines.push({ text: `     *** ${clean(item.notes)}`, style: 'bold' });
+      if (item.notes) lines.push({ text: `     *** ${clean(item.notes)}`, style: 'medium' });
     });
     lines.push('rule');
 

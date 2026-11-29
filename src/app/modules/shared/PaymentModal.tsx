@@ -82,6 +82,7 @@ export function buildReceiptLines(o: {
     o.order.mergedLabel
       ? { text: cleanPrintText(o.order.mergedLabel).toUpperCase(), style: 'bold', align: 'center' }
       : { text: o.order.orderType === 'takeaway' || o.order.orderType === 'pickup' ? 'Order' : 'Table', value: where },
+    ...PrintService.customerLines(o.order),
     { text: 'Cashier', value: cleanPrintText(o.cashier || 'N/A') },
     'rule',
     ...items.flatMap((i: any): PrintLine[] => {

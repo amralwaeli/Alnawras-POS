@@ -43,6 +43,8 @@ export interface SubmitOrderParams {
   waiterId?: string;
   /** Present only for pickup orders. */
   pickup?: PickupDetails;
+  /** Optional name for a takeaway bill (orders.customer_name); set only when the bill is created. */
+  customerName?: string;
 }
 
 /**
@@ -89,6 +91,10 @@ export class OrderController {
           tax: 0,
           total: 0,
         };
+
+        // Untrusted free text: trimmed and capped; printing cleans control characters.
+        const takeawayName = params.orderType === 'takeaway' ? (params.customerName ?? '').trim().slice(0, 40) : '';
+        if (takeawayName) orderRow.customer_name = takeawayName;
 
         // Pickup-specific fields (customer info, chosen method, payment state).
         if (params.pickup) {
@@ -206,6 +212,8 @@ export class OrderController {
         finalOrder = {
           id: orderId, tableNumber: params.table?.number || 0,
           orderType: params.orderType, billNumber: newOrderRow?.bill_number ?? null,
+          // shortcut: a server bill's name is not known offline; online add-ons print it via the station.
+          customerName: (newOrderRow ?? queuedOrders.find(o => o.id === orderId))?.customer_name ?? undefined,
           items: rows.map(r => ({ ...r, productId: r.product_id, productName: r.product_name })),
         };
         printItems = rows;

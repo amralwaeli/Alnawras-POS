@@ -36,3 +36,18 @@ describe('receipt header', () => {
     expect(lines).toContainEqual({ text: 'Table', value: 'Table 7' });
   });
 });
+
+describe('receipt customer name', () => {
+  it('prints a takeaway customer name in bold under the Order row', () => {
+    setBranding({ invoiceFrom: '' });
+    const order = { items: [], orderType: 'takeaway', customerName: 'Abu Ali' };
+    const lines = buildReceiptLines({ ...base, order, businessName: 'Smart Cafe' });
+    const i = lines.findIndex(l => typeof l === 'object' && 'text' in l && l.text === 'Order');
+    expect(lines[i + 1]).toEqual({ text: 'Abu Ali', style: 'bold', align: 'center' });
+  });
+  it('prints no name line without one', () => {
+    const lines = buildReceiptLines({ ...base, order: { items: [], orderType: 'takeaway' }, businessName: 'Smart Cafe' });
+    const i = lines.findIndex(l => typeof l === 'object' && 'text' in l && l.text === 'Order');
+    expect(lines[i + 1]).toMatchObject({ text: 'Cashier' });
+  });
+});

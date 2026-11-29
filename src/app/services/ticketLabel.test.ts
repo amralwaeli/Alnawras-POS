@@ -24,3 +24,24 @@ describe('print direction for mixed English/Arabic lines', () => {
     expect(startsRtl('RM 28.00')).toBe(false);
   });
 });
+
+describe('customer name and notes on tickets', () => {
+  const takeaway = { orderType: 'takeaway', tableNumber: 0, billNumber: '0041', customerName: ' Abu\nAli ' };
+  const item = { quantity: 1, productName: 'Tea', notes: 'بدون سكر', modifiers: [{ optionName: 'Large' }] };
+  it('prints the name in bold under the TAKEAWAY label on station and cancel tickets', () => {
+    for (const t of [PrintService.formatKitchenTicket(takeaway, [item], 'juice'), PrintService.formatCancelTicket(takeaway, item, 'Ali')]) {
+      const i = t.findIndex(l => typeof l === 'object' && l.text === 'TAKEAWAY #0041');
+      expect(t[i + 1]).toEqual({ text: 'Abu Ali', style: 'bold', align: 'center' });   // control chars cleaned
+    }
+  });
+  it('prints no name line when there is none', () => {
+    const t = PrintService.formatKitchenTicket({ orderType: 'dine-in', tableNumber: 5, customerName: '  ' }, [item], 'kitchen');
+    expect(t[2]).toMatchObject({ text: expect.stringMatching(/\d/) });   // the date follows the label
+  });
+  it('prints notes medium; choices and names keep their style', () => {
+    const t = PrintService.formatKitchenTicket(takeaway, [item], 'juice');
+    expect(t).toContainEqual({ text: '     *** بدون سكر', style: 'medium' });
+    expect(t).toContainEqual({ text: '     + Large', style: 'bold' });
+    expect(t).toContainEqual({ text: '1 x Tea', style: 'large' });
+  });
+});

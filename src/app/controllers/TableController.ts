@@ -155,6 +155,37 @@ export class TableController {
   }
 
   /**
+   * Move SOME unpaid items of an open bill to a free table, on a new open bill
+   * there (move_order_items RPC, 0064). Moving every item is transferOrder.
+   * Items keep their print state, so nothing prints again.
+   */
+  static async moveOrderItems(
+    orderId: string,
+    itemIds: string[],
+    toTableId: string,
+    user: User
+  ): Promise<Result<{ new_order_id: string; moved_items: number; from_completed: boolean }>> {
+    if (!AuthController.hasPermission(user, 'canViewTables')) {
+      return { success: false, error: 'Unauthorized: Cannot move tables' };
+    }
+    if (itemIds.length === 0) return { success: false, error: 'Tick at least one item to move' };
+    try {
+      const { data, error } = await supabase.rpc('move_order_items', {
+        p_branch_id: user.branchId,
+        p_order_id: orderId,
+        p_item_ids: itemIds,
+        p_to_table_id: toTableId,
+        p_actor_name: user.name,
+      });
+      if (error) throw error;
+      return { success: true, data };
+    } catch (error: any) {
+      console.error('Error moving items to another table:', error);
+      return { success: false, error: error?.message || 'Could not move the items' };
+    }
+  }
+
+  /**
    * Merge one open bill into another (merge_orders RPC): every item of the FROM
    * bill moves into the INTO bill, the FROM bill is removed and its table freed.
    * The server refuses partly paid bills; items are not printed again.

@@ -132,7 +132,7 @@ export function fallbackTargets<P extends { stations?: string[] | null }>(statio
 
 async function printClaimed(branchId: string, items: any[], cancels: any[]) {
   if (!items.length && !cancels.length) return;
-  const label = (r: any) => ({ orderType: r.order_type, tableNumber: r.table_number, billNumber: r.bill_number });
+  const label = (r: any) => ({ orderType: r.order_type, tableNumber: r.table_number, billNumber: r.bill_number, customerName: r.customer_name });
 
   // One ticket per send (same bill, same moment) per station; one per cancelled item and station.
   const sends = new Map<string, any[]>();

@@ -202,6 +202,11 @@ export function RealtimeSyncEngine() {
         const item = (payload.new || payload.old) as any;
         if (!item?.order_id) return;
 
+        // An item moved to another bill (move_order_items, 0064) leaves the bill it was on.
+        setOrders(prev => prev.some(o => o.id !== item.order_id && o.items?.some(i => i.id === item.id))
+          ? prev.map(o => o.id === item.order_id ? o : { ...o, items: (o.items || []).filter(i => i.id !== item.id) })
+          : prev);
+
         if (!haveOrder(item.order_id)) { void fetchOrder(item.order_id); return; }
         setOrders(prev => {
           if (!prev.some(o => o.id === item.order_id)) return prev;

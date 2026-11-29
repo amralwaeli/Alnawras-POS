@@ -14,30 +14,111 @@ import { friendlyError } from '../../../lib/errors';
 import { OrderController } from '../../controllers/OrderController';
 
 // ─── Move Table modal ───────────────────────────────────────────────────────
-function MoveTableModal({ tables, onMove, onClose }: { tables: any[]; onMove: (toTableId: string) => void; onClose: () => void }) {
+// Step 1 ticks the items (all by default), step 2 picks a free table.
+// itemIds null = the whole table moves (move_order_to_table); else only those items (move_order_items).
+function MoveTableModal({ items, tables, onMove, onClose }: {
+  items: any[]; tables: any[]; onMove: (toTableId: string, itemIds: string[] | null) => Promise<void>; onClose: () => void;
+}) {
   const available = tables.filter(t => t.status === 'available');
+  const movable = items.filter(i => !i.paid && i.status !== 'cancelled');
+  const [ticked, setTicked] = useState<Set<string>>(() => new Set(movable.map(i => i.id)));
+  const [pickTable, setPickTable] = useState(items.length === 0); // an empty bill just moves
+  const [busy, setBusy] = useState(false);
+  const allTicked = ticked.size === movable.length;
+  // Paid items stay on the old bill, so it can only be a whole move when none are paid.
+  const wholeTable = allTicked && !items.some(i => i.paid);
+
+  const toggle = (id: string) => setTicked(prev => {
+    const next = new Set(prev);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+  const move = async (toTableId: string) => {
+    setBusy(true);
+    await onMove(toTableId, wholeTable ? null : [...ticked]);
+    setBusy(false);
+  };
+
   return (
-    <div className="fixed inset-0 bg-black/50 z-[110] flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/50 z-[110] flex items-center justify-center p-4" onClick={busy ? undefined : onClose}>
       <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-4 border-b">
-          <h3 className="font-bold text-gray-900">Move to Table</h3>
-          <button onClick={onClose} aria-label="Close" className="size-11 -mr-2 flex items-center justify-center rounded-lg hover:bg-gray-100"><X className="size-4 text-gray-400" /></button>
+          <h3 className="font-bold text-gray-900">{pickTable ? 'Move to Table' : 'Items to move'}</h3>
+          <button onClick={onClose} disabled={busy} aria-label="Close" className="size-11 -mr-2 flex items-center justify-center rounded-lg hover:bg-gray-100 disabled:opacity-50"><X className="size-4 text-gray-400" /></button>
         </div>
         <div className="p-4 max-h-[60dvh] overflow-y-auto">
-          {available.length === 0 ? (
+          {!pickTable ? (
+            <div className="space-y-3">
+              <label className="flex items-center gap-3 min-h-11 px-3 rounded-xl bg-gray-50 text-sm font-semibold text-gray-900">
+                <input
+                  type="checkbox"
+                  checked={allTicked && movable.length > 0}
+                  disabled={movable.length === 0}
+                  onChange={() => setTicked(allTicked ? new Set() : new Set(movable.map(i => i.id)))}
+                  className="size-5 accent-emerald-600"
+                />
+                <span className="flex-1">All items</span>
+                <span className="text-xs text-gray-500">{`${ticked.size} of ${movable.length}`}</span>
+              </label>
+              <ul className="space-y-2">
+                {items.map(item => {
+                  const locked = item.paid || item.status === 'cancelled';
+                  return (
+                    <li key={item.id}>
+                      <label className={`flex items-center gap-3 rounded-xl border border-gray-100 p-2.5 ${locked ? 'opacity-50' : 'cursor-pointer'}`}>
+                        <input
+                          type="checkbox"
+                          checked={ticked.has(item.id)}
+                          disabled={locked}
+                          onChange={() => toggle(item.id)}
+                          className="size-5 accent-emerald-600"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p dir="auto" className={`text-sm font-semibold text-gray-900 break-words ${item.status === 'cancelled' ? 'line-through' : ''}`}>{`${item.quantity} x ${item.productName}`}</p>
+                          {!!item.modifiers?.length && (
+                            <p dir="auto" className="text-[11px] text-gray-500 break-words">{item.modifiers.map((m: any) => m.optionName).join(', ')}</p>
+                          )}
+                          {locked && <p className="text-[11px] text-gray-500">{item.paid ? 'Paid' : 'Cancelled'}</p>}
+                        </div>
+                        <span className="text-sm font-semibold text-gray-900 whitespace-nowrap">{fmt(item.subtotal)}</span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+              <button
+                onClick={() => setPickTable(true)}
+                disabled={ticked.size === 0}
+                className="w-full min-h-11 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 transition-colors disabled:opacity-50"
+              >
+                {ticked.size === 0 ? 'Tick at least one item' : 'Next'}
+              </button>
+            </div>
+          ) : available.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-8">No available tables to move to.</p>
           ) : (
-            <div className="grid grid-cols-3 min-[400px]:grid-cols-4 gap-2">
-              {available.map(t => (
-                <button
-                  key={t.id}
-                  onClick={() => onMove(t.id)}
-                  className="min-h-11 py-3 rounded-xl border-2 border-gray-100 hover:border-emerald-400 hover:bg-emerald-50 font-bold text-gray-700 text-sm transition-colors"
-                >
-                  {t.number}
-                </button>
-              ))}
-            </div>
+            <>
+              {!wholeTable && (
+                <p className="text-xs text-gray-500 mb-3">{`${ticked.size} ${ticked.size === 1 ? 'item moves' : 'items move'} to a new bill. The rest stays on this table.`}</p>
+              )}
+              <div className="grid grid-cols-3 min-[400px]:grid-cols-4 gap-2">
+                {available.map(t => (
+                  <button
+                    key={t.id}
+                    onClick={() => void move(t.id)}
+                    disabled={busy}
+                    className="min-h-11 py-3 rounded-xl border-2 border-gray-100 hover:border-emerald-400 hover:bg-emerald-50 font-bold text-gray-700 text-sm transition-colors disabled:opacity-50"
+                  >
+                    {t.number}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {pickTable && items.length > 0 && (
+            <button onClick={() => setPickTable(false)} disabled={busy} className="mt-3 w-full min-h-11 py-2 bg-white border border-gray-200 text-gray-600 rounded-xl text-xs font-semibold hover:bg-gray-50 disabled:opacity-50">
+              Back
+            </button>
           )}
         </div>
       </div>
@@ -241,8 +322,17 @@ export function TablesView() {
   const [cancellingOrder, setCancellingOrder] = useState<any>(null);
   const [mergingFrom, setMergingFrom] = useState<string | null>(null);
 
-  const handleMoveTable = async (toTableId: string) => {
+  const handleMoveTable = async (toTableId: string, itemIds: string[] | null) => {
     if (!movingTable) return;
+    if (itemIds) {
+      // Some items only: a new bill on the target; tables/orders refresh via realtime.
+      const part = await TableController.moveOrderItems(movingTable.orderId, itemIds, toTableId, currentUser!);
+      if (!part.success) { toast.error(friendlyError(part.error, 'Could not move the items')); return; }
+      const toNumber = tables.find(t => t.id === toTableId)?.number ?? '?';
+      toast.success(`Moved ${part.data.moved_items} ${part.data.moved_items === 1 ? 'item' : 'items'} from Table ${movingTable.fromNumber} to Table ${toNumber}`);
+      setMovingTable(null);
+      return;
+    }
     const res = await TableController.transferOrder(movingTable.orderId, movingTable.fromTableId, toTableId, currentUser!);
     if (res.success) {
       const toTable = tables.find(t => t.id === toTableId);
@@ -633,6 +723,7 @@ export function TablesView() {
                       <p className="font-bold text-gray-900 text-lg">
                         {`Takeaway #${order.billNumber ?? '—'}`}
                       </p>
+                      {order.customerName && <p className="text-sm font-semibold text-gray-800 break-words" dir="auto">{order.customerName}</p>}
                       {order.mergedLabel && <p className="mt-1 mb-1 inline-block max-w-full break-words rounded-lg bg-violet-100 px-2 py-1 text-[11px] font-bold text-violet-700">{order.mergedLabel}</p>}
                       <p className="text-xs text-gray-400 mb-3 flex items-center gap-1">
                         <Clock className="size-3" /> {order.createdAt ? new Date(order.createdAt).toLocaleTimeString() : '—'}
@@ -880,6 +971,7 @@ export function TablesView() {
       {/* ── Move Table modal ────────────────────────────────────────────────── */}
       {movingTable && (
         <MoveTableModal
+          items={orders.find(o => o.id === movingTable.orderId)?.items ?? []}
           tables={tables}
           onMove={handleMoveTable}
           onClose={() => setMovingTable(null)}

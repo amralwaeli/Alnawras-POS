@@ -135,6 +135,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [orderType, setOrderType] = useState<'dine-in' | 'takeaway'>(takeawayOnly ? 'takeaway' : 'dine-in');
   const [isSending, setIsSending] = useState(false);
+  const [customerName, setCustomerName] = useState('');
   const [showSuccess, setShowSuccess] = useState(false);
   const [mobileView, setMobileView] = useState<'menu' | 'cart'>('menu');
 
@@ -269,6 +270,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
         addedBy: currentUser.id,
         addedByName: currentUser.name,
         waiterId: currentUser.id,
+        customerName: orderType === 'takeaway' ? customerName : undefined,
       });
 
       if (!result.success) {
@@ -281,6 +283,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
         setShowSuccess(false);
         setSelectedTableId(null);
         setCartItems([]);
+        setCustomerName('');
         setOrderType(takeawayOnly ? 'takeaway' : 'dine-in');
         await refreshData();
         // In the cashier's takeaway-only flow, return to Tables so the new
@@ -469,6 +472,12 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
             <span className="text-gray-400 font-black text-[10px] uppercase tracking-[0.2em] italic">Total Due</span>
             <span className="text-2xl font-black text-gray-900 tracking-tighter whitespace-nowrap">RM {cartTotal.toFixed(2)}</span>
           </div>
+          {orderType === 'takeaway' && (
+            <div className="mb-3">
+              <label htmlFor="takeaway-name-mobile" className="block text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1">Customer name (optional)</label>
+              <input id="takeaway-name-mobile" type="text" dir="auto" maxLength={40} autoComplete="off" value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full min-h-11 px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-orange-300" />
+            </div>
+          )}
           <button onClick={() => handleSendToKitchen()} disabled={isSending || newItemsOnly.length === 0} className={`w-full font-black py-4 [@media(max-height:500px)]:py-3 rounded-[20px] shadow-xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-2 ${newItemsOnly.length > 0 ? 'bg-orange-500 text-white shadow-orange-200 active:scale-[0.98]' : 'bg-gray-200 text-gray-400'}`}>
             <ShoppingBag className="size-5" /> {isSending ? 'Sending...' : (orderType === 'takeaway' ? 'Send Takeaway' : (selectedTableId ? 'Confirm Order' : 'Choose Table'))}
           </button>
@@ -615,6 +624,12 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
 
         <div className="p-5 xl:p-8 border-t bg-gray-50 shrink-0">
           <div className="flex justify-between items-end gap-2 mb-6 [@media(max-height:700px)]:mb-3"><span className="text-gray-400 font-black text-[10px] uppercase tracking-[0.2em] italic leading-none">Total Due</span><span className="text-3xl font-black text-gray-900 leading-none tracking-tighter whitespace-nowrap">RM {cartTotal.toFixed(2)}</span></div>
+          {orderType === 'takeaway' && (
+            <div className="mb-3">
+              <label htmlFor="takeaway-name-desktop" className="block text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1">Customer name (optional)</label>
+              <input id="takeaway-name-desktop" type="text" dir="auto" maxLength={40} autoComplete="off" value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full min-h-11 px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-orange-300" />
+            </div>
+          )}
           <button onClick={() => handleSendToKitchen()} disabled={isSending || newItemsOnly.length === 0} className={`w-full font-black py-5 rounded-[24px] shadow-2xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-3 ${newItemsOnly.length > 0 ? 'bg-orange-500 text-white hover:scale-[1.02] shadow-orange-200' : 'bg-gray-200 text-gray-400'}`}>
             <ShoppingBag className="size-5" /> {isSending ? 'Sending...' : (orderType === 'takeaway' ? 'Send Takeaway' : (selectedTableId ? 'Confirm Order' : 'Choose Table'))}
           </button>

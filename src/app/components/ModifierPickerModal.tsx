@@ -62,7 +62,8 @@ export function ModifierPickerModal({
       const set = new Set<string>();
       const defaults = g.options.filter(o => o.isDefault);
       if (g.type === 'single') {
-        const pick = defaults[0] ?? g.options[0];
+        // A drink choice (options with follow-ups) starts empty: tapping a drink opens its Ice/Sugar step.
+        const pick = defaults[0] ?? (g.options.some(o => followGroups(o).length) ? undefined : g.options[0]);
         if (pick) set.add(pick.id);
       } else {
         for (const o of defaults) set.add(o.id);

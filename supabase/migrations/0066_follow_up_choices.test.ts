@@ -10,7 +10,7 @@ const send = (items: any[]) => as(db, 'authenticated', DEV_A, async () => (await
 const err = async (items: any[]) => { try { await send(items); return null; } catch (e: any) { return e.message as string; } };
 
 beforeAll(async () => {
-  db = await makeDb();
+  db = await makeDb('0066_follow_up_choices.sql');
   await db.exec(`
     INSERT INTO organizations(id, name) VALUES ('o', 'O');
     INSERT INTO branches(id, org_id, name) VALUES ('A', 'o', 'A'), ('B', 'o', 'B');

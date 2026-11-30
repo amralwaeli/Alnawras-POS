@@ -93,13 +93,12 @@ export function QROrderingView() {
     if (res.success) {
       const remaining = existingItems.filter(i => i.id !== voidTarget.id);
       setExistingItems(remaining);
-      // 0061 closes a bill whose last live item is voided: the next round must start a new bill.
-      if (!remaining.some(i => i.status !== 'cancelled')) {
-        const { data } = await supabase.from('orders').select('status').eq('id', orderId).single();
-        if (data && data.status !== 'open') {
-          setOrderId(null);
-          setTable(prev => prev ? { ...prev, currentOrderId: null } : prev);
-        }
+      // A void can close the bill (0061: nothing left) or complete it (0070: the rest already paid):
+      // then the next round must start a new bill.
+      const { data } = await supabase.from('orders').select('status').eq('id', orderId).single();
+      if (data && data.status !== 'open') {
+        setOrderId(null);
+        setTable(prev => prev ? { ...prev, currentOrderId: null } : prev);
       }
       toast.success('Item voided — the kitchen has been notified');
       setVoidTarget(null);

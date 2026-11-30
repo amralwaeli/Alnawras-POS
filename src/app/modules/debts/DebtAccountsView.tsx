@@ -10,11 +10,15 @@ import { Card, CardContent } from '../../components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { usePOS } from '../../context/POSContext';
-import { DebtController, DebtAccount, DebtEntry, DebtTerms, DebtPayMethod } from '../../controllers/DebtController';
+import { DebtController, DebtAccount, DebtEntry, DebtTerms, DebtKind, DebtPayMethod, DEBT_KIND_LABEL, DEBT_KIND_PCT } from '../../controllers/DebtController';
 import { fmt } from '../../../lib/currency';
 import { friendlyError } from '../../../lib/errors';
 
 const TERMS: Record<DebtTerms, string> = { weekly: 'Weekly', monthly: 'Monthly', flexible: 'Flexible' };
+const kindText = (k: DebtKind) => DEBT_KIND_PCT[k] ? `${DEBT_KIND_LABEL[k]} (${DEBT_KIND_PCT[k]}% off)` : DEBT_KIND_LABEL[k];
+/** Small tag for staff/student accounts in the list. */
+const KindTag = ({ kind }: { kind: DebtKind }) =>
+  kind === 'normal' ? null : <Badge className="ml-2 bg-violet-100 text-violet-700">{DEBT_KIND_LABEL[kind]} {DEBT_KIND_PCT[kind]}%</Badge>;
 const METHODS: Record<DebtPayMethod, string> = { cash: 'Cash', card: 'Card', qr: 'QR', transfer: 'Bank transfer' };
 const KINDS: Record<DebtEntry['kind'], string> = { charge: 'Bill on account', payment: 'Payment', adjustment: 'Correction' };
 const selectCls = 'w-full h-9 px-3 border border-gray-200 rounded-md text-sm bg-white focus:outline-none focus:ring-2 focus:ring-orange-300';
@@ -36,6 +40,9 @@ function AccountDialog({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [terms, setTerms] = useState<DebtTerms>('flexible');
+  const [kind, setKind] = useState<DebtKind>('normal');
+  const { currentUser } = usePOS();
+  const canSetKind = currentUser?.role === 'admin' || currentUser?.role === 'manager';
   const [limit, setLimit] = useState('');
   const [notes, setNotes] = useState('');
   const [isActive, setIsActive] = useState(true);
@@ -46,6 +53,7 @@ function AccountDialog({
     setName(account?.name ?? '');
     setPhone(account?.phone ?? '');
     setTerms(account?.terms ?? 'flexible');
+    setKind(account?.kind ?? 'normal');
     setLimit(account?.creditLimit == null ? '' : String(account.creditLimit));
     setNotes(account?.notes ?? '');
     setIsActive(account?.isActive ?? true);
@@ -57,7 +65,7 @@ function AccountDialog({
     const creditLimit = limit.trim() === '' ? null : Number(limit);
     if (creditLimit != null && (!Number.isFinite(creditLimit) || creditLimit < 0)) { toast.error('Credit limit must be 0 or more'); return; }
     setLoading(true);
-    const res = await DebtController.save(branchId, { id: account?.id, name, phone, terms, creditLimit, notes, isActive });
+    const res = await DebtController.save(branchId, { id: account?.id, name, phone, terms, kind, creditLimit, notes, isActive });
     setLoading(false);
     if (!res.success) { toast.error(friendlyError(res.error, 'Could not save the account')); return; }
     toast.success(account ? 'Account updated' : 'Account created');
@@ -85,6 +93,15 @@ function AccountDialog({
             <select id="debt-terms" value={terms} onChange={e => setTerms(e.target.value as DebtTerms)} className={selectCls}>
               {(Object.keys(TERMS) as DebtTerms[]).map(t => <option key={t} value={t}>{TERMS[t]}</option>)}
             </select>
+          </div>
+          <div>
+            <Label htmlFor="debt-kind">Type</Label>
+            {/* A staff/student account gives a standing discount: only a manager or admin may set it. */}
+            <select id="debt-kind" value={kind} onChange={e => setKind(e.target.value as DebtKind)} className={selectCls}
+              disabled={!canSetKind} title={canSetKind ? undefined : 'Only a manager or admin can change the type'}>
+              {(Object.keys(DEBT_KIND_PCT) as DebtKind[]).map(k => <option key={k} value={k}>{kindText(k)}</option>)}
+            </select>
+            {kind !== 'normal' && <p className="mt-1 text-xs text-gray-500">Bills put on this account get {DEBT_KIND_PCT[kind]}% off instead of any other discount.</p>}
           </div>
           <div>
             <Label htmlFor="debt-limit">Credit limit</Label>
@@ -397,7 +414,7 @@ export function DebtAccountsView() {
               <li key={a.id} className={`bg-white rounded-xl border flex items-stretch ${a.isActive ? '' : 'opacity-50'}`}>
                 <button type="button" onClick={() => setDetailId(a.id)} className="flex-1 min-w-0 text-left p-3 space-y-1" aria-label={`Open ${a.name}`}>
                   <div className="flex items-start justify-between gap-3">
-                    <p className="font-medium min-w-0 break-words" dir="auto">{a.name}{!a.isActive && <span className="ml-2 text-xs font-normal text-gray-500">(closed)</span>}</p>
+                    <p className="font-medium min-w-0 break-words" dir="auto">{a.name}<KindTag kind={a.kind} />{!a.isActive && <span className="ml-2 text-xs font-normal text-gray-500">(closed)</span>}</p>
                     <span className={`font-bold whitespace-nowrap ${owing(a) ? 'text-red-600' : 'text-gray-500'}`}>{fmt(a.balance)}</span>
                   </div>
                   <p className="text-xs text-gray-400 break-words">{a.phone || '—'}</p>
@@ -435,7 +452,7 @@ export function DebtAccountsView() {
                 {filtered.map(a => (
                   <tr key={a.id} className={`border-b last:border-0 hover:bg-gray-50 cursor-pointer ${a.isActive ? '' : 'opacity-50'}`} onClick={() => setDetailId(a.id)}>
                     <td className="px-4 py-3">
-                      <p className="font-medium break-words" dir="auto">{a.name}{!a.isActive && <span className="ml-2 text-xs font-normal text-gray-500">(closed)</span>}</p>
+                      <p className="font-medium break-words" dir="auto">{a.name}<KindTag kind={a.kind} />{!a.isActive && <span className="ml-2 text-xs font-normal text-gray-500">(closed)</span>}</p>
                       <p className="text-xs text-gray-400">{a.phone || '—'}</p>
                     </td>
                     <td className="px-4 py-3 text-gray-600">{TERMS[a.terms]}</td>

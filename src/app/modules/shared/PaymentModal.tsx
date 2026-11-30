@@ -16,7 +16,7 @@ import { CURRENCY, fmt, orderTotal } from '../../../lib/currency';
 import { loadBillFormatSettings } from '../../../lib/billFormat';
 import { INVOICE_FROM } from '../../../lib/branding';
 import { LoyaltyController } from '../../controllers/LoyaltyController';
-import { DebtController, DebtAccount } from '../../controllers/DebtController';
+import { DebtController, DebtAccount, DEBT_KIND_LABEL, DEBT_KIND_PCT } from '../../controllers/DebtController';
 import { cachedPrinters } from '../../controllers/PrinterController';
 import type { Customer, DiscountPreset } from '../../models/types';
 import { ROLE_PERMISSIONS, permissionsFor } from '../../models/types';
@@ -436,7 +436,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     setDebtAccounts(null);
   }, [order?.id, isOpen]);
 
-  const usesAccount = paymentMode === 'account' || (paymentMode === 'mix' && splits.some(s => s.method === 'account'));
+  // A Mix row only counts once it has an amount: a 0 row is dropped before paying (the server would give no discount).
+  const usesAccount = paymentMode === 'account' || (paymentMode === 'mix' && splits.some(s => s.method === 'account' && Number(s.amount) > 0));
   const loadDebtAccounts = () => DebtController.list(currentUser.branchId).then(res => {
     if (res.success) setDebtAccounts(res.data.filter(a => a.isActive));
     else toast.error(friendlyError(res.error, 'Could not load customer accounts'));
@@ -488,14 +489,20 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   );
 
   const baseTotals = useMemo(() => calcOrderTotals(order), [order]);
+  // A staff/student account's % replaces every other discount — as pay_order does (migration 0071).
+  const debtAccount = usesAccount ? debtAccounts?.find(a => a.id === debtAccountId) : undefined;
+  const accountPct = debtAccount ? DEBT_KIND_PCT[debtAccount.kind] : 0;
+  const accountDiscountLabel = debtAccount && accountPct > 0 ? `${DEBT_KIND_LABEL[debtAccount.kind]} discount ${accountPct}%` : '';
   const totals = useMemo(() => {
-    const discount = baseTotals.discount + loyaltyDiscount + presetDiscount;
+    const discount = accountPct > 0
+      ? Math.round(Math.round(baseTotals.subtotal * 100) * accountPct / 100) / 100   // whole cents, as Postgres round()
+      : baseTotals.discount + loyaltyDiscount + presetDiscount;
     const net = Math.max(0, baseTotals.subtotal - discount);
     const tax = computeTax(net, branchSettings.taxEnabled, branchSettings.taxRate, branchSettings.taxInclusive);
     // Inclusive tax is already inside the net amount; exclusive tax adds on top.
     const total = branchSettings.taxInclusive ? net : net + tax;
     return { subtotal: baseTotals.subtotal, discount, tax, total };
-  }, [baseTotals, loyaltyDiscount, presetDiscount, branchSettings]);
+  }, [baseTotals, loyaltyDiscount, presetDiscount, branchSettings, accountPct]);
 
   // Apply / clear a one-tap discount preset (Student 10%, etc.).
   const applyPreset = (preset: DiscountPreset) => {
@@ -694,7 +701,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
         p_cashier_id: currentUser.id,
         p_cashier_name: currentUser.name,
         p_customer_id: useLoyalty ? linkedCustomer!.id : null,
-        p_redeem_points: useLoyalty ? loyaltyPointsToRedeem : 0,
+        p_redeem_points: useLoyalty && accountPct === 0 ? loyaltyPointsToRedeem : 0,   // the server skips points on an account discount
       });
       if (payErr) throw payErr;
       const billNo = String(r.bill_number);
@@ -927,9 +934,11 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
 
             <div className="px-4 sm:px-6 py-3 border-t bg-gray-50 space-y-1 [&>div]:gap-3 [&>div>span:last-child]:whitespace-nowrap">
               <div className="flex justify-between text-sm text-gray-500"><span>Subtotal</span><span>{fmt(totals.subtotal)}</span></div>
+              {accountPct > 0 ? <div className="flex justify-between text-sm text-emerald-600"><span>{accountDiscountLabel}</span><span>−{fmt(totals.discount)}</span></div> : <>
               {baseTotals.discount > 0 && <div className="flex justify-between text-sm text-emerald-600"><span>Discount</span><span>−{fmt(baseTotals.discount)}</span></div>}
               {presetDiscount > 0 && <div className="flex justify-between text-sm text-emerald-600"><span className="min-w-0 break-words" dir="auto">{branchSettings.discountPresets.find(p => p.id === appliedPresetId)?.label ?? 'Discount'}</span><span>−{fmt(presetDiscount)}</span></div>}
               {loyaltyDiscount > 0 && <div className="flex justify-between text-sm text-amber-600"><span className="min-w-0 break-words">⭐ {loyaltySettings.pointsLabel} Redemption</span><span>−{fmt(loyaltyDiscount)}</span></div>}
+              </>}
               {totals.tax > 0 && <div className="flex justify-between text-sm text-gray-500"><span className="min-w-0 break-words">{branchSettings.taxLabel}{branchSettings.taxInclusive ? ' (incl.)' : ` (${branchSettings.taxRate}%)`}</span><span>{fmt(totals.tax)}</span></div>}
               <div className="flex justify-between text-lg font-bold pt-2 border-t"><span>Total</span><span>{fmt(totals.total)}</span></div>
               {lockedToSplit && <div className="flex justify-between text-sm font-bold text-pink-700"><span>Left to pay</span><span>{fmt(splitLeftDue)}</span></div>}
@@ -1081,7 +1090,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                       {debtAccounts?.filter(a => `${a.name} ${a.phone ?? ''}`.toLowerCase().includes(debtSearch.toLowerCase())).map(a => (
                         <button key={a.id} type="button" onClick={() => setDebtAccountId(a.id)}
                           className={`w-full min-h-11 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-3 py-2 rounded-lg border text-left text-sm ${debtAccountId === a.id ? 'border-amber-500 bg-white shadow-sm' : 'border-transparent hover:bg-white/70'}`}>
-                          <span className="truncate min-w-0 max-w-full"><span className="font-semibold" dir="auto">{a.name}</span>{a.phone ? <span className="text-gray-500"> · {a.phone}</span> : null}</span>
+                          <span className="truncate min-w-0 max-w-full"><span className="font-semibold" dir="auto">{a.name}</span>{DEBT_KIND_PCT[a.kind] > 0 ? <span className="ml-1 text-xs text-violet-700">({DEBT_KIND_LABEL[a.kind]} {DEBT_KIND_PCT[a.kind]}%)</span> : null}{a.phone ? <span className="text-gray-500"> · {a.phone}</span> : null}</span>
                           <span className={`ml-auto text-right text-xs ${a.overdue ? 'text-red-600 font-semibold' : 'text-gray-600'}`}>
                             owes {fmt(a.balance)}{a.creditLimit != null ? ` / ${fmt(a.creditLimit)}` : ''}{a.overdue ? ' · overdue' : ''}
                           </span>
@@ -1089,6 +1098,11 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                       ))}
                       {debtAccounts?.length === 0 && <p className="text-xs text-gray-500 py-2">No customer accounts yet — add one below.</p>}
                     </div>
+                    {accountPct > 0 && (
+                      <p className="text-sm font-semibold text-emerald-700 bg-white rounded-lg border border-emerald-200 px-3 py-2">
+                        {accountDiscountLabel} — new total {fmt(totals.total)} (replaces any other discount)
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-2 pt-1">
                       <input value={newDebtName} onChange={e => setNewDebtName(e.target.value)} placeholder="New customer name" dir="auto"
                         className="flex-1 min-w-[10rem] px-2 py-2 text-sm border border-amber-200 rounded-lg bg-white focus:outline-none" />

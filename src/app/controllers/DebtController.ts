@@ -3,8 +3,12 @@ import { Result } from '../models/types';
 
 /** Customer debt accounts (migration 0036). Balances and due dates come from the server. */
 export type DebtTerms = 'weekly' | 'monthly' | 'flexible';
+/** Account kind (migration 0071). Keep in step with public.debt_account_discount_pct(). */
+export type DebtKind = 'normal' | 'staff' | 'student';
+export const DEBT_KIND_PCT: Record<DebtKind, number> = { normal: 0, staff: 50, student: 10 };
+export const DEBT_KIND_LABEL: Record<DebtKind, string> = { normal: 'Normal', staff: 'Staff', student: 'Student' };
 export interface DebtAccount {
-  id: string; name: string; phone: string | null; terms: DebtTerms; creditLimit: number | null;
+  id: string; name: string; phone: string | null; terms: DebtTerms; kind: DebtKind; creditLimit: number | null;
   notes: string | null; isActive: boolean; balance: number;
   oldestUnpaidAt: string | null; dueDate: string | null; overdue: boolean; lastPaymentAt: string | null;
 }
@@ -25,7 +29,7 @@ export class DebtController {
     return {
       success: true,
       data: (data ?? []).map((r: any) => ({
-        id: r.id, name: r.name, phone: r.phone, terms: r.terms,
+        id: r.id, name: r.name, phone: r.phone, terms: r.terms, kind: r.kind ?? 'normal',
         creditLimit: r.credit_limit == null ? null : Number(r.credit_limit),
         notes: r.notes, isActive: r.is_active, balance: Number(r.balance ?? 0),
         oldestUnpaidAt: r.oldest_unpaid_at, dueDate: r.due_date, overdue: !!r.overdue, lastPaymentAt: r.last_payment_at,
@@ -34,9 +38,9 @@ export class DebtController {
   }
 
   /** Create (no id) or edit an account. */
-  static async save(branchId: string, a: { id?: string; name: string; phone?: string | null; terms: DebtTerms; creditLimit?: number | null; notes?: string | null; isActive?: boolean }): Promise<Result<{ id: string }>> {
+  static async save(branchId: string, a: { id?: string; name: string; phone?: string | null; terms: DebtTerms; kind?: DebtKind; creditLimit?: number | null; notes?: string | null; isActive?: boolean }): Promise<Result<{ id: string }>> {
     const row = {
-      branch_id: branchId, name: a.name.trim(), phone: a.phone?.trim() || null, terms: a.terms,
+      branch_id: branchId, name: a.name.trim(), phone: a.phone?.trim() || null, terms: a.terms, ...(a.kind ? { kind: a.kind } : {}),
       credit_limit: a.creditLimit ?? null, notes: a.notes?.trim() || null, is_active: a.isActive ?? true,
     };
     const q = a.id

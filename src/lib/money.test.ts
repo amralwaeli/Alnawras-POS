@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { round2, computeTax, presetDiscountAmount, taxInclusiveDue, splitDue, splitLineQty, withSplitLines } from './money';
+import { round2, computeTax, presetDiscountAmount, taxInclusiveDue, splitDue, splitLineQty, withSplitLines, afterCancelQty } from './money';
 import type { DiscountPreset } from '../app/models/types';
 
 describe('round2', () => {
@@ -109,5 +109,22 @@ describe('withSplitLines', () => {
   it('a second split of the same line applies on top of the first', () => {
     const second = { fromId: 'j', fromQty: 3, row: { ...juice, id: 'm', quantity: 2, subtotal: 6.7 } };
     expect(withSplitLines([juice], [split, second]).map(i => [i.id, i.quantity])).toEqual([['j', 1], ['n', 1], ['m', 2]]);
+  });
+});
+
+describe('afterCancelQty', () => {
+  const items = [{ id: 'a', quantity: 4, name: 'tea' }, { id: 'b', quantity: 1, name: 'cake' }];
+
+  it('drops the line when all of it is cancelled', () => {
+    expect(afterCancelQty(items, 'a', 4)).toEqual([items[1]]);
+    expect(afterCancelQty(items, 'b', 1)).toEqual([items[0]]);
+  });
+  it('keeps the rest when part of it is cancelled', () => {
+    expect(afterCancelQty(items, 'a', 1)).toEqual([{ id: 'a', quantity: 3, name: 'tea' }, items[1]]);
+  });
+  it('shows the cut-off units as their own line when the split worked but the void did not', () => {
+    expect(afterCancelQty(items, 'a', 3, 'n')).toEqual([
+      { id: 'a', quantity: 1, name: 'tea' }, { id: 'n', quantity: 3, name: 'tea' }, items[1],
+    ]);
   });
 });

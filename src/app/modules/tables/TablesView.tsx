@@ -4,7 +4,8 @@ import { useBranch } from '../../context/BranchContext';
 import { useNavigate } from 'react-router';
 import { supabase } from '../../../lib/supabase';
 import { fmt, orderTotal } from '../../../lib/currency';
-import { UtensilsCrossed, Users, DollarSign, Clock, ShoppingBag, Package, ArrowLeftRight, X, QrCode, Merge } from 'lucide-react';
+import { UtensilsCrossed, Users, DollarSign, Clock, ShoppingBag, Package, ArrowLeftRight, X, QrCode, Merge, Plus, Minus } from 'lucide-react';
+import { afterCancelQty, splitLineQty } from '../../../lib/money';
 import { toast } from 'sonner';
 import { ROLE_PERMISSIONS, permissionsFor } from '../../models/types';
 import { PaymentModal } from '../shared/PaymentModal';
@@ -204,15 +205,25 @@ function CancelTakeawayItemsModal({ order, currentUser, onClose }: { order: any;
   const [confirming, setConfirming] = useState<any>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [qty, setQty] = useState(1);   // how many of the line to cancel (starts at all)
+  const n = Number(confirming?.quantity ?? 1);
 
   const handleCancel = async () => {
     if (!confirming) return;
     setBusy(true);
-    const res = await OrderController.voidItem(confirming.id, order.id, reason.trim() || undefined, { id: currentUser.id, name: currentUser.name }, currentUser.branchId);
+    const res = await OrderController.voidItemQty(confirming.id, n, qty, order.id, reason.trim() || undefined, { id: currentUser.id, name: currentUser.name }, currentUser.branchId);
     setBusy(false);
-    if (!res.success) { toast.error(friendlyError(res.error, 'Could not cancel the item')); return; }
+    if (!res.success) {
+      if (res.keptId) {   // split went through, the void did not: the bill now has two lines
+        setItems(prev => afterCancelQty(prev, confirming.id, qty, res.keptId));
+        setConfirming(null);
+        setReason('');
+      }
+      toast.error(friendlyError(res.error, 'Could not cancel the item'));
+      return;
+    }
     toast.success('Item cancelled — the kitchen has been notified');
-    const remaining = items.filter(i => i.id !== confirming.id);
+    const remaining = afterCancelQty(items, confirming.id, qty);
     setItems(remaining);
     setConfirming(null);
     setReason('');
@@ -229,7 +240,20 @@ function CancelTakeawayItemsModal({ order, currentUser, onClose }: { order: any;
         <div className="p-4 max-h-[60dvh] overflow-y-auto">
           {confirming ? (
             <div className="space-y-3">
-              <p dir="auto" className="text-sm font-semibold text-gray-900 break-words">{`Cancel ${confirming.quantity} x ${confirming.productName}?`}</p>
+              <p dir="auto" className="text-sm font-semibold text-gray-900 break-words">{`Cancel ${qty} x ${confirming.productName}?`}</p>
+              {n > 1 && (
+                <div className="flex items-center justify-center gap-3">
+                  <button onClick={() => setQty(q => splitLineQty(n, q - 1))} disabled={busy || qty <= 1} aria-label="Cancel one less"
+                    className="size-11 rounded-xl border border-gray-200 flex items-center justify-center text-gray-700 disabled:opacity-40">
+                    <Minus className="size-4" />
+                  </button>
+                  <span aria-live="polite" className="min-w-14 text-center text-base font-bold text-gray-900">{qty}/{n}</span>
+                  <button onClick={() => setQty(q => splitLineQty(n, q + 1))} disabled={busy || qty >= n} aria-label="Cancel one more"
+                    className="size-11 rounded-xl border border-gray-200 flex items-center justify-center text-gray-700 disabled:opacity-40">
+                    <Plus className="size-4" />
+                  </button>
+                </div>
+              )}
               <label className="block text-xs text-gray-500">
                 Reason (optional)
                 <input
@@ -261,7 +285,7 @@ function CancelTakeawayItemsModal({ order, currentUser, onClose }: { order: any;
                       <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>
                     )}
                   </div>
-                  <button onClick={() => setConfirming(item)} disabled={busy} className="min-h-11 px-4 bg-red-600 text-white rounded-xl text-xs font-semibold hover:bg-red-700 transition-colors disabled:opacity-50">
+                  <button onClick={() => { setConfirming(item); setQty(Number(item.quantity ?? 1)); }} disabled={busy} className="min-h-11 px-4 bg-red-600 text-white rounded-xl text-xs font-semibold hover:bg-red-700 transition-colors disabled:opacity-50">
                     Cancel
                   </button>
                 </li>

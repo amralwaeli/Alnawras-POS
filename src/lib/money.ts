@@ -83,6 +83,20 @@ export function splitLineQty(quantity: number, chosen?: number): number {
   return chosen == null ? n : Math.min(Math.max(1, Math.floor(chosen)), n);
 }
 
+/**
+ * The items left on screen after cancelling `qty` of line `id`: all of it drops the line, part of it
+ * leaves the rest; `keptId` (split done, void failed) adds the cut-off units back as their own line.
+ */
+export function afterCancelQty<T extends { id: string; quantity: number }>(items: T[], id: string, qty: number, keptId?: string): T[] {
+  return items.flatMap(i => {
+    if (i.id !== id) return [i];
+    const n = splitLineQty(i.quantity);
+    const k = splitLineQty(n, qty);
+    if (k >= n) return [];
+    return keptId ? [{ ...i, quantity: n - k }, { ...i, id: keptId, quantity: k }] : [{ ...i, quantity: n - k }];
+  });
+}
+
 /** A line this device split (split_order_item, 0067): `row` is the new line cut off a line of `fromQty`. */
 export interface SplitLine { fromId: string; fromQty: number; row: { id: string; quantity: number; price: number } }
 

@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { cachedPrinters } from './PrinterController';
 import { watchPrinting } from '../services/PrintStation';
 import { rpcChoices } from '../models/modifierLines';
+import { splitLineQty } from '../../lib/money';
 
 export interface SubmitOrderItem {
   productId: string;
@@ -271,6 +272,32 @@ export class OrderController {
     if (error) return { success: false, error: error.message };
     // The print station prints the CANCELLED ticket at the item's station (migration 0048).
     return { success: true, data: undefined };
+  }
+
+  /**
+   * Cancel `qty` of a line of `quantity`: all of it is a plain voidItem; part of it cuts those
+   * units off into their own line (split_order_item, 0067) and voids that line, so the kitchen's
+   * CANCELLED ticket shows only them. `keptId`: the split worked but the void did not — the bill
+   * now has that extra line (still correct, just two lines).
+   */
+  static async voidItemQty(
+    itemId: string, quantity: number, qty: number, orderId: string,
+    reason: string | undefined, actor: { id: string; name: string }, branchId: string,
+  ): Promise<Result<void> & { keptId?: string }> {
+    const n = splitLineQty(quantity);
+    const k = splitLineQty(n, qty);
+    if (k >= n) return this.voidItem(itemId, orderId, reason, actor, branchId);
+    const { data: newId, error } = await supabase.rpc('split_order_item', {
+      p_branch_id: branchId, p_order_id: orderId, p_item_id: itemId, p_qty: k,
+    });
+    if (error) {
+      return { success: false, error: /printing/i.test(error.message) ? 'This item is printing — try again in a few seconds'
+        // another tablet already paid or cancelled part of this line: this screen's quantity is old
+        : /choose between/i.test(error.message) ? 'This item changed on another device — close and reopen the bill'
+        : error.message };
+    }
+    const res = await this.voidItem(newId as string, orderId, reason, actor, branchId);
+    return res.success ? res : { ...res, keptId: newId as string };
   }
 
   /** Offline order: kitchen tickets straight from this device (only works on the printers'

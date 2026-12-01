@@ -18,6 +18,7 @@ import { ProductImage } from '../../components/ProductImage';
 import { friendlyError } from '../../../lib/errors';
 import { BUSINESS_NAME } from '../../../lib/branding';
 import { choicesText } from '../../models/modifierLines';
+import { afterCancelQty, splitLineQty } from '../../../lib/money';
 
 interface CartItem {
   id: string;
@@ -76,6 +77,7 @@ export function QROrderingView() {
   const [voidTarget, setVoidTarget]     = useState<ExistingItem | null>(null);
   const [voidReason, setVoidReason]     = useState('');
   const [voiding, setVoiding]           = useState(false);
+  const [voidQty, setVoidQty]           = useState(1);   // how many of the line to cancel (starts at all)
 
   // Voiding an already-sent item is restricted to staff with the elevated
   // permission (e.g. Super Waiter/manager/admin) — never shown to a customer.
@@ -84,15 +86,14 @@ export function QROrderingView() {
   const handleVoidConfirm = async () => {
     if (!voidTarget || !currentUser || !orderId) return;
     setVoiding(true);
-    const res = await OrderController.voidItem(
-      voidTarget.id, orderId, voidReason.trim() || undefined,
+    const res = await OrderController.voidItemQty(
+      voidTarget.id, voidTarget.quantity, voidQty, orderId, voidReason.trim() || undefined,
       { id: currentUser.id, name: currentUser.name },
       currentUser.branchId,
     );
     setVoiding(false);
     if (res.success) {
-      const remaining = existingItems.filter(i => i.id !== voidTarget.id);
-      setExistingItems(remaining);
+      setExistingItems(prev => afterCancelQty(prev, voidTarget.id, voidQty));
       // A void can close the bill (0061: nothing left) or complete it (0070: the rest already paid):
       // then the next round must start a new bill.
       const { data } = await supabase.from('orders').select('status').eq('id', orderId).single();
@@ -104,9 +105,15 @@ export function QROrderingView() {
       setVoidTarget(null);
       setVoidReason('');
     } else {
+      if (res.keptId) {   // split went through, the void did not: the bill now has two lines
+        setExistingItems(prev => afterCancelQty(prev, voidTarget.id, voidQty, res.keptId));
+        setVoidTarget(null);
+        setVoidReason('');
+      }
       toast.error(friendlyError(res.error, 'Failed to void item'));
     }
   };
+  const openVoid = (item: ExistingItem) => { setVoidTarget(item); setVoidQty(item.quantity); };
 
   // ── Load table, products, categories, open order ──────────────────────────
   useEffect(() => {
@@ -469,8 +476,23 @@ export function QROrderingView() {
             </div>
             <h2 className="text-lg font-black text-gray-900 text-center mb-1">Void this item?</h2>
             <p className="text-sm text-gray-500 text-center mb-4 break-words">
-              "{voidTarget.productName}" will be removed from the bill and the kitchen will be notified it was cancelled.
+              {voidQty < voidTarget.quantity
+                ? `${voidQty} of ${voidTarget.quantity} × "${voidTarget.productName}" will be removed from the bill and the kitchen will be notified they were cancelled.`
+                : `"${voidTarget.productName}" will be removed from the bill and the kitchen will be notified it was cancelled.`}
             </p>
+            {voidTarget.quantity > 1 && (
+              <div className="flex items-center justify-center gap-3 mb-4">
+                <button onClick={() => setVoidQty(q => splitLineQty(voidTarget.quantity, q - 1))} disabled={voiding || voidQty <= 1} aria-label="Cancel one less"
+                  className="size-11 rounded-xl border border-gray-200 flex items-center justify-center text-gray-700 disabled:opacity-40">
+                  <Minus className="size-4" />
+                </button>
+                <span aria-live="polite" className="min-w-14 text-center text-base font-black text-gray-900">{voidQty}/{voidTarget.quantity}</span>
+                <button onClick={() => setVoidQty(q => splitLineQty(voidTarget.quantity, q + 1))} disabled={voiding || voidQty >= voidTarget.quantity} aria-label="Cancel one more"
+                  className="size-11 rounded-xl border border-gray-200 flex items-center justify-center text-gray-700 disabled:opacity-40">
+                  <Plus className="size-4" />
+                </button>
+              </div>
+            )}
             <input
               type="text" value={voidReason} onChange={e => setVoidReason(e.target.value)}
               placeholder="Reason (optional)"
@@ -607,7 +629,7 @@ export function QROrderingView() {
                   <div className="bg-gray-200 text-gray-600 px-2.5 py-1.5 rounded-xl text-[10px] font-black shrink-0">×{item.quantity}</div>
                   <div className="text-sm font-bold text-gray-500 whitespace-nowrap shrink-0">RM {(item.price * item.quantity).toFixed(2)}</div>
                   {canVoid && (
-                    <button onClick={() => setVoidTarget(item)} aria-label="Void item" className="size-11 shrink-0 flex items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100 transition-colors" title="Void item">
+                    <button onClick={() => openVoid(item)} aria-label="Void item" className="size-11 shrink-0 flex items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100 transition-colors" title="Void item">
                       <Ban className="size-3.5" />
                     </button>
                   )}
@@ -747,7 +769,7 @@ export function QROrderingView() {
                   <div className="bg-gray-200 text-gray-600 px-3 py-1.5 rounded-xl text-[10px] font-black shrink-0">×{item.quantity}</div>
                   <div className="text-sm font-bold text-gray-500 whitespace-nowrap shrink-0">RM {(item.price * item.quantity).toFixed(2)}</div>
                   {canVoid && (
-                    <button onClick={() => setVoidTarget(item)} aria-label="Void item" className="size-11 shrink-0 flex items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100 transition-colors" title="Void item">
+                    <button onClick={() => openVoid(item)} aria-label="Void item" className="size-11 shrink-0 flex items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100 transition-colors" title="Void item">
                       <Ban className="size-4" />
                     </button>
                   )}

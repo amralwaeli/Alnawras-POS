@@ -67,6 +67,25 @@ describe('0050 withdraw unprinted items', () => {
     expect((await call(`SELECT public.claim_print_jobs('A') AS r`)).r.items.map((i: any) => i.id)).toEqual(['u4']);
   });
 
+  it('Send again tapped 4 times with the same line id adds it once and it prints once', async () => {
+    const id = 'item-00000000-0000-0000-0000-0000000000a1';
+    const send = () => call(`SELECT count(*)::int AS n FROM public.submit_order_items('o3', 'A', 'w1', 'Ali', $1::jsonb)`,
+      [JSON.stringify([{ product_id: 'fish', quantity: 1, client_id: id }])]);
+    const claimIds = async () => (await call(`SELECT public.claim_print_jobs('A') AS r`)).r.items.map((i: any) => i.id);
+    await db.exec(`UPDATE order_items SET printed_at = now() WHERE printed_at IS NULL`);   // earlier tests' leftovers
+    await send();
+    expect(await claimIds()).toEqual([id]);
+    await call(`SELECT public.release_print_jobs('A', $1, '{}', 'Kitchen printer did not print')`, [[id]]);
+    expect((await withdraw('o3', [id])).removed).toEqual([id]);
+    for (let i = 0; i < 4; i++) await send();
+    expect(await q(`SELECT id FROM order_items WHERE id = '${id}'`)).toHaveLength(1);
+    expect(await claimIds()).toEqual([id]);                   // printer back: printed once
+    await call(`SELECT public.confirm_print_jobs('A', $1)`, [[id]]);
+    await send();                                              // a late tap after it printed
+    expect(await claimIds()).toEqual([]);
+    expect(await q(`SELECT id FROM order_items WHERE id = '${id}'`)).toHaveLength(1);
+  });
+
   it('is limited to the device\'s own branch', async () => {
     expect(await as(db, 'authenticated', DEV_B, () => fails(db, `SELECT public.withdraw_unprinted_items('A', 'o1', '{p1}')`)))
       .toMatch(/not signed in to that branch/);

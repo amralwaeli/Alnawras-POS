@@ -1,0 +1,81 @@
+/** Send again / station retry never prints a line twice at a station. */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const rpc = vi.fn();
+const rows = vi.fn();
+vi.mock('../../lib/supabase', () => ({
+  supabase: { rpc: (...a: any[]) => rpc(...a), from: () => ({ select: () => ({ in: () => rows() }) }) },
+}));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
+vi.mock('../controllers/PrinterController', () => ({
+  cachedPrinters: () => [
+    { id: 'k', name: 'Kitchen', isActive: true, type: 'network', ipAddress: '10.0.0.1', stations: ['kitchen'] },
+    { id: 'd', name: 'Drinks', isActive: true, type: 'network', ipAddress: '10.0.0.2', stations: ['juice'] },
+  ],
+}));
+
+import { printClaimed, watchPrinting } from './PrintStation';
+import { PrintService } from './PrintService';
+import { AlertService } from './AlertService';
+
+const sent: string[] = [];
+let drinksUp = false;
+beforeEach(() => {
+  rpc.mockReset().mockResolvedValue({ data: null, error: null });
+  sent.length = 0;
+  vi.spyOn(PrintService, 'render').mockReturnValue(new Uint8Array());
+  vi.spyOn(PrintService, 'sendToPrinter').mockImplementation(async j => {
+    sent.push(j.printerIp);
+    return { success: j.printerIp === '10.0.0.1' || drinksUp };
+  });
+});
+afterEach(() => vi.useRealTimers());
+
+const meal = (created_at: string) => ({
+  id: 'item-meal-1', order_id: 'o1', created_at, product_name: 'Family Meal', quantity: 1, station: 'kitchen',
+  modifiers: [{ optionId: 'lemon', optionName: 'Lemon Juice' }], option_stations: { lemon: 'juice' }, table_number: 5,
+});
+const calls = (name: string) => rpc.mock.calls.filter(c => c[0] === name).map(c => c[1]);
+
+describe('print station', () => {
+  it('prints the kitchen half of a meal once while its drinks ticket fails, is retried and sent again', async () => {
+    drinksUp = false;
+    await printClaimed('A', [meal('t1')], []);                   // first send: kitchen ok, drinks down
+    expect(calls('release_print_jobs')[0].p_item_ids).toEqual(['item-meal-1']);
+    expect(calls('confirm_print_jobs')).toEqual([]);
+    for (const t of ['t2', 't3', 't4', 't5']) await printClaimed('A', [meal(t)], []);   // station retries / Send again (same id)
+    drinksUp = true;                                             // drinks printer back
+    await printClaimed('A', [meal('t6')], []);
+    expect(sent.filter(ip => ip === '10.0.0.1')).toHaveLength(1);   // kitchen printed it once
+    expect(sent.filter(ip => ip === '10.0.0.2')).toHaveLength(6);   // drinks tried each time, printed the last
+    expect(calls('confirm_print_jobs')).toEqual([{ p_branch_id: 'A', p_item_ids: ['item-meal-1'] }]);
+  });
+
+  it('confirms without printing an item every station already printed (a lost confirm)', async () => {
+    drinksUp = true;
+    const item = { ...meal('t1'), id: 'item-meal-2' };
+    await printClaimed('A', [item], []);
+    sent.length = 0;
+    await printClaimed('A', [{ ...item, created_at: 't2' }], []);    // claim ran out and came back
+    expect(sent).toEqual([]);
+    expect(calls('confirm_print_jobs').map(c => c.p_item_ids)).toEqual([['item-meal-2'], ['item-meal-2']]);
+  });
+});
+
+describe('NOT PRINTED alert', () => {
+  it('sends again once however many times Send again is tapped', async () => {
+    vi.useFakeTimers();
+    rows.mockResolvedValue({ data: [{ id: 'x1', printed_at: null, print_error: 'Kitchen printer did not print', product_name: 'Fish', quantity: 1 }], error: null });
+    rpc.mockResolvedValue({ data: { removed: ['x1'], bill_dropped: false }, error: null });
+    const push = vi.spyOn(AlertService, 'push');
+    const resend = vi.fn().mockResolvedValue({ success: true });
+    watchPrinting({ branchId: 'A', orderId: 'o1', ids: ['x1'], label: 'TABLE 5', dropEmptyBill: false, resend });
+    await vi.advanceTimersByTimeAsync(2600);
+    expect(push).toHaveBeenCalledTimes(1);
+    const run = push.mock.calls[0][0].action!.run;
+    run(); run(); run(); run();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resend).toHaveBeenCalledTimes(1);
+    expect(resend).toHaveBeenCalledWith(['x1'], false);
+  });
+});

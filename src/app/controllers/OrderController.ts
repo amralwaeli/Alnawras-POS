@@ -23,6 +23,8 @@ export interface SubmitOrderItem {
   takeawayQty?: number;
   /** This line is packed to take away (set by submitOrder from takeawayQty). */
   takeaway?: boolean;
+  /** Send again only: the line's id from the first send, so the server adds it at most once (0035 client_id). */
+  lineId?: string;
 }
 
 export interface PickupDetails {
@@ -144,7 +146,7 @@ export class OrderController {
       // arbitrary price. `rows` (client-priced) is kept ONLY as the offline
       // fallback (own-staff, reconciled on sync) and offline printing source.
       // The device picks each line's id (client_id) so an offline replay never adds a line twice.
-      const lineIds = params.items.map(() => `item-${crypto.randomUUID()}`);
+      const lineIds = params.items.map(item => item.lineId ?? `item-${crypto.randomUUID()}`);
       const rpcItems = params.items.map((item, i) => ({
         product_id: item.productId,
         quantity: item.quantity,
@@ -241,9 +243,10 @@ export class OrderController {
         // taken off the bill; Send again sends them again (on the same bill if it is still there).
         if (printers.length) watchPrinting({
           branchId, orderId: orderId!, ids: lineIds, label: PrintService.ticketLabel(finalOrder), dropEmptyBill: createdNewOrder,
+          // The same line ids: a second Send again, or one for lines still on the bill, adds nothing.
           resend: (removed, billDropped) => OrderController.submitOrder({
             ...params,
-            items: params.items.filter((_, i) => removed.includes(lineIds[i])),
+            items: params.items.map((item, i) => ({ ...item, lineId: lineIds[i] })).filter(item => removed.includes(item.lineId)),
             existingOrderId: billDropped ? null : orderId,
           }),
         });

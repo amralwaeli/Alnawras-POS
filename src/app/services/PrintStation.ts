@@ -123,6 +123,12 @@ export function routeItems(items: any[]): Map<string, any[]> {
 
 type Job = { ids: string[]; cancel: boolean; station: string; ticket: PrintLine[] };
 
+/** `station|item id` -> when this device printed it there. A line is never printed twice at a station:
+ *  not on the station's own retry (the meal printed, its drinks ticket failed), not when Send again
+ *  brings the same line back (same id), not when a confirm was lost and the claim ran out. */
+const printedHere = new Map<string, number>();
+// shortcut: memory only, so a station restarted between a print and its retry can print once more; upgrade to a per-station column if that shows up.
+
 const stationsOf = (p: { stations?: string[] | null }) => (p.stations?.length ? p.stations : ['kitchen']);
 const STATION_NAMES: Record<string, string> = { kitchen: 'KITCHEN', juice: 'DRINKS', shawarma: 'SHAWARMA' };  // as formatKitchenTicket
 
@@ -141,7 +147,7 @@ export function fallbackTargets<P extends { stations?: string[] | null }>(statio
   return printers.filter(p => stationsOf(p).includes('cashier') && !stationsOf(p).includes(station));
 }
 
-async function printClaimed(branchId: string, items: any[], cancels: any[]) {
+export async function printClaimed(branchId: string, items: any[], cancels: any[]) {
   if (!items.length && !cancels.length) return;
   const label = (r: any) => ({ orderType: r.order_type, tableNumber: r.table_number, billNumber: r.bill_number, customerName: r.customer_name });
 
@@ -149,10 +155,13 @@ async function printClaimed(branchId: string, items: any[], cancels: any[]) {
   const sends = new Map<string, any[]>();
   for (const it of items) sends.set(`${it.order_id}|${it.created_at}`, [...(sends.get(`${it.order_id}|${it.created_at}`) ?? []), it]);
   const jobs: Job[] = [
-    ...[...sends.values()].flatMap(g => [...routeItems(g)].map(([station, lines]) => ({
-      ids: [...new Set(lines.flatMap(l => l.ids ?? [l.id]))] as string[], cancel: false, station,
-      ticket: PrintService.formatKitchenTicket(label(g[0]), lines, station, g[0].add_on),
-    }))),
+    ...[...sends.values()].flatMap(g => [...routeItems(g)].flatMap(([station, all]) => {
+      const lines = all.filter(l => (l.ids ?? [l.id]).some((id: string) => !printedHere.has(`${station}|${id}`)));
+      return lines.length ? [{
+        ids: [...new Set(lines.flatMap(l => l.ids ?? [l.id]))] as string[], cancel: false, station,
+        ticket: PrintService.formatKitchenTicket(label(g[0]), lines, station, g[0].add_on),
+      }] : [];
+    })),
     ...cancels.flatMap(c => [...new Set([c.station || 'kitchen', ...(c.also ?? [])])].map(station => ({
       ids: [c.id], cancel: true, station,
       ticket: PrintService.formatCancelTicket(label(c), c, c.by || '', c.reason || undefined),
@@ -193,9 +202,13 @@ async function printClaimed(branchId: string, items: any[], cancels: any[]) {
       break;
     }
   }
+  const now = Date.now();
+  for (const [k, t] of printedHere) if (t < now - 12 * 3600_000) printedHere.delete(k);   // claims only go back 12 hours
+  for (const j of printedOk) if (!j.cancel) for (const id of j.ids) printedHere.set(`${j.station}|${id}`, now);
   const failed = jobs.filter(j => covered(j) && !printedOk.has(j));
   const failedItems = new Set(failed.filter(j => !j.cancel).flatMap(j => j.ids));
-  const done = [...new Set(jobs.filter(j => !j.cancel).flatMap(j => j.ids))].filter(id => !failedItems.has(id));
+  // From the claimed items, not the jobs: an item every station already printed has no job left.
+  const done = [...new Set(items.map(i => i.id as string))].filter(id => !failedItems.has(id));
   if (done.length) await supabase.rpc('confirm_print_jobs', { p_branch_id: branchId, p_item_ids: done });
   if (failed.length) {
     await supabase.rpc('release_print_jobs', {
@@ -211,7 +224,7 @@ async function printClaimed(branchId: string, items: any[], cancels: any[]) {
  * On the phone that sent the order: checks that its kitchen tickets really printed. Items
  * whose ticket did not print (a printer refused it, or nothing printed it in 25 seconds,
  * e.g. the cashier tablet is off) are taken off the bill (migration 0050), and a beeping
- * full-screen alert says NOT PRINTED with Send again (adds them back as a new send).
+ * full-screen alert says NOT PRINTED with Send again (adds the same lines back as a new send).
  * Items a station is printing right now are left alone and checked again.
  */
 export function watchPrinting(o: {
@@ -247,6 +260,7 @@ export function watchPrinting(o: {
 
 function showNotPrinted(o: Parameters<typeof watchPrinting>[0], removed: string[], billDropped: boolean, names: string[], reason?: string) {
   const id = `print-${removed[0]}`;
+  let tapped = false;
   AlertService.push({
     id, kind: 'print', title: `${o.label} — NOT PRINTED`,
     body: `${reason ? `${reason}.` : 'The cashier tablet did not print it.'} The kitchen does not have it, so it was taken off the bill:\n`
@@ -254,6 +268,8 @@ function showNotPrinted(o: Parameters<typeof watchPrinting>[0], removed: string[
     action: {
       label: 'Send again',
       run: async () => {
+        if (tapped) return;                              // one send per alert, however often it is tapped
+        tapped = true;
         AlertService.dismiss(id);
         const res = await o.resend(removed, billDropped);
         if (res.success) toast.success('Sent again');

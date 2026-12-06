@@ -776,6 +776,15 @@ export function TablesView() {
                           Process Payment
                         </button>
                       )}
+                      {/* Same roles as New Takeaway; adds to this bill like a table's add-on. */}
+                      {(currentUser.role === 'cashier' || currentUser.role === 'admin') && (
+                        <button
+                          onClick={() => navigate(`/takeaway?order=${encodeURIComponent(order.id)}`)}
+                          className="w-full min-h-11 py-2 bg-white border border-purple-300 text-purple-700 rounded-xl text-xs font-semibold hover:bg-purple-100 transition-colors"
+                        >
+                          Add Items
+                        </button>
+                      )}
                       {canCancelItems && (
                         <button onClick={() => setCancellingOrder(order)} className="w-full min-h-11 py-2 bg-red-600 text-white rounded-xl text-xs font-semibold hover:bg-red-700 transition-colors">
                           Cancel Items

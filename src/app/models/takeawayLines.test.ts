@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clampTakeaway, splitTakeaway } from './takeawayLines';
+import { clampTakeaway, splitTakeaway, takeawayAddOnBlock } from './takeawayLines';
 
 describe('takeaway cart lines', () => {
   it('clamps t to 0..n', () => {
@@ -19,5 +19,14 @@ describe('takeaway cart lines', () => {
     const once = splitTakeaway([{ productId: 'x', quantity: 3, takeawayQty: 9 }]);
     expect(once).toEqual([{ productId: 'x', quantity: 3, takeaway: true }]);
     expect(splitTakeaway(once)).toEqual(once);
+  });
+
+  it('adds to a takeaway bill only while it is open; waits for the bills to load', () => {
+    const open = { orderType: 'takeaway', status: 'open' };
+    expect(takeawayAddOnBlock(open, true)).toBeNull();
+    expect(takeawayAddOnBlock(undefined, false)).toBeNull();
+    expect(takeawayAddOnBlock({ ...open, status: 'completed' }, true)).toMatch(/paid or closed/);
+    expect(takeawayAddOnBlock(undefined, true)).toMatch(/paid or closed/);
+    expect(takeawayAddOnBlock({ ...open, orderType: 'dine-in' }, true)).toMatch(/paid or closed/);
   });
 });

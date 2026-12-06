@@ -38,7 +38,8 @@ describe('0072 item takeaway', () => {
 
   it('claim_print_jobs returns takeaway on item rows', async () => {
     const r = await claim();
-    expect(r.items.map((i: any) => [i.quantity, i.takeaway])).toEqual([[3, false], [1, true], [1, false]]);
+    // One insert = one created_at, so the claim's order among these rows is not fixed.
+    expect(r.items.map((i: any) => `${i.quantity}:${i.takeaway}`).sort()).toEqual(['1:false', '1:true', '3:false']);
   });
 
   it('split_order_item keeps the flag on both halves', async () => {

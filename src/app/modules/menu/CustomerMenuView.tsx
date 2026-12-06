@@ -1,7 +1,8 @@
 import { arrange, MENU_GRID } from '../../components/MenuRows';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { usePOS } from '../../context/POSContext';
+import { useOrders } from '../../context/OrdersContext';
 import { OrderController } from '../../controllers/OrderController';
 import {
   Plus, Minus, ShoppingCart, Layers, X,
@@ -16,7 +17,7 @@ import { ModifierPickerModal } from '../../components/ModifierPickerModal';
 import { toast } from 'sonner';
 import { choicesText } from '../../models/modifierLines';
 import { TakeawayControl } from '../../components/TakeawayControl';
-import { takeawaySuffix } from '../../models/takeawayLines';
+import { takeawaySuffix, takeawayAddOnBlock } from '../../models/takeawayLines';
 
 interface CartItem {
   id: string;
@@ -145,19 +146,32 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
   const [customerName, setCustomerName] = useState('');
   const [showSuccess, setShowSuccess] = useState(false);
   const [mobileView, setMobileView] = useState<'menu' | 'cart'>('menu');
+  const [searchParams] = useSearchParams();
+  const { ordersLoaded } = useOrders();
+  // Tables → Add Items on a takeaway card (/takeaway?order=<id>): add to that bill instead of starting one.
+  const addToOrderId = takeawayOnly ? searchParams.get('order') : null;
+  const addToOrder = addToOrderId ? orders.find(o => o.id === addToOrderId) : undefined;
+  const addOnBlocked = addToOrderId ? takeawayAddOnBlock(addToOrder, ordersLoaded) : null;
 
   // ─── EFFECTS ───────────────────────────────────────────────────────────────
-  
-  // Sync Bill History when an active table is selected
+
+  // The bill was paid or closed (here or on another device): nothing to add to.
   useEffect(() => {
-    if (!selectedTableId) {
+    if (!addOnBlocked) return;
+    toast.error(addOnBlocked);
+    navigate('/tables');
+  }, [addOnBlocked, navigate]);
+
+  // Sync Bill History when an active table (or the takeaway bill being added to) is selected
+  useEffect(() => {
+    if (!selectedTableId && !addToOrderId) {
       setCartItems(prev => prev.filter(i => i.source === 'new')); // Keep only un-sent items
       return;
     }
-    const table = tables.find(t => t.id === selectedTableId);
-    if (!table || !table.currentOrderId) return;
+    const billId = addToOrderId ?? tables.find(t => t.id === selectedTableId)?.currentOrderId;
+    if (!billId) return;
 
-    const order = orders.find(o => o.id === table.currentOrderId);
+    const order = orders.find(o => o.id === billId);
     if (!order) return;
 
     const existingItems: CartItem[] = order.items.map(item => ({
@@ -173,7 +187,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
     }));
 
     setCartItems(prev => [...existingItems, ...prev.filter(i => i.source === 'new')]);
-  }, [selectedTableId, orders, tables]);
+  }, [selectedTableId, addToOrderId, orders, tables]);
 
   useEffect(() => {
     if (!products.length) return;
@@ -223,6 +237,10 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
   const menu = useMemo(() => arrange(filteredProducts, !!searchQuery.trim()), [filteredProducts, searchQuery]);
 
   const selectedTable = tables.find(t => t.id === selectedTableId);
+  const takeawayTitle = addToOrderId
+    ? `Takeaway #${addToOrder?.billNumber ?? '—'}${addToOrder?.customerName ? ` · ${addToOrder.customerName}` : ''}`
+    : 'Takeaway Order';
+  const sendLabel = addToOrderId ? 'Add to Bill' : 'Send Takeaway';
   // Waiters have no sidebar here, so this is their only way to the real Tables screen (QR toggle, move, void).
   const canViewTables = !!permissionsFor(currentUser)?.canViewTables;
   const newItemsOnly = cartItems.filter(i => i.source === 'new');
@@ -266,7 +284,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
         branchId: currentUser.branchId,
         orderType,
         table: orderType === 'dine-in' && tableObj ? { id: tableObj.id, number: tableObj.number } : null,
-        existingOrderId: tableObj?.currentOrderId,
+        existingOrderId: addToOrderId ?? tableObj?.currentOrderId,
         items: newItemsOnly.map(i => ({
           productId: i.productId,
           productName: i.productName,
@@ -280,13 +298,22 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
         addedByName: currentUser.name,
         waiterId: currentUser.id,
         customerName: orderType === 'takeaway' ? customerName : undefined,
+        existingBill: addToOrder ? { billNumber: addToOrder.billNumber, customerName: addToOrder.customerName } : undefined,
       });
 
       if (!result.success) {
+        // The server refuses items on a bill that is no longer open (submit_order_items).
+        if (addToOrderId && /not open|not found/i.test(result.error ?? '')) {
+          toast.error(takeawayAddOnBlock(undefined, true)!);
+          navigate('/tables');
+          return;
+        }
         toast.error('Failed to send order: ' + result.error);
         return;
       }
 
+      // Sent items leave the cart now, so a second tap during the animation cannot send them again.
+      setCartItems(prev => prev.filter(i => i.source !== 'new'));
       setShowSuccess(true);
       setTimeout(async () => {
         setShowSuccess(false);
@@ -421,8 +448,8 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
             {selectedTableId && <button onClick={() => setSelectedTableId(null)} aria-label="Clear table" className="bg-white/20 text-white size-11 shrink-0 flex items-center justify-center rounded-xl hover:bg-white/30 transition-all"><X className="size-4" strokeWidth={3} /></button>}
           </div>
           {takeawayOnly ? (
-            <div className="flex items-center justify-center gap-2 bg-white text-orange-600 py-3.5 rounded-[18px] shadow-xl font-black text-[11px] uppercase tracking-widest">
-              <ShoppingBag className="size-4" /> Takeaway Order
+            <div className="flex items-center justify-center gap-2 bg-white text-orange-600 px-3 py-3.5 rounded-[18px] shadow-xl font-black text-[11px] uppercase tracking-widest">
+              <ShoppingBag className="size-4 shrink-0" /> <span dir="auto" className="min-w-0 truncate">{takeawayTitle}</span>
             </div>
           ) : (
             <div className="flex bg-orange-600/30 p-1.5 rounded-[18px] shadow-inner">
@@ -484,14 +511,14 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
             <span className="text-gray-400 font-black text-[10px] uppercase tracking-[0.2em] italic">Total Due</span>
             <span className="text-2xl font-black text-gray-900 tracking-tighter whitespace-nowrap">RM {cartTotal.toFixed(2)}</span>
           </div>
-          {orderType === 'takeaway' && (
+          {orderType === 'takeaway' && !addToOrderId && (
             <div className="mb-3">
               <label htmlFor="takeaway-name-mobile" className="block text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1">Customer name (optional)</label>
               <input id="takeaway-name-mobile" type="text" dir="auto" maxLength={40} autoComplete="off" value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full min-h-11 px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-orange-300" />
             </div>
           )}
           <button onClick={() => handleSendToKitchen()} disabled={isSending || newItemsOnly.length === 0} className={`w-full font-black py-4 [@media(max-height:500px)]:py-3 rounded-[20px] shadow-xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-2 ${newItemsOnly.length > 0 ? 'bg-orange-500 text-white shadow-orange-200 active:scale-[0.98]' : 'bg-gray-200 text-gray-400'}`}>
-            <ShoppingBag className="size-5" /> {isSending ? 'Sending...' : (orderType === 'takeaway' ? 'Send Takeaway' : (selectedTableId ? 'Confirm Order' : 'Choose Table'))}
+            <ShoppingBag className="size-5" /> {isSending ? 'Sending...' : (orderType === 'takeaway' ? sendLabel : (selectedTableId ? 'Confirm Order' : 'Choose Table'))}
           </button>
         </div>
       </div>
@@ -575,8 +602,8 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
       <aside className="hidden lg:flex w-[340px] xl:w-[400px] shrink-0 min-h-0 bg-white border-l flex-col shadow-2xl z-10">
         <div className="p-5 bg-orange-500 relative shrink-0">
           {takeawayOnly ? (
-            <div className="flex items-center justify-center gap-2 bg-white text-orange-600 py-4 rounded-[22px] shadow-xl font-black text-xs uppercase tracking-widest">
-              <ShoppingBag className="size-4" /> Takeaway Order
+            <div className="flex items-center justify-center gap-2 bg-white text-orange-600 px-3 py-4 rounded-[22px] shadow-xl font-black text-xs uppercase tracking-widest">
+              <ShoppingBag className="size-4 shrink-0" /> <span dir="auto" className="min-w-0 truncate">{takeawayTitle}</span>
             </div>
           ) : (
             <div className="flex bg-orange-600/30 p-1.5 rounded-[22px] relative shadow-inner">
@@ -639,14 +666,14 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
 
         <div className="p-5 xl:p-8 border-t bg-gray-50 shrink-0">
           <div className="flex justify-between items-end gap-2 mb-6 [@media(max-height:700px)]:mb-3"><span className="text-gray-400 font-black text-[10px] uppercase tracking-[0.2em] italic leading-none">Total Due</span><span className="text-3xl font-black text-gray-900 leading-none tracking-tighter whitespace-nowrap">RM {cartTotal.toFixed(2)}</span></div>
-          {orderType === 'takeaway' && (
+          {orderType === 'takeaway' && !addToOrderId && (
             <div className="mb-3">
               <label htmlFor="takeaway-name-desktop" className="block text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1">Customer name (optional)</label>
               <input id="takeaway-name-desktop" type="text" dir="auto" maxLength={40} autoComplete="off" value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full min-h-11 px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-orange-300" />
             </div>
           )}
           <button onClick={() => handleSendToKitchen()} disabled={isSending || newItemsOnly.length === 0} className={`w-full font-black py-5 rounded-[24px] shadow-2xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-3 ${newItemsOnly.length > 0 ? 'bg-orange-500 text-white hover:scale-[1.02] shadow-orange-200' : 'bg-gray-200 text-gray-400'}`}>
-            <ShoppingBag className="size-5" /> {isSending ? 'Sending...' : (orderType === 'takeaway' ? 'Send Takeaway' : (selectedTableId ? 'Confirm Order' : 'Choose Table'))}
+            <ShoppingBag className="size-5" /> {isSending ? 'Sending...' : (orderType === 'takeaway' ? sendLabel : (selectedTableId ? 'Confirm Order' : 'Choose Table'))}
           </button>
         </div>
       </aside>

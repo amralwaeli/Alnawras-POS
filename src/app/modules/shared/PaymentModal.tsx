@@ -65,6 +65,9 @@ export function buildReceiptLines(o: {
   businessName: string; billNo: string; order: any; cashier: string;
   totals: { subtotal: number; tax: number; discount: number; total: number };
   payment?: PrintLine[];
+  /** A line under the header, e.g. SPLIT PAYMENT - PART 2. */
+  heading?: string;
+  discountLabel?: string;
 }): ReceiptLine[] {
   const when = new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true });
   const where = o.order.orderType === 'takeaway' ? 'Takeaway' : o.order.orderType === 'pickup' ? 'Pickup' : `Table ${cleanPrintText(o.order.tableNumber ?? '')}`;
@@ -78,6 +81,7 @@ export function buildReceiptLines(o: {
     { text: name.toUpperCase(), style: 'large', align: 'center' },
     ...from.map(text => ({ text, align: 'center' as const })),
     ...(o.payment ? [] : [{ text: 'BILL - NOT PAID', style: 'large' as const, align: 'center' as const }]),
+    ...(o.heading ? [{ text: o.heading, style: 'bold' as const, align: 'center' as const }] : []),
     'rule',
     { text: 'Bill #', value: o.billNo || '-' },
     { text: 'Date', value: when },
@@ -99,12 +103,48 @@ export function buildReceiptLines(o: {
     'rule',
     { text: 'SUBTOTAL', value: fmt(o.totals.subtotal) },
     { text: 'TAX', value: fmt(o.totals.tax) },
-    { text: 'DISCOUNT', value: fmt(o.totals.discount) },
+    { text: o.discountLabel || 'DISCOUNT', value: fmt(o.totals.discount) },
     { text: 'TOTAL', value: fmt(o.totals.total), style: 'large' },
     'rule',
     ...(o.payment ? [...o.payment, 'rule' as const, { text: 'THANK YOU FOR YOUR VISIT!', align: 'center' as const }]
                   : [{ text: 'Please check your order before paying.', align: 'center' as const }]),
   ];
+}
+
+/** One split-by-item guest's receipt: only the rows they paid, with the total pay_order_items charged
+ *  (`amount`). The server returns no tax, so tax = what it charged minus the discounted amount. */
+export function splitGuestReceipt(o: {
+  businessName: string; billNo: string; order: any; cashier: string;
+  rows: any[]; part: number | null; pct: number; amount: number;
+  tax: { taxEnabled: boolean; taxRate: number; taxInclusive: boolean };
+  method: string; received: number | null;
+}) {
+  const subtotal = round2(o.rows.reduce((s, i) => s + Number(i.price ?? 0) * Number(i.quantity ?? 1), 0));
+  const { net } = splitDue(subtotal, o.pct, o.tax.taxEnabled, o.tax.taxRate, o.tax.taxInclusive);
+  const tax = o.tax.taxInclusive ? computeTax(o.amount, o.tax.taxEnabled, o.tax.taxRate, true) : round2(o.amount - net);
+  const totals = { subtotal, discount: round2(subtotal - net), tax, total: o.amount };
+  const heading = o.part ? `SPLIT PAYMENT - PART ${o.part}` : 'SPLIT PAYMENT';
+  const method = o.method.toUpperCase();
+  const order = { ...o.order, items: o.rows };
+  const lines = buildReceiptLines({
+    businessName: o.businessName, billNo: o.billNo, order, cashier: o.cashier, totals, heading,
+    discountLabel: o.pct > 0 ? `DISCOUNT ${o.pct}%` : undefined,
+    payment: [
+      { text: 'PAYMENT', value: method },
+      ...(o.received != null ? [
+        { text: 'RECEIVED', value: fmt(o.received) },
+        { text: 'CHANGE', value: fmt(Math.max(0, o.received - o.amount)) },
+      ] : []),
+    ],
+  });
+  return { lines, order, totals, summary: `${heading} - ${method}`, billNo: o.billNo };
+}
+type GuestReceipt = ReturnType<typeof splitGuestReceipt>;
+
+/** The full bill's totals as pay_order_items wrote them when the last guest paid (0058); null if not read. */
+export function completedOrderTotals(row: any): { subtotal: number; discount: number; tax: number; total: number } | null {
+  if (!row || row.total == null) return null;
+  return { subtotal: Number(row.subtotal ?? 0), discount: Number(row.discount ?? 0), tax: Number(row.tax ?? 0), total: Number(row.total) };
 }
 
 export function printReceipt(order: any, paymentSummary: string, billNo: string) {
@@ -123,7 +163,7 @@ export function printReceipt(order: any, paymentSummary: string, billNo: string)
   }).join('');
 
   const win = window.open('', '', 'width=420,height=900');
-  if (!win) { toast.error('Please allow pop-ups to print receipts'); return; }
+  if (!win) { toast.error('Please allow pop-ups to print receipts'); return false; }
 
   win.document.write(`<html><head><title>Receipt ${billNo}</title><style>
     body{margin:0;background:#fff;font-family:"Courier New",monospace;}
@@ -171,6 +211,7 @@ export function printReceipt(order: any, paymentSummary: string, billNo: string)
     </div>
   </body></html>`);
   win.document.close();
+  return true;
 }
 
 // ── CustomerPanel ─────────────────────────────────────────────────────────────
@@ -407,6 +448,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   // One discount % for every guest on the split; editable only before the first item is paid.
   const [splitPctText, setSplitPctText] = useState('');
   const [usedSplitPct, setUsedSplitPct] = useState<number | null>(null);
+  // The receipt prompt for the guest who just paid; closing it goes back to the split screen.
+  const [guestReceipt, setGuestReceipt] = useState<GuestReceipt | null>(null);
 
   const loyaltySettings = branchSettings.loyalty;
 
@@ -419,6 +462,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     setAmountReceived('');
     setShowPrint(false);
     setLanPrinted(false);
+    setLastReceiptLines(null);
+    setGuestReceipt(null);
     setLinkedCustomer(null);
     setLoyaltyDiscount(0);
     setLoyaltyPointsToRedeem(0);
@@ -622,6 +667,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   const finalizeCompletedOrder = async (
     billNo: string, summary: string,
     server?: { subtotal: number; discount: number; tax: number; total: number; pointsEarned: number },
+    // Last split guest: their receipt, shown with the full bill, and the bill's totals as the server stored them.
+    split?: { guest: GuestReceipt; totals: { subtotal: number; discount: number; tax: number; total: number } | null },
   ) => {
     if (server) {
       if (server.pointsEarned > 0 && linkedCustomer) {
@@ -645,7 +692,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     setLastSummary(summary);
     setLastTotals(server
       ? { subtotal: server.subtotal, discount: server.discount, tax: server.tax, total: server.total }
-      : { subtotal: totals.subtotal, discount: totals.discount, tax: totals.tax, total: totals.total });
+      : split?.totals ?? { subtotal: totals.subtotal, discount: totals.discount, tax: totals.tax, total: totals.total });
+    if (split) setGuestReceipt(split.guest);   // same render as setShowPrint below: no guest-only prompt in between
     setReceiptOrder(order);
 
     // Notify customer monitor of success (one-shot). Remove the channel after
@@ -771,19 +819,21 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     try {
       // Part of a line ("1 of 4"): cut those units off into their own line (0067), then pay that line.
       const payIds: string[] = [];
+      const paidRows: any[] = [];   // what this guest paid, for their receipt
       for (const item of unpaidItems.filter(i => splitSelected.has(i.id))) {
         const n = splitLineQty(item.quantity ?? 1);
         const qty = splitLineQty(n, splitQty[item.id]);
-        if (qty >= n) { payIds.push(item.id); continue; }
+        if (qty >= n) { payIds.push(item.id); paidRows.push(item); continue; }
         const { data: newId, error: splitErr } = await supabase.rpc('split_order_item', {
           p_branch_id: currentUser.branchId, p_order_id: order.id, p_item_id: item.id, p_qty: qty,
         });
         if (splitErr) throw splitErr;
         didSplit = true;
         const price = Number(item.price ?? 0);
-        setSplitLines(prev => [...prev, { fromId: item.id, fromQty: n,
-          row: { ...item, id: newId as string, quantity: qty, subtotal: round2(price * qty), paid: false } }]);
+        const row = { ...item, id: newId as string, quantity: qty, subtotal: round2(price * qty), paid: false };
+        setSplitLines(prev => [...prev, { fromId: item.id, fromQty: n, row }]);
         payIds.push(newId as string);
+        paidRows.push(row);
       }
       if (payIds.length === 0) { toast.error('Select at least one item to pay for'); return; }
 
@@ -800,6 +850,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
       });
       if (error) throw error;
       const row = Array.isArray(data) ? data[0] : data;
+      const received = splitMethod === 'cash' && splitAmountReceived.trim() !== '' ? parseFloat(splitAmountReceived) : null;
 
       setUsedSplitPct(splitPct);
       setPaidItemIds(prev => new Set([...prev, ...payIds]));
@@ -808,8 +859,24 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
       setSplitQty({});
       setSplitAmountReceived('');
 
+      // Part N = this bill's payment count (also right after a reopen or another till); unknown → no number.
+      // The bill's final totals (0058 writes them on the completing payment) feed the full-bill receipt.
+      const [{ count }, done] = await Promise.all([
+        supabase.from('order_payments').select('id', { count: 'exact', head: true }).eq('order_id', order.id),
+        row.order_completed
+          ? supabase.from('orders').select('subtotal, discount, tax, total').eq('id', order.id).maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+      const guest = splitGuestReceipt({
+        businessName, billNo: row.order_completed ? String(row.bill_number ?? '') : '', order, cashier: currentUser.name,
+        rows: paidRows, part: count || null, pct: splitPct, amount: Number(row.amount),
+        tax: branchSettings, method: splitMethod, received,
+      });
+
       if (row.order_completed) {
-        await finalizeCompletedOrder(row.bill_number, 'Split Payment');
+        await finalizeCompletedOrder(row.bill_number, 'Split Payment', undefined, { guest, totals: completedOrderTotals(done.data) });
+      } else {
+        setGuestReceipt(guest);
       }
     } catch (err: any) {
       toast.error(friendlyError(err, 'Payment failed. Please try again.'));
@@ -821,47 +888,73 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   };
 
   // "Print again": in the app, re-send the paid receipt to the receipt printer instead of opening a browser page.
-  const reprintReceipt = () => {
+  // `guest`: one split guest's receipt instead of the whole bill.
+  // Resolves true once at least one printer took it (or the browser print page opened).
+  const reprintReceipt = async (guest?: GuestReceipt): Promise<boolean> => {
     if (!isNativeApp()) {
-      printReceipt({ ...(receiptOrder ?? order), billNumber: lastBillNo, ...(lastTotals ?? {}) }, lastSummary, lastBillNo);
-      return;
+      return guest
+        ? printReceipt({ ...guest.order, billNumber: guest.billNo, ...guest.totals }, guest.summary, guest.billNo)
+        : printReceipt({ ...(receiptOrder ?? order), billNumber: lastBillNo, ...(lastTotals ?? {}) }, lastSummary, lastBillNo);
     }
     const printers = cachedPrinters(currentUser.branchId)
       .filter((p: any) => p.isActive && p.type === 'network' && (p.stations || []).includes('cashier'));
-    if (!printers.length) { toast.error(NO_RECEIPT_PRINTER); return; }
+    if (!printers.length) { toast.error(NO_RECEIPT_PRINTER); return false; }
     // A split-by-item payment builds no receipt at payment: build it from the paid bill.
-    const lines = lastReceiptLines ?? buildReceiptLines({
+    const lines = guest?.lines ?? lastReceiptLines ?? buildReceiptLines({
       businessName, billNo: lastBillNo, order: receiptOrder ?? order, cashier: currentUser.name,
       totals: lastTotals ?? totals, payment: [{ text: 'PAYMENT', value: lastSummary }],
     });
-    for (const printer of printers) {
-      void PrintService.sendToPrinter({ printerIp: printer.ipAddress!, printerPort: printer.port || 9100, bytes: PrintService.render(lines, printer.paperWidth) })
-        .then(res => res.success ? toast.success('Receipt printed') : toast.error(`Receipt printer ${printer.name || printer.ipAddress}: ${res.error}`));
-    }
+    const results = await Promise.all(printers.map(printer =>
+      PrintService.sendToPrinter({ printerIp: printer.ipAddress!, printerPort: printer.port || 9100, bytes: PrintService.render(lines, printer.paperWidth) })
+        .then(res => {
+          if (res.success) toast.success('Receipt printed');
+          else toast.error(`Receipt printer ${printer.name || printer.ipAddress}: ${res.error}`);
+          return res.success;
+        }, () => { toast.error(`Receipt printer ${printer.name || printer.ipAddress}: not printed`); return false; })));
+    return results.some(Boolean);
   };
 
   // ── Print prompt ─────────────────────────────────────────────────────────
-  if (showPrint) {
+  // A split guest who did not finish the bill: printing or skipping goes back to the split screen.
+  const guestOnly = !!guestReceipt && !showPrint;
+  const closePrompt = guestOnly ? () => setGuestReceipt(null) : onClose;
+  if (showPrint || guestReceipt) {
     return (
       <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-2 sm:p-4">
         <div className="bg-white rounded-2xl w-full max-w-md max-h-[calc(100dvh-1rem)] sm:max-h-[90dvh] overflow-y-auto overscroll-contain shadow-2xl">
           <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-4 border-b">
-            <div className="min-w-0"><h2 className="font-bold text-lg">Payment Completed</h2><p className="text-xs text-gray-400 mt-0.5 break-all">Bill #{lastBillNo}</p></div>
-            <button onClick={onClose} aria-label="Close" className="p-3 -mr-1 shrink-0 rounded-xl hover:bg-gray-100"><X className="size-5" /></button>
+            <div className="min-w-0">
+              <h2 className="font-bold text-lg">{guestOnly ? 'Guest Paid' : 'Payment Completed'}</h2>
+              <p className="text-xs text-gray-400 mt-0.5 break-all">{guestOnly ? guestReceipt!.summary : `Bill #${lastBillNo}`}</p>
+            </div>
+            <button onClick={closePrompt} aria-label="Close" className="p-3 -mr-1 shrink-0 rounded-xl hover:bg-gray-100"><X className="size-5" /></button>
           </div>
           <div className="px-4 sm:px-6 py-6 sm:py-8 text-center space-y-4">
             <div className="mx-auto w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center">
               <CheckCircle className="size-8 text-emerald-600" />
             </div>
-            <div><p className="text-lg font-semibold text-gray-900">Payment Successful!</p><p className="text-sm text-gray-500 mt-1">{lanPrinted ? 'Receipt sent to the printer.' : 'Would you like to print a receipt?'}</p></div>
+            <div>
+              <p className="text-lg font-semibold text-gray-900">{guestOnly ? `${fmt(guestReceipt!.totals.total)} paid` : 'Payment Successful!'}</p>
+              <p className="text-sm text-gray-500 mt-1">{guestOnly ? 'Print a receipt for this guest?' : lanPrinted ? 'Receipt sent to the printer.' : 'Would you like to print a receipt?'}</p>
+            </div>
           </div>
           <div className="px-4 sm:px-6 py-4 border-t space-y-3">
-            <button onClick={() => { reprintReceipt(); onClose(); }}
-              className="w-full py-3 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2">
-              <svg xmlns="http://www.w3.org/2000/svg" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-              {lanPrinted ? 'Print again' : 'Print Receipt'}
-            </button>
-            <button onClick={onClose} className="w-full py-3 bg-gray-100 text-gray-700 rounded-xl font-semibold hover:bg-gray-200 transition-colors">{lanPrinted ? 'Done' : 'Skip Printing'}</button>
+            {guestReceipt && (
+              // Back to the split screen only once it printed (else retry or Skip); the last guest stays here for the full bill.
+              <button onClick={async () => { if (await reprintReceipt(guestReceipt) && guestOnly) setGuestReceipt(null); }}
+                className="w-full py-3 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2">
+                <Printer className="size-5" />
+                {guestOnly ? 'Print Receipt' : "Print this guest's receipt"}
+              </button>
+            )}
+            {showPrint && (
+              <button onClick={() => { void reprintReceipt(); onClose(); }}
+                className={`w-full py-3 rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 ${guestReceipt ? 'border-2 border-emerald-600 text-emerald-700 hover:bg-emerald-50' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
+                <svg xmlns="http://www.w3.org/2000/svg" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                {guestReceipt ? 'Print full bill' : lanPrinted ? 'Print again' : 'Print Receipt'}
+              </button>
+            )}
+            <button onClick={closePrompt} className="w-full py-3 bg-gray-100 text-gray-700 rounded-xl font-semibold hover:bg-gray-200 transition-colors">{lanPrinted || (guestReceipt && !guestOnly) ? 'Done' : 'Skip Printing'}</button>
           </div>
         </div>
       </div>

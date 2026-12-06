@@ -18,5 +18,11 @@ export function splitTakeaway<T extends { quantity: number; takeawayQty?: number
   });
 }
 
+/** Why Tables → Add Items cannot add to this takeaway bill (null: it can). Not known before the bills load. */
+export function takeawayAddOnBlock(order: { orderType?: string; status?: string } | undefined, loaded: boolean): string | null {
+  if (!loaded || (order?.orderType === 'takeaway' && order.status === 'open')) return null;
+  return 'This takeaway bill is already paid or closed — nothing was added';
+}
+
 /** " (Takeaway)" after an item name on bills, receipts and the table screen. */
 export const takeawaySuffix = (item: { takeaway?: boolean }) => (item.takeaway ? ' (Takeaway)' : '');

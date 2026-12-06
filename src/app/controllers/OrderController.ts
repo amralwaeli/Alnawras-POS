@@ -52,6 +52,8 @@ export interface SubmitOrderParams {
   pickup?: PickupDetails;
   /** Optional name for a takeaway bill (orders.customer_name); set only when the bill is created. */
   customerName?: string;
+  /** The existing bill's number and name as this screen knows them: offline add-on tickets print them. */
+  existingBill?: { billNumber?: string | null; customerName?: string | null };
 }
 
 /**
@@ -222,9 +224,9 @@ export class OrderController {
         // camelCase copies too, for screens that list the returned items.
         finalOrder = {
           id: orderId, tableNumber: params.table?.number || 0,
-          orderType: params.orderType, billNumber: newOrderRow?.bill_number ?? null,
-          // shortcut: a server bill's name is not known offline; online add-ons print it via the station.
-          customerName: (newOrderRow ?? queuedOrders.find(o => o.id === orderId))?.customer_name ?? undefined,
+          // A server bill's number/name are not fetchable offline: the caller passes them (existingBill).
+          orderType: params.orderType, billNumber: newOrderRow?.bill_number ?? params.existingBill?.billNumber ?? null,
+          customerName: (newOrderRow ?? queuedOrders.find(o => o.id === orderId))?.customer_name ?? params.existingBill?.customerName ?? undefined,
           items: rows.map(r => ({ ...r, productId: r.product_id, productName: r.product_name })),
         };
         printItems = rows;

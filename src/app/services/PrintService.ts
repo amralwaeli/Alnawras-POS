@@ -44,7 +44,7 @@ export interface PrintJob {
 }
 
 /**
- * One printed line. Tickets are drawn as an image (see PrintService.render) because
+ * One printed line. Lines with Arabic are drawn as an image (see PrintService.render) because
  * printers can't print Arabic sent as text. `value` is drawn at the opposite edge
  * (prices, totals); 'rule' is a horizontal separator.
  */
@@ -107,11 +107,24 @@ const RTL_CHARS = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
  * reject taller ones), three line feeds, then GS V 66 0 (feed to cutter and cut).
  */
 export function rasterToEscPos(pixels: Uint8Array, width: number, height: number): Uint8Array {
+  return concat([INIT, rasterBands(pixels, width, height), FEED_CUT]);
+}
+
+const INIT = [0x1b, 0x40];
+const FEED_CUT = [0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x42, 0x00];
+const concat = (parts: ArrayLike<number>[]) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+};
+
+/** GS v 0 raster bands (at most 255 rows each) for 1-bit pixels, without init or cut. */
+export function rasterBands(pixels: Uint8Array, width: number, height: number): Uint8Array {
   const wb = Math.ceil(width / 8);
   const bands = Math.ceil(height / 255);
-  const out = new Uint8Array(2 + bands * 8 + wb * height + 7);
+  const out = new Uint8Array(bands * 8 + wb * height);
   let o = 0;
-  out[o++] = 0x1b; out[o++] = 0x40;
   for (let y0 = 0; y0 < height; y0 += 255) {
     const rows = Math.min(255, height - y0);
     out.set([0x1d, 0x76, 0x30, 0x00, wb & 0xff, wb >> 8, rows, 0], o); o += 8;
@@ -122,9 +135,81 @@ export function rasterToEscPos(pixels: Uint8Array, width: number, height: number
       o += wb;
     }
   }
-  out.set([0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x42, 0x00], o);
   return out;
 }
+
+/** 'hybrid': plain-ASCII lines as printer text, Arabic lines and the logo as small image bands.
+ *  'image': the whole ticket as one image (the old way); switch back here if a printer misbehaves. */
+export const PRINT_MODE: 'hybrid' | 'image' = 'hybrid';
+
+/** Printer-font text only for plain ASCII (code pages differ between printers); the rest is drawn. */
+const isPrinterText = (s: string) => /^[\x20-\x7E]*$/.test(s);
+// Dates from toLocaleString can carry (narrow) no-break spaces.
+const asciiSpaces = (s: string) => s.replace(/[  ]/g, ' ');
+
+/** Greedy word wrap to `cols` characters, keeping leading spaces (indents); a row is longer only when one word is. */
+function wrapCols(text: string, cols: number): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (const tok of text.split(/(?<= )/)) {
+    if (cur.trim() && (cur + tok).trimEnd().length > cols) { out.push(cur.trimEnd()); cur = tok; }
+    else cur += tok;
+  }
+  out.push(cur.trimEnd());
+  return out;
+}
+
+/**
+ * The ESC/POS job for a ticket in hybrid mode: plain-ASCII lines as printer text (font A:
+ * 48 columns on 80 mm, 32 on 58 mm, half that in double width; one column is left free so
+ * printers that wrap a full line don't add a blank one), every run of other lines (Arabic,
+ * the logo, a line that would not fit as text) as one image band drawn by `draw` (the
+ * canvas renderer; injected for tests).
+ */
+export function buildEscPos(
+  lines: ReceiptLine[], paperWidth: 58 | 80,
+  draw: (run: ReceiptLine[]) => { pixels: Uint8Array; width: number; height: number },
+): Uint8Array {
+  const cols = paperWidth === 58 ? 32 : 48;
+  // Pin font A and the USA character set: a printer left in another mode would misprint text.
+  const parts: ArrayLike<number>[] = [INIT, [0x1b, 0x4d, 0x00, 0x1b, 0x52, 0x00]];
+  const enc = (s: string) => Array.from(s, c => c.charCodeAt(0));
+  let run: ReceiptLine[] = [];
+  const flush = () => {
+    if (!run.length) return;
+    const { pixels, width, height } = draw(run);
+    parts.push([0x1b, 0x61, 0x00], rasterBands(pixels, width, height));
+    run = [];
+  };
+  for (const raw of lines) {
+    const l = raw === 'rule' || raw === 'logo' ? raw : { ...raw, text: asciiSpaces(raw.text), value: raw.value && asciiSpaces(raw.value) };
+    const w = (l !== 'rule' && l !== 'logo' && l.style === 'large' ? cols / 2 : cols) - 1;
+    // Drawn instead: not printer text, a label/value row that needs more than one line, or text
+    // with a word (or indent + word) wider than the paper (text mode would split it mid-word).
+    if (l === 'logo' || (l !== 'rule' && (!isPrinterText(l.text) || !isPrinterText(l.value ?? '')
+      || (l.value ? l.text.trimEnd().length + 1 + l.value.length > w : wrapCols(l.text, w).some(r => r.length > w))))) { run.push(raw); continue; }
+    flush();
+    if (l === 'rule') { parts.push([0x1b, 0x61, 0x00, 0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00], enc('-'.repeat(w)), [0x0a]); continue; }
+    // large = double width + height, medium = double height, both bold like the drawn ticket.
+    const size = l.style === 'large' ? 0x11 : l.style === 'medium' ? 0x01 : 0x00;
+    const align = l.align === 'center' ? 1 : l.align === 'right' ? 2 : 0;
+    const value = l.value ?? '';
+    const text = l.text.trimEnd();
+    // A label/value row is one padded line, value at the opposite edge (on the left for right-aligned text).
+    const pad = () => ' '.repeat(w - text.length - value.length);
+    const rows = value ? [align === 2 ? value + pad() + text : text + pad() + value] : wrapCols(l.text, w);
+    parts.push([0x1b, 0x61, align, 0x1d, 0x21, size, 0x1b, 0x45, l.style ? 1 : 0]);
+    for (const r of rows) parts.push(enc(r), [0x0a]);
+  }
+  flush();
+  parts.push([0x1b, 0x61, 0x00, 0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00], FEED_CUT);
+  return concat(parts);
+}
+
+/** How long a printer needs to print `bytes` after the socket closes (the app's write only fills
+ *  the network buffer): ~11 KB/s (a cheap printer's 115200-baud internal link), between 0.3 s and 8 s. The next job
+ *  to that printer waits this long. */
+export const drainMs = (bytes: number) => Math.min(8000, Math.max(300, (bytes / 11000) * 1000));
 
 /** Greedy word wrap; keeps leading spaces (indents). shortcut: a single word wider than the paper is clipped, fine for menu names. */
 /** Right-to-left only when the FIRST letter is Arabic/Hebrew (the usual rule for mixed text):
@@ -164,7 +249,9 @@ export class PrintService {
     if (busyPrinters.has(key)) return Promise.resolve(BUSY);
     const run = (printerQueue.get(key) ?? Promise.resolve())
       .then(() => (busyPrinters.has(key) ? BUSY : PrintService.sendNow(job, key)));
-    const tail = run.then(() => {}, () => {});
+    // After a successful send the printer is still printing what it buffered: the next job to it
+    // waits (a plain timer, so it can't hang). Two streams at once print image bytes as garbage.
+    const tail = run.then(r => r.success ? new Promise<void>(ok => setTimeout(ok, drainMs(job.bytes.length))) : undefined, () => {});
     printerQueue.set(key, tail);
     void tail.then(() => { if (printerQueue.get(key) === tail) printerQueue.delete(key); });
     return run;
@@ -233,12 +320,22 @@ export class PrintService {
     }
   }
 
-  /**
-   * Draws lines on a canvas at the paper width (80 mm = 576 dots, 58 mm = 384) and
-   * returns ESC/POS raster bytes. The browser shapes Arabic and lays out right-to-left
-   * text, which the printer's own text mode can't. Browser/WebView only (needs a DOM).
-   */
+  /** The ESC/POS job for a ticket (see PRINT_MODE). Browser/WebView only (needs a DOM). */
   static render(lines: ReceiptLine[], paperWidth: 58 | 80 = 80): Uint8Array {
+    if (PRINT_MODE === 'image') {
+      const { pixels, width, height } = PrintService.draw(lines, paperWidth);
+      return rasterToEscPos(pixels, width, height);
+    }
+    // No logo loaded: skip the line rather than print an empty band.
+    return buildEscPos(printLogo ? lines : lines.filter(l => l !== 'logo'), paperWidth, run => PrintService.draw(run, paperWidth));
+  }
+
+  /**
+   * Draws lines on a canvas at the paper width (80 mm = 576 dots, 58 mm = 384) as 1-bit
+   * pixels. The browser shapes Arabic and lays out right-to-left text, which the
+   * printer's own text mode can't.
+   */
+  private static draw(lines: ReceiptLine[], paperWidth: 58 | 80 = 80): { pixels: Uint8Array; width: number; height: number } {
     const width = paperWidth === 58 ? 384 : 576;
     // 58 mm stays at 20 px, not 16: smaller Arabic is hard to read on thermal paper.
     const [normalPx, mediumPx, largePx] = paperWidth === 58 ? [20, 25, 30] : [24, 30, 36];
@@ -304,7 +401,7 @@ export class PrintService {
     const { data } = ctx.getImageData(0, 0, width, height);
     const pixels = new Uint8Array(width * height);
     for (let i = 0; i < pixels.length; i++) pixels[i] = data[i * 4] < 160 ? 1 : 0;
-    return rasterToEscPos(pixels, width, height);
+    return { pixels, width, height };
   }
 
   /** Test page for the Printers screen's Test button: `await PrintService.sendToPrinter(PrintService.testPage(printer))`. */

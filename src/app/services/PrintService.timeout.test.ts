@@ -12,7 +12,8 @@ const deferred = () => { let resolve!: () => void; const p = new Promise<void>(r
 
 describe('PrintService.sendToPrinter timeout', () => {
   beforeEach(() => { vi.useFakeTimers(); print.mockReset(); });
-  afterEach(() => { vi.useRealTimers(); });
+  // Let every printer's drain hold run out, so the next test starts with idle printers.
+  afterEach(async () => { await vi.runAllTimersAsync(); vi.useRealTimers(); });
 
   it('sends to one printer one after the other, and both print', async () => {
     const a = deferred(), b = deferred();
@@ -21,7 +22,10 @@ describe('PrintService.sendToPrinter timeout', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(print).toHaveBeenCalledTimes(1);   // second waits for the first
     a.resolve();
-    await vi.advanceTimersByTimeAsync(0);
+    await expect(r1).resolves.toEqual({ success: true });   // the caller does not wait for the hold
+    await vi.advanceTimersByTimeAsync(299);
+    expect(print).toHaveBeenCalledTimes(1);   // the printer is still printing the first ticket
+    await vi.advanceTimersByTimeAsync(1);
     expect(print).toHaveBeenCalledTimes(2);
     b.resolve();
     await expect(r1).resolves.toEqual({ success: true });
@@ -59,6 +63,23 @@ describe('PrintService.sendToPrinter timeout', () => {
   it('succeeds when the printer answers quickly, and clears the timer', async () => {
     print.mockResolvedValue(undefined);
     await expect(PrintService.sendToPrinter(job)).resolves.toEqual({ success: true });
+    expect(vi.getTimerCount()).toBe(1);   // only the drain hold
+    await vi.advanceTimersByTimeAsync(300);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('holds longer for a bigger ticket, and not at all after a failed send', async () => {
+    print.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('refused')).mockResolvedValue(undefined);
+    const big = { ...job, bytes: new Uint8Array(33_000) };   // ~3 s to print
+    await PrintService.sendToPrinter(big);
+    const next = PrintService.sendToPrinter(job);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(print).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(next).resolves.toEqual({ success: false, error: 'refused' });
+    const after = PrintService.sendToPrinter(job);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(print).toHaveBeenCalledTimes(3);   // no hold after the failure
+    await expect(after).resolves.toEqual({ success: true });
   });
 });

@@ -15,6 +15,8 @@ import { ModifierController } from '../../controllers/ModifierController';
 import { ModifierPickerModal } from '../../components/ModifierPickerModal';
 import { toast } from 'sonner';
 import { choicesText } from '../../models/modifierLines';
+import { TakeawayControl } from '../../components/TakeawayControl';
+import { takeawaySuffix } from '../../models/takeawayLines';
 
 interface CartItem {
   id: string;
@@ -27,6 +29,10 @@ interface CartItem {
   status?: string;
   notes?: string;
   modifiers?: SelectedModifier[];
+  /** Dine-in: how many of quantity are packed to take away (sent as their own line). */
+  takeawayQty?: number;
+  /** A sent line packed to take away. */
+  takeaway?: boolean;
 }
 
 // ─── Super-Waiter Options menu ──────────────────────────────────────────────
@@ -163,6 +169,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
       station: item.station as any,
       source: 'existing',
       status: item.status,
+      takeaway: item.takeaway,
     }));
 
     setCartItems(prev => [...existingItems, ...prev.filter(i => i.source === 'new')]);
@@ -267,6 +274,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
           price: i.price,
           notes: i.notes,
           modifiers: i.modifiers,
+          takeawayQty: orderType === 'dine-in' ? i.takeawayQty : undefined,
         })),
         addedBy: currentUser.id,
         addedByName: currentUser.name,
@@ -432,7 +440,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
               {existingItemsOnly.map(item => (
                 <div key={item.id} className="bg-gray-50/80 rounded-2xl p-4 border border-dashed border-gray-200 flex items-center gap-3 opacity-60">
                   <div className="flex-1 min-w-0">
-                    <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>
+                    <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}{takeawaySuffix(item)}</h4>
                     <p className="text-[10px] font-bold text-gray-400 mt-0.5 uppercase tracking-wider">Status: {item.status}</p>
                   </div>
                   <div className="bg-gray-200 text-gray-600 px-3 py-1.5 rounded-xl text-[10px] font-black shrink-0">×{item.quantity}</div>
@@ -447,19 +455,22 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
               : newItemsOnly.map(item => (
                   <div key={item.id} className="bg-orange-50/50 rounded-2xl p-3 min-[360px]:p-4 border border-orange-100 shadow-sm space-y-2">
                     <div className="flex items-center gap-2 min-[360px]:gap-3">
-                      <div className="flex-1 min-w-0"><h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>{!!item.modifiers?.length && <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>}<p className="text-orange-600 font-black text-xs mt-0.5 whitespace-nowrap">RM {item.price.toFixed(2)}</p></div>
+                      <div className="flex-1 min-w-0"><h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>{!!item.modifiers?.length && <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>}{orderType === 'dine-in' && !!item.takeawayQty && <p className="text-[11px] font-bold text-orange-600">Takeaway: {Math.min(item.takeawayQty, item.quantity)} of {item.quantity}</p>}<p className="text-orange-600 font-black text-xs mt-0.5 whitespace-nowrap">RM {item.price.toFixed(2)}</p></div>
                       <button onClick={() => setCartItems(prev => prev.filter(i => i.id !== item.id))} aria-label="Remove item" title="Remove (not sent)" className="size-11 shrink-0 flex items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100"><Trash2 className="size-4" /></button>
                       <div className="flex items-center shrink-0 bg-white rounded-xl border-2 border-orange-100 p-0.5 gap-0.5 shadow-sm">
-                        <button onClick={() => setCartItems(prev => prev.map(i => i.id === item.id ? {...i, quantity: Math.max(0, i.quantity - 1)} : i).filter(i => i.quantity > 0))} aria-label="Decrease quantity" className="size-11 flex items-center justify-center text-orange-500 hover:bg-orange-50 rounded-lg"><Minus className="size-4" strokeWidth={3} /></button>
+                        <button onClick={() => setCartItems(prev => prev.map(i => i.id === item.id ? {...i, quantity: Math.max(0, i.quantity - 1), takeawayQty: Math.min(i.takeawayQty ?? 0, i.quantity - 1)} : i).filter(i => i.quantity > 0))} aria-label="Decrease quantity" className="size-11 flex items-center justify-center text-orange-500 hover:bg-orange-50 rounded-lg"><Minus className="size-4" strokeWidth={3} /></button>
                         <span className="font-black text-gray-900 min-w-5 text-center text-sm">{item.quantity}</span>
                         <button onClick={() => setCartItems(prev => prev.map(i => i.id === item.id ? {...i, quantity: i.quantity + 1} : i))} aria-label="Increase quantity" className="size-11 flex items-center justify-center text-orange-500 hover:bg-orange-50 rounded-lg"><Plus className="size-4" strokeWidth={3} /></button>
                       </div>
                     </div>
                     <button onClick={() => setExpandedNotes(expandedNotes === item.id ? null : item.id)} className="flex items-center gap-1 min-h-9 text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                      <ChevronDown className={`size-3 transition-transform ${expandedNotes === item.id ? 'rotate-180' : ''}`} /> {item.notes ? 'Edit note' : 'Add note'}
+                      <ChevronDown className={`size-3 transition-transform ${expandedNotes === item.id ? 'rotate-180' : ''}`} /> {item.notes ? 'Edit note' : 'Add note'}{orderType === 'dine-in' ? ' / Takeaway' : ''}
                     </button>
                     {expandedNotes === item.id && (
                       <textarea value={item.notes ?? ''} onChange={e => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, notes: e.target.value } : i))} placeholder="e.g. No onions, extra spicy…" rows={2} className="w-full text-xs bg-white border border-orange-200 rounded-xl p-2.5 resize-none outline-none focus:ring-2 focus:ring-orange-300" />
+                    )}
+                    {expandedNotes === item.id && orderType === 'dine-in' && (
+                      <TakeawayControl quantity={item.quantity} value={item.takeawayQty} onChange={t => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, takeawayQty: t } : i))} />
                     )}
                   </div>
                 ))
@@ -588,7 +599,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
               {existingItemsOnly.map(item => (
                 <div key={item.id} className="bg-gray-50/80 rounded-3xl p-5 border border-dashed border-gray-200 flex items-center gap-4 opacity-60">
                   <div className="flex-1 min-w-0">
-                    <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>
+                    <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}{takeawaySuffix(item)}</h4>
                     <p className="text-[10px] font-bold text-gray-400 mt-1 uppercase tracking-wider">Status: {item.status}</p>
                   </div>
                   <div className="bg-gray-200 text-gray-600 px-3 py-1.5 rounded-xl text-[10px] font-black shrink-0">×{item.quantity}</div>
@@ -603,19 +614,22 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
               : newItemsOnly.map(item => (
                   <div key={item.id} className="bg-orange-50/50 rounded-3xl p-4 xl:p-5 border border-orange-100 animate-in slide-in-from-right-4 shadow-sm space-y-2">
                     <div className="flex items-center gap-3">
-                      <div className="flex-1 min-w-0"><h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>{!!item.modifiers?.length && <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>}<p className="text-orange-600 font-black text-xs mt-1 whitespace-nowrap">RM {item.price.toFixed(2)}</p></div>
+                      <div className="flex-1 min-w-0"><h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>{!!item.modifiers?.length && <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>}{orderType === 'dine-in' && !!item.takeawayQty && <p className="text-[11px] font-bold text-orange-600">Takeaway: {Math.min(item.takeawayQty, item.quantity)} of {item.quantity}</p>}<p className="text-orange-600 font-black text-xs mt-1 whitespace-nowrap">RM {item.price.toFixed(2)}</p></div>
                       <button onClick={() => setCartItems(prev => prev.filter(i => i.id !== item.id))} aria-label="Remove item" title="Remove (not sent)" className="size-11 shrink-0 flex items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100"><Trash2 className="size-4" /></button>
                       <div className="flex items-center shrink-0 bg-white rounded-2xl border-2 border-orange-100 p-0.5 gap-1 shadow-sm">
-                        <button onClick={() => setCartItems(prev => prev.map(i => i.id === item.id ? {...i, quantity: Math.max(0, i.quantity - 1)} : i).filter(i => i.quantity > 0))} aria-label="Decrease quantity" className="size-11 flex items-center justify-center text-orange-500 hover:bg-orange-50 rounded-lg"><Minus className="size-4" strokeWidth={3} /></button>
+                        <button onClick={() => setCartItems(prev => prev.map(i => i.id === item.id ? {...i, quantity: Math.max(0, i.quantity - 1), takeawayQty: Math.min(i.takeawayQty ?? 0, i.quantity - 1)} : i).filter(i => i.quantity > 0))} aria-label="Decrease quantity" className="size-11 flex items-center justify-center text-orange-500 hover:bg-orange-50 rounded-lg"><Minus className="size-4" strokeWidth={3} /></button>
                         <span className="font-black text-gray-900 min-w-5 text-center text-sm">{item.quantity}</span>
                         <button onClick={() => setCartItems(prev => prev.map(i => i.id === item.id ? {...i, quantity: i.quantity + 1} : i))} aria-label="Increase quantity" className="size-11 flex items-center justify-center text-orange-500 hover:bg-orange-50 rounded-lg"><Plus className="size-4" strokeWidth={3} /></button>
                       </div>
                     </div>
                     <button onClick={() => setExpandedNotes(expandedNotes === item.id ? null : item.id)} className="flex items-center gap-1 min-h-9 text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                      <ChevronDown className={`size-3 transition-transform ${expandedNotes === item.id ? 'rotate-180' : ''}`} /> {item.notes ? 'Edit note' : 'Add note'}
+                      <ChevronDown className={`size-3 transition-transform ${expandedNotes === item.id ? 'rotate-180' : ''}`} /> {item.notes ? 'Edit note' : 'Add note'}{orderType === 'dine-in' ? ' / Takeaway' : ''}
                     </button>
                     {expandedNotes === item.id && (
                       <textarea value={item.notes ?? ''} onChange={e => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, notes: e.target.value } : i))} placeholder="e.g. No onions, extra spicy…" rows={2} className="w-full text-xs bg-white border border-orange-200 rounded-xl p-2.5 resize-none outline-none focus:ring-2 focus:ring-orange-300" />
+                    )}
+                    {expandedNotes === item.id && orderType === 'dine-in' && (
+                      <TakeawayControl quantity={item.quantity} value={item.takeawayQty} onChange={t => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, takeawayQty: t } : i))} />
                     )}
                   </div>
                 ))

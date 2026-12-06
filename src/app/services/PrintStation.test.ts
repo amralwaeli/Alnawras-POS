@@ -128,3 +128,36 @@ describe('cashier fallback', () => {
     expect(offlineBanner('grill')).toBe('*** GRILL PRINTER OFFLINE — take to Grill ***');
   });
 });
+
+describe('takeaway lines on a dine-in bill (0072)', () => {
+  const T = '     *** TAKEAWAY ***';
+  const texts = (lines: any[]) => lines.map(l => (typeof l === 'string' ? l : l.text));
+
+  it('does not merge a takeaway line with a dine-in line of the same product; its free drink is takeaway too', () => {
+    const r = routeItems([
+      { id: 'a', product_name: 'Chicken', quantity: 3, station: 'kitchen', modifiers: [] },
+      { id: 'b', product_name: 'Chicken', quantity: 1, station: 'kitchen', modifiers: [], takeaway: true },
+      { id: 'c', product_name: 'Chicken', quantity: 2, station: 'kitchen', modifiers: [], takeaway: true },
+      { id: 'd', product_name: 'Set', quantity: 1, station: 'kitchen', takeaway: true,
+        modifiers: [{ optionId: 'lemon', optionName: 'Lemon Juice' }], option_stations: { lemon: 'juice' } },
+    ]);
+    expect(r.get('kitchen')!.filter(l => l.product_name === 'Chicken').map(l => [l.quantity, !!l.takeaway, l.ids]))
+      .toEqual([[3, false, ['a']], [3, true, ['b', 'c']]]);
+    expect(r.get('juice')).toEqual([expect.objectContaining({ product_name: 'Lemon Juice', takeaway: true })]);
+  });
+
+  it('prints *** TAKEAWAY *** under a takeaway item on station, fallback-wrapped and cancel tickets', () => {
+    const order = { orderType: 'dine-in', tableNumber: 4 };
+    const t = PrintService.formatKitchenTicket(order, [
+      { product_name: 'Chicken', quantity: 3, modifiers: [] },
+      { product_name: 'Chicken', quantity: 1, modifiers: [], notes: 'no salt', takeaway: true },
+    ], 'kitchen');
+    const s = texts(t);
+    expect(s.filter(x => x === T)).toHaveLength(1);
+    expect(s.indexOf(T)).toBe(s.indexOf('1 x Chicken') + 2);   // after its note
+    expect(t.find((l: any) => l.text === T)).toMatchObject({ style: 'medium' });
+    const c = texts(PrintService.formatCancelTicket(order, { product_name: 'Chicken', quantity: 1, takeaway: true }, 'Ali'));
+    expect(c).toContain(T);
+    expect(texts(PrintService.formatCancelTicket(order, { product_name: 'Chicken', quantity: 1 }, 'Ali'))).not.toContain(T);
+  });
+});

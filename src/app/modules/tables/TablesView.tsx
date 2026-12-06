@@ -14,6 +14,7 @@ import { TableController } from '../../controllers/TableController';
 import { friendlyError } from '../../../lib/errors';
 import { OrderController } from '../../controllers/OrderController';
 import { choicesText } from '../../models/modifierLines';
+import { takeawaySuffix } from '../../models/takeawayLines';
 
 // ─── Move Table modal ───────────────────────────────────────────────────────
 // Step 1 ticks the items (all by default), step 2 picks a free table.
@@ -76,7 +77,7 @@ function MoveTableModal({ items, tables, onMove, onClose }: {
                           className="size-5 accent-emerald-600"
                         />
                         <div className="flex-1 min-w-0">
-                          <p dir="auto" className={`text-sm font-semibold text-gray-900 break-words ${item.status === 'cancelled' ? 'line-through' : ''}`}>{`${item.quantity} x ${item.productName}`}</p>
+                          <p dir="auto" className={`text-sm font-semibold text-gray-900 break-words ${item.status === 'cancelled' ? 'line-through' : ''}`}>{`${item.quantity} x ${item.productName}${takeawaySuffix(item)}`}</p>
                           {!!item.modifiers?.length && (
                             <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>
                           )}
@@ -280,7 +281,7 @@ function CancelTakeawayItemsModal({ order, currentUser, onClose }: { order: any;
               {items.map(item => (
                 <li key={item.id} className="flex items-center gap-3 rounded-xl border border-gray-100 p-2.5">
                   <div className="flex-1 min-w-0">
-                    <p dir="auto" className="text-sm font-semibold text-gray-900 break-words">{`${item.quantity} x ${item.productName}`}</p>
+                    <p dir="auto" className="text-sm font-semibold text-gray-900 break-words">{`${item.quantity} x ${item.productName}${takeawaySuffix(item)}`}</p>
                     {!!item.modifiers?.length && (
                       <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>
                     )}
@@ -564,6 +565,7 @@ export function TablesView() {
           addedByName: item.added_by_name || 'Unknown',
           addedAt: item.created_at ? new Date(item.created_at) : new Date(),
           paid: item.paid ?? false,
+          takeaway: item.takeaway ?? false,
         })),
       };
 
@@ -655,6 +657,7 @@ export function TablesView() {
           addedByName: item.added_by_name || 'Unknown',
           addedAt: item.created_at ? new Date(item.created_at) : new Date(),
           paid: item.paid ?? false,
+          takeaway: item.takeaway ?? false,
         })),
       };
 

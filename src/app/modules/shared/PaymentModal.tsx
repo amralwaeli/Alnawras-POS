@@ -29,6 +29,7 @@ import QRCode from 'qrcode';
 import { friendlyError } from '../../../lib/errors';
 import { isNativeApp } from '../../../lib/platform';
 import { choicesText } from '../../models/modifierLines';
+import { takeawaySuffix } from '../../models/takeawayLines';
 
 const NO_RECEIPT_PRINTER = 'No receipt printer set up — add one in Printers (station: Receipts)';
 
@@ -93,7 +94,7 @@ export function buildReceiptLines(o: {
       const lineTotal = Number(i.price ?? i.unit_price ?? 0) * qty;
       const shown = choicesText(i.modifiers);
       const mods = shown ? [{ text: `     + ${cleanPrintText(shown)}` }] : [];
-      return [{ text: `${qty} x ${name}`, value: fmt(lineTotal) }, ...mods];
+      return [{ text: `${qty} x ${name}${takeawaySuffix(i)}`, value: fmt(lineTotal) }, ...mods];
     }),
     'rule',
     { text: 'SUBTOTAL', value: fmt(o.totals.subtotal) },
@@ -112,7 +113,7 @@ export function printReceipt(order: any, paymentSummary: string, billNo: string)
   const items = order?.items ?? order?.order_items ?? [];
 
   const rows = items.map((item: any) => {
-    const name   = escapeHtml(item.productName || item.product_name || 'Item');
+    const name   = escapeHtml((item.productName || item.product_name || 'Item') + takeawaySuffix(item));
     const price  = Number(item.price ?? item.unit_price ?? 0).toFixed(2);
     const qty    = Number(item.quantity ?? item.qty ?? 1);
     const amount = Number(item.subtotal ?? (item.price ?? 0) * qty).toFixed(2);
@@ -912,7 +913,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                 return (
                 <div key={item.id} className={`flex items-center justify-between gap-2 py-2.5 border-b border-gray-50 last:border-0 ${isPaid || item.status === 'cancelled' ? 'opacity-50' : ''}`}>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate" dir="auto">{item.productName || item.product_name}</p>
+                    <p className="text-sm font-medium truncate" dir="auto">{item.productName || item.product_name}{takeawaySuffix(item)}</p>
                     {Array.isArray(item.modifiers) && item.modifiers.length > 0 && (
                       <p className="text-xs text-gray-500 truncate" dir="auto">{choicesText(item.modifiers)}</p>
                     )}
@@ -1175,7 +1176,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                                 <span className={`size-4 rounded flex items-center justify-center border-2 flex-shrink-0 ${checked ? 'bg-pink-600 border-pink-600' : 'border-gray-300'}`}>
                                   {checked && <Check className="size-3 text-white" strokeWidth={3} />}
                                 </span>
-                                <span className="flex-1 min-w-0 text-xs font-medium text-gray-800 truncate" dir="auto">{item.productName || item.product_name} ×{item.quantity}</span>
+                                <span className="flex-1 min-w-0 text-xs font-medium text-gray-800 truncate" dir="auto">{item.productName || item.product_name}{takeawaySuffix(item)} ×{item.quantity}</span>
                                 <span className="text-xs font-bold text-gray-900 shrink-0 whitespace-nowrap">{fmt(Number(item.price ?? 0) * qty)}</span>
                               </button>
                               {checked && n > 1 && (

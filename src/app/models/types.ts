@@ -68,6 +68,8 @@ export interface OrderItem {
   cancelReason?: string;
   /** Set once this specific item has been settled via a split payment. */
   paid?: boolean;
+  /** Packed to take away on a dine-in bill (migration 0072). */
+  takeaway?: boolean;
 }
 
 export interface Order {

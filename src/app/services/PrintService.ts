@@ -350,6 +350,11 @@ export class PrintService {
     ]);
   }
 
+  /** Under an item packed to take away on a dine-in bill (0072); a takeaway bill says so in its header. */
+  static takeawayLines(item: { takeaway?: boolean }): PrintLine[] {
+    return item.takeaway ? [{ text: '     *** TAKEAWAY ***', style: 'medium' }] : [];
+  }
+
   /** Printed at the item's station when an item is cancelled after it was sent. */
   static formatCancelTicket(order: any, item: any, by: string, reason?: string): PrintLine[] {
     const when = new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true });
@@ -363,7 +368,7 @@ export class PrintService {
       'rule',
       { text: `${clean(item.quantity)} x ${clean(item.product_name || item.productName || 'Item')}`, style: 'large' },
     ];
-    lines.push(...PrintService.choiceLines(item.modifiers));
+    lines.push(...PrintService.choiceLines(item.modifiers), ...PrintService.takeawayLines(item));
     if (reason) lines.push({ text: `Reason: ${clean(reason)}`, style: 'bold' });
     lines.push({ text: 'DO NOT PREPARE', style: 'large', align: 'center' }, 'rule');
     return lines;
@@ -397,6 +402,7 @@ export class PrintService {
       lines.push({ text: `${clean(item.quantity)} x ${name}`, style: 'large' });
       lines.push(...PrintService.choiceLines(item.modifiers || item.modifiers_json));
       if (item.notes) lines.push({ text: `     *** ${clean(item.notes)}`, style: 'medium' });
+      lines.push(...PrintService.takeawayLines(item));
     });
     lines.push('rule');
 

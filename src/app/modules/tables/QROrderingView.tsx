@@ -18,6 +18,8 @@ import { ProductImage } from '../../components/ProductImage';
 import { friendlyError } from '../../../lib/errors';
 import { BUSINESS_NAME } from '../../../lib/branding';
 import { choicesText } from '../../models/modifierLines';
+import { TakeawayControl } from '../../components/TakeawayControl';
+import { takeawaySuffix } from '../../models/takeawayLines';
 import { afterCancelQty, splitLineQty } from '../../../lib/money';
 
 interface CartItem {
@@ -29,6 +31,8 @@ interface CartItem {
   station: string;
   notes: string;
   modifiers?: SelectedModifier[];
+  /** Staff only: how many of quantity are packed to take away (sent as their own line). */
+  takeawayQty?: number;
 }
 
 interface ExistingItem {
@@ -38,6 +42,7 @@ interface ExistingItem {
   price: number;
   quantity: number;
   status: string;
+  takeaway?: boolean;
 }
 
 export function QROrderingView() {
@@ -179,7 +184,7 @@ export function QROrderingView() {
           setOrderId(orderData.id);
           setExistingItems((orderData.order_items || []).map((item: any) => ({
             id: item.id, productId: item.product_id, productName: item.product_name,
-            price: Number(item.price), quantity: Number(item.quantity), status: item.status,
+            price: Number(item.price), quantity: Number(item.quantity), status: item.status, takeaway: !!item.takeaway,
           })));
         }
       }
@@ -300,6 +305,7 @@ export function QROrderingView() {
           notes: item.notes,
           station: item.station,
           modifiers: item.modifiers,
+          takeawayQty: currentUser ? item.takeawayQty : undefined,
         })),
         // Staff taking the order at the table are recorded by name; a scanning guest as Guest.
         addedBy: currentUser?.id ?? 'guest',
@@ -315,7 +321,7 @@ export function QROrderingView() {
       setTable(prev => prev ? { ...prev, status: 'occupied', currentOrderId: result.data.id } : prev);
       setExistingItems(result.data.items.map(item => ({
         id: item.id, productId: item.productId, productName: item.productName,
-        price: item.price, quantity: item.quantity, status: item.status,
+        price: item.price, quantity: item.quantity, status: item.status, takeaway: item.takeaway,
       })));
 
       setCartItems([]);
@@ -426,12 +432,13 @@ export function QROrderingView() {
         <div className="flex-1 min-w-0">
           <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>
           {!!item.modifiers?.length && <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>}
+          {!!currentUser && !!item.takeawayQty && <p className="text-[11px] font-bold text-orange-600">Takeaway: {Math.min(item.takeawayQty, item.quantity)} of {item.quantity}</p>}
           <p className="text-orange-600 font-black text-xs mt-0.5 whitespace-nowrap">RM {item.price.toFixed(2)}</p>
         </div>
         <button onClick={() => setCartItems(prev => prev.filter(i => i.id !== item.id))} aria-label="Remove item" title="Remove (not sent)" className="size-11 shrink-0 flex items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100"><Trash2 className="size-4" /></button>
         <div className={`flex items-center shrink-0 bg-white border-2 border-orange-100 shadow-sm p-0.5 gap-0.5 ${compact ? 'rounded-xl' : 'rounded-2xl'}`}>
           <button
-            onClick={() => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, quantity: Math.max(0, i.quantity - 1) } : i).filter(i => i.quantity > 0))}
+            onClick={() => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, quantity: Math.max(0, i.quantity - 1), takeawayQty: Math.min(i.takeawayQty ?? 0, i.quantity - 1) } : i).filter(i => i.quantity > 0))}
             aria-label="Decrease quantity"
             className="size-11 flex items-center justify-center text-orange-500 hover:bg-orange-50 rounded-lg"
           ><Minus className="size-4" strokeWidth={3} /></button>
@@ -448,7 +455,7 @@ export function QROrderingView() {
         className="flex items-center gap-1 min-h-9 text-[10px] font-black text-gray-400 uppercase tracking-widest"
       >
         <ChevronDown className={`size-3 transition-transform ${expandedNotes === item.id ? 'rotate-180' : ''}`} />
-        {item.notes ? 'Edit kitchen note' : 'Add kitchen note'}
+        {item.notes ? 'Edit kitchen note' : 'Add kitchen note'}{currentUser ? ' / Takeaway' : ''}
       </button>
       {expandedNotes === item.id && (
         <input
@@ -460,6 +467,10 @@ export function QROrderingView() {
           className="w-full px-3 py-2 bg-white border border-orange-100 rounded-xl text-base sm:text-xs focus:outline-none focus:border-orange-400"
           autoFocus
         />
+      )}
+      {/* Staff at the table only; a guest ordering from their own phone is not offered it. */}
+      {expandedNotes === item.id && !!currentUser && (
+        <TakeawayControl quantity={item.quantity} value={item.takeawayQty} onChange={t => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, takeawayQty: t } : i))} />
       )}
     </div>
   );
@@ -623,7 +634,7 @@ export function QROrderingView() {
               {existingItems.map(item => (
                 <div key={item.id} className="bg-gray-50/80 rounded-2xl p-3 min-[360px]:p-4 border border-dashed border-gray-200 flex items-center gap-2 min-[360px]:gap-3 opacity-70">
                   <div className="flex-1 min-w-0">
-                    <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>
+                    <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}{takeawaySuffix(item)}</h4>
                     <p className="text-[10px] font-bold text-gray-400 mt-0.5 uppercase tracking-wider capitalize">{item.status}</p>
                   </div>
                   <div className="bg-gray-200 text-gray-600 px-2.5 py-1.5 rounded-xl text-[10px] font-black shrink-0">×{item.quantity}</div>
@@ -763,7 +774,7 @@ export function QROrderingView() {
               {existingItems.map(item => (
                 <div key={item.id} className="bg-gray-50/80 rounded-3xl p-4 xl:p-5 border border-dashed border-gray-200 flex items-center gap-3 opacity-70">
                   <div className="flex-1 min-w-0">
-                    <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>
+                    <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}{takeawaySuffix(item)}</h4>
                     <p className="text-[10px] font-bold text-gray-400 mt-1 uppercase tracking-wider capitalize">{item.status}</p>
                   </div>
                   <div className="bg-gray-200 text-gray-600 px-3 py-1.5 rounded-xl text-[10px] font-black shrink-0">×{item.quantity}</div>

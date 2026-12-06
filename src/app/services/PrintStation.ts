@@ -100,18 +100,18 @@ export function routeItems(items: any[]): Map<string, any[]> {
     for (const m of mods) {
       const s = elsewhere(m);
       if (s) add(s, {
-        id: it.id, product_name: m.optionName, quantity: it.quantity, added_by_name: it.added_by_name,
+        id: it.id, product_name: m.optionName, quantity: it.quantity, added_by_name: it.added_by_name, takeaway: it.takeaway,
         // Its Ice/Sugar print as this line's choices, its note as the line's note.
         modifiers: mods.filter(f => f.parentOptionId === m.optionId).map(({ parentOptionId: _p, ...f }) => ({ ...f, optionName: followUpName(f) })),
         ...(m.note ? { notes: m.note } : {}),
       });
     }
   }
-  // Lines that would print the same (name, choices, notes) become one "7 x Lemon Juice" row.
+  // Lines that would print the same (name, choices, notes, takeaway) become one "7 x Lemon Juice" row.
   for (const [station, lines] of out) {
     const merged = new Map<string, any>();
     for (const l of lines) {
-      const key = JSON.stringify([l.product_name || l.productName, (l.modifiers ?? []).map((m: any) => [m.optionName || m.option_name, m.note || '', m.parentOptionId || '']), l.notes || '']);
+      const key = JSON.stringify([l.product_name || l.productName, (l.modifiers ?? []).map((m: any) => [m.optionName || m.option_name, m.note || '', m.parentOptionId || '']), l.notes || '', !!l.takeaway]);
       const m = merged.get(key);
       if (!m) merged.set(key, { ...l, ids: [l.id] });
       else { m.quantity = Number(m.quantity) + Number(l.quantity); if (!m.ids.includes(l.id)) m.ids.push(l.id); }

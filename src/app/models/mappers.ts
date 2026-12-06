@@ -132,6 +132,7 @@ export const mapOrderItem = (row: any): OrderItem => ({
   cancelledByName: row.cancelled_by_name ?? undefined,
   cancelReason: row.cancel_reason ?? undefined,
   paid: row.paid ?? false,
+  takeaway: row.takeaway ?? false,
   modifiers: Array.isArray(row.modifiers)
     ? row.modifiers.map((m: any) => ({
         groupId: m.groupId ?? m.group_id ?? '',

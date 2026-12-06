@@ -55,7 +55,7 @@ export function KitchenView() {
       id: o.id, created_at: o.createdAt, order_type: o.orderType, table_number: o.tableNumber,
       items: (o.items || [])
         .filter(i => i.status !== 'served' && i.status !== 'cancelled' && forHere(i))
-        .map(i => ({ id: i.id, product_name: i.productName, quantity: i.quantity, status: i.status, notes: i.notes, modifiers: i.modifiers })),
+        .map(i => ({ id: i.id, product_name: i.productName, quantity: i.quantity, status: i.status, notes: i.notes, modifiers: i.modifiers, takeaway: i.takeaway })),
     }))
     .filter(o => o.items.length > 0), [orders, station]);
 
@@ -233,6 +233,9 @@ export function KitchenView() {
                             <div className="flex justify-between items-start gap-2">
                               <div className="flex-1 min-w-0">
                                 <p className="text-base font-bold leading-tight break-words" dir="auto">{item.product_name}</p>
+                                {item.takeaway && (
+                                  <span className="mt-1 inline-block text-[10px] font-black uppercase tracking-wider text-orange-300 bg-orange-500/15 border border-orange-900/40 rounded-md px-1.5 py-0.5">Takeaway</span>
+                                )}
                                 {shownChoices(item.modifiers).length > 0 && (
                                   <div className="mt-1 flex flex-wrap gap-1">
                                     {shownChoices(item.modifiers).map((c, idx) => (

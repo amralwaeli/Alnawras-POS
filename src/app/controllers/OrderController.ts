@@ -8,6 +8,7 @@ import { cachedPrinters } from './PrinterController';
 import { watchPrinting } from '../services/PrintStation';
 import { rpcChoices } from '../models/modifierLines';
 import { splitLineQty } from '../../lib/money';
+import { splitTakeaway } from '../models/takeawayLines';
 
 export interface SubmitOrderItem {
   productId: string;
@@ -18,6 +19,10 @@ export interface SubmitOrderItem {
   station?: 'kitchen' | 'juice' | 'shawarma' | 'none';
   /** Chosen modifier options for this line; `price` already includes their add-ons. */
   modifiers?: SelectedModifier[];
+  /** Dine-in only: how many of `quantity` are packed to take away; submitOrder sends them as their own line (0072). */
+  takeawayQty?: number;
+  /** This line is packed to take away (set by submitOrder from takeawayQty). */
+  takeaway?: boolean;
 }
 
 export interface PickupDetails {
@@ -55,6 +60,8 @@ export interface SubmitOrderParams {
  */
 export class OrderController {
   static async submitOrder(params: SubmitOrderParams): Promise<Result<Order>> {
+    // "4 x Chicken, 1 takeaway" goes as 3 + 1 lines; the resend below gets the split lines back.
+    params = { ...params, items: splitTakeaway(params.items) };
     try {
       if (params.items.length === 0) {
         return { success: false, error: 'Cannot submit an empty order.' };
@@ -141,6 +148,7 @@ export class OrderController {
         quantity: item.quantity,
         notes: item.notes || null,
         ...rpcChoices(item.modifiers),
+        ...(item.takeaway ? { takeaway: true } : {}),
         client_id: lineIds[i],
       }));
 
@@ -159,6 +167,7 @@ export class OrderController {
         added_by_name: params.addedByName,
         station: item.station ?? 'kitchen',
         branch_id: branchId,
+        takeaway: !!item.takeaway,
       }));
 
       const createdNewOrder = !params.existingOrderId;

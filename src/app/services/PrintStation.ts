@@ -81,9 +81,10 @@ async function runOnce(branchId: string) {
  * "also print at" station; a choice with its own station (e.g. the free juice of a family
  * meal) as a line of its own there, saying which item it is for (migration 0053).
  */
-export function routeItems(items: any[]): Map<string, any[]> {
+export function routeItems(items: any[], printedAt?: (station: string, id: string) => boolean): Map<string, any[]> {
   const out = new Map<string, any[]>();
-  const add = (station: string, line: any) => out.set(station, [...(out.get(station) ?? []), line]);
+  // A line a station already printed is left out before merging, so only what it has not printed prints.
+  const add = (station: string, line: any) => { if (!printedAt?.(station, line.id)) out.set(station, [...(out.get(station) ?? []), line]); };
   for (const it of items) {
     const main = it.station || 'kitchen';
     const here = new Set([main, ...(it.also ?? [])]);
@@ -155,13 +156,10 @@ export async function printClaimed(branchId: string, items: any[], cancels: any[
   const sends = new Map<string, any[]>();
   for (const it of items) sends.set(`${it.order_id}|${it.created_at}`, [...(sends.get(`${it.order_id}|${it.created_at}`) ?? []), it]);
   const jobs: Job[] = [
-    ...[...sends.values()].flatMap(g => [...routeItems(g)].flatMap(([station, all]) => {
-      const lines = all.filter(l => (l.ids ?? [l.id]).some((id: string) => !printedHere.has(`${station}|${id}`)));
-      return lines.length ? [{
-        ids: [...new Set(lines.flatMap(l => l.ids ?? [l.id]))] as string[], cancel: false, station,
-        ticket: PrintService.formatKitchenTicket(label(g[0]), lines, station, g[0].add_on),
-      }] : [];
-    })),
+    ...[...sends.values()].flatMap(g => [...routeItems(g, (station, id) => printedHere.has(`${station}|${id}`))].map(([station, lines]) => ({
+      ids: [...new Set(lines.flatMap(l => l.ids ?? [l.id]))] as string[], cancel: false, station,
+      ticket: PrintService.formatKitchenTicket(label(g[0]), lines, station, g[0].add_on),
+    }))),
     ...cancels.flatMap(c => [...new Set([c.station || 'kitchen', ...(c.also ?? [])])].map(station => ({
       ids: [c.id], cancel: true, station,
       ticket: PrintService.formatCancelTicket(label(c), c, c.by || '', c.reason || undefined),
@@ -170,14 +168,12 @@ export async function printClaimed(branchId: string, items: any[], cancels: any[
 
   const printers = cachedPrinters(branchId).filter(p => p.isActive && p.type === 'network' && p.ipAddress);
   const printedOk = new Set<Job>();
-  const errors = new Map<Job, string>();
   // Printers in parallel, one job at a time per printer (most take a single connection).
   await Promise.all(printers.map(async p => {
     for (const job of jobs.filter(j => stationsOf(p).includes(j.station))) {
       const res = await PrintService.sendToPrinter({ printerIp: p.ipAddress!, printerPort: p.port || 9100, bytes: PrintService.render(job.ticket, p.paperWidth) });
       if (res.success) printedOk.add(job);
       else {
-        errors.set(job, `${p.name || p.ipAddress} printer did not print`);
         toast.error(`Printer ${p.name || p.ipAddress} not reachable — will retry`, { id: `print-station-${p.id}` });
       }
     }
@@ -211,13 +207,26 @@ export async function printClaimed(branchId: string, items: any[], cancels: any[
   const done = [...new Set(items.map(i => i.id as string))].filter(id => !failedItems.has(id));
   if (done.length) await supabase.rpc('confirm_print_jobs', { p_branch_id: branchId, p_item_ids: done });
   if (failed.length) {
-    await supabase.rpc('release_print_jobs', {
-      p_branch_id: branchId,
-      p_item_ids: [...failedItems],
-      p_cancel_ids: failed.filter(j => j.cancel).flatMap(j => j.ids),
-      p_error: errors.get(failed.find(j => !j.cancel) ?? failed[0]) ?? 'Printer did not print',
-    });
+    // Each item goes back with the stations that did not get it: the waiter's alert names them.
+    const failedAt = new Map<string, string[]>();
+    for (const j of failed) if (!j.cancel) for (const id of j.ids) failedAt.set(id, [...(failedAt.get(id) ?? []), j.station]);
+    const byError = new Map<string, string[]>();
+    for (const [id, st] of failedAt) { const e = notPrintedReason(st); byError.set(e, [...(byError.get(e) ?? []), id]); }
+    const groups = byError.size ? [...byError] : [['Printer did not print', []] as [string, string[]]];
+    for (const [i, [error, ids]] of groups.entries()) {
+      await supabase.rpc('release_print_jobs', {
+        p_branch_id: branchId, p_item_ids: ids, p_error: error,
+        p_cancel_ids: i ? [] : failed.filter(j => j.cancel).flatMap(j => j.ids),
+      });
+    }
   }
+}
+
+/** "The drinks printer did not get it", "The kitchen, drinks and shawarma printers did not get it". */
+export function notPrintedReason(stations: string[]) {
+  const names = [...new Set(stations)].map(s => stationName(s).toLowerCase());
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+  return `The ${list} printer${names.length > 1 ? 's' : ''} did not get it`;
 }
 
 /**
@@ -248,7 +257,7 @@ export function watchPrinting(o: {
         if (removed.length) {
           const gone = unprinted.filter((r: any) => removed.includes(r.id));
           showNotPrinted(o, removed, !!w?.bill_dropped,
-            gone.map((r: any) => `${r.quantity} x ${r.product_name}`), gone.find((r: any) => r.print_error)?.print_error);
+            gone.map((r: any) => ({ name: `${r.quantity} x ${r.product_name}`, reason: r.print_error || '' })));
           pending = pending.filter(id => !removed.includes(id));
         }
       }
@@ -258,13 +267,22 @@ export function watchPrinting(o: {
   setTimeout(check, 2500);
 }
 
-function showNotPrinted(o: Parameters<typeof watchPrinting>[0], removed: string[], billDropped: boolean, names: string[], reason?: string) {
+/** Each line under its own reason: only the stations a reason names are missing it (a meal's kitchen ticket may have printed). */
+export function notPrintedBody(lines: { name: string; reason: string }[]) {
+  const byReason = new Map<string, string[]>();
+  for (const l of lines) byReason.set(l.reason, [...(byReason.get(l.reason) ?? []), l.name]);
+  const check = [[...byReason.keys()].some(r => r) && 'printer', byReason.has('') && 'cashier tablet (Print station on)'].filter(Boolean);
+  return [...byReason].map(([reason, names]) =>
+    `${reason ? `${reason}, so it was taken off the bill:` : 'The cashier tablet did not print it. The kitchen does not have it, so it was taken off the bill:'}\n${names.join('\n')}`,
+  ).join('\n\n') + `\nCheck the ${check.join(' and the ')}, then press Send again.`;
+}
+
+function showNotPrinted(o: Parameters<typeof watchPrinting>[0], removed: string[], billDropped: boolean, lines: { name: string; reason: string }[]) {
   const id = `print-${removed[0]}`;
   let tapped = false;
   AlertService.push({
     id, kind: 'print', title: `${o.label} — NOT PRINTED`,
-    body: `${reason ? `${reason}.` : 'The cashier tablet did not print it.'} The kitchen does not have it, so it was taken off the bill:\n`
-      + `${names.join('\n')}\nCheck the ${reason ? 'printer' : 'cashier tablet (Print station on)'}, then press Send again.`,
+    body: notPrintedBody(lines),
     action: {
       label: 'Send again',
       run: async () => {
@@ -273,7 +291,7 @@ function showNotPrinted(o: Parameters<typeof watchPrinting>[0], removed: string[
         AlertService.dismiss(id);
         const res = await o.resend(removed, billDropped);
         if (res.success) toast.success('Sent again');
-        else { toast.error(`Not sent: ${res.error}`); showNotPrinted(o, removed, billDropped, names, reason); }
+        else { toast.error(`Not sent: ${res.error}`); showNotPrinted(o, removed, billDropped, lines); }
       },
     },
     dismissLabel: "Don't send",

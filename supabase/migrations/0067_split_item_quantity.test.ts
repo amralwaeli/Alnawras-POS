@@ -82,9 +82,11 @@ describe('0067 split one line by quantity', () => {
   });
 
   it('a dead print claim does not block (same staleness as claim_print_jobs)', async () => {
+    // A failed ticket (print_error) is refused however old its claim since 0074 (part may have printed).
     await db.exec(`UPDATE order_items SET print_claimed_at = now() - interval '20 seconds', print_error = 'offline' WHERE id = 'c3'`);
-    expect(await split(DEV_A, 'A', 'o1', 'c3', 1)).toMatch(/^item-/);
+    expect(await refuse(DEV_A, 'A', 'o1', 'c3', 1)).toMatch(/still printing/);
     await db.exec(`UPDATE order_items SET print_claimed_at = now() - interval '3 minutes', print_error = NULL WHERE id = 'c3'`);
+    expect(await split(DEV_A, 'A', 'o1', 'c3', 1)).toMatch(/^item-/);
     expect(await split(DEV_A, 'A', 'o1', 'c3', 1)).toMatch(/^item-/);
     expect((await row('c3')).quantity).toBe(1);
   });

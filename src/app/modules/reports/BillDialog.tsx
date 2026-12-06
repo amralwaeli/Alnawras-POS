@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePOS } from '../../context/POSContext';
 import { permissionsFor } from '../../models/types';
@@ -7,6 +8,10 @@ import { friendlyError } from '../../../lib/errors';
 import { ReportsController as RC, BillDetail, RefundMethod } from '../../controllers/ReportsController';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { refundEstimate } from './refund';
+import { billCopyReceipt, COPY_HEADING } from './billCopy';
+import { printReceipt, sendToReceiptPrinters } from '../shared/PaymentModal';
+import { useBranch } from '../../context/BranchContext';
+import { isNativeApp } from '../../../lib/platform';
 
 const time = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const METHODS: [RefundMethod, string][] = [['cash', 'Cash'], ['card', 'Card'], ['qr', 'QR'], ['account', 'Account']];
@@ -25,6 +30,8 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
   const [method, setMethod] = useState<RefundMethod>('cash');
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const { businessName } = useBranch();
 
   useEffect(() => {
     if (!orderId) return;
@@ -61,6 +68,17 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
     if (!res.success) return toast.error(friendlyError(res.error));
     toast.success(`Refunded ${fmt(res.data!.amount)}`);
     setReload(n => n + 1);
+  };
+
+  // A copy of the customer receipt: the receipt printer in the app, the browser print page on the web (as Payment's "Print again").
+  const printCopy = async () => {
+    if (!b || !currentUser) return;
+    const copy = billCopyReceipt(b, businessName);
+    if (!isNativeApp()) { printReceipt({ ...copy.order, ...copy.totals }, copy.summary, copy.billNo, COPY_HEADING); return; }
+    setPrinting(true);
+    try { await sendToReceiptPrinters(currentUser.branchId, copy.lines); }
+    catch { toast.error('Receipt not printed'); }
+    finally { setPrinting(false); }
   };
 
   const input = 'w-full min-h-11 px-3 border border-gray-200 rounded-xl text-sm bg-white';
@@ -170,6 +188,10 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
                 </ul>
               </div>
             )}
+            <button onClick={printCopy} disabled={printing}
+              className="w-full min-h-11 rounded-xl border border-gray-200 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 flex items-center justify-center gap-2">
+              <Printer className="size-4" aria-hidden="true" />{printing ? 'Printing…' : 'Print receipt'}
+            </button>
             {canStillRefund && (
               <button onClick={startRefund} className="w-full min-h-11 rounded-xl bg-red-600 text-white font-bold hover:bg-red-700">Refund</button>
             )}

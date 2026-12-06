@@ -24,10 +24,10 @@ export interface CompletedOrderRow {
 
 export interface BillDetail {
   billNumber: string | null; tableNumber: number; orderType: string; mergedLabel?: string; completedAt: Date | null;
-  paymentMethod: string | null; cashierName: string | null;
+  paymentMethod: string | null; cashierName: string | null; customerName?: string;
   subtotal: number; discount: number; tax: number; total: number;
-  items: { id: string; refundId: string | null; paymentId: string | null; productName: string; quantity: number; amount: number; modifiers: string; addedBy: string | null;
-    cancelled: boolean; cancelledBy: string | null; cancelReason: string | null }[];
+  items: { id: string; refundId: string | null; paymentId: string | null; productName: string; quantity: number; price: number; amount: number; modifiers: string; addedBy: string | null;
+    cancelled: boolean; cancelledBy: string | null; cancelReason: string | null; takeaway: boolean; choices: unknown }[];
   payments: { id: string; itemIds: string[]; method: string; amount: number; cashierName: string | null; at: Date }[];
   refunds: { amount: number; method: string; reason: string; by: string | null; at: Date }[];
 }
@@ -106,8 +106,8 @@ export class ReportsController {
   static async getBillDetail(orderId: string): Promise<{ success: boolean; data?: BillDetail; error?: string }> {
     const { data: r, error } = await supabase
       .from('orders')
-      .select('bill_number, table_number, order_type, merged_label, completed_at, payment_method, cashier_name, subtotal, discount, tax, total, '
-        + 'order_items(id, refund_id, payment_id, product_name, quantity, price, subtotal, modifiers, added_by_name, status, cancelled_by_name, cancel_reason), '
+      .select('bill_number, table_number, order_type, merged_label, completed_at, payment_method, cashier_name, customer_name, subtotal, discount, tax, total, '
+        + 'order_items(id, refund_id, payment_id, product_name, quantity, price, subtotal, modifiers, added_by_name, status, cancelled_by_name, cancel_reason, takeaway), '
         + 'order_payments(id, item_ids, method, amount, cashier_name, created_at), '
         + 'refunds(amount, method, reason, refunded_by_name, created_at)')
       .eq('id', orderId).single();
@@ -118,14 +118,14 @@ export class ReportsController {
       data: {
         billNumber: o.bill_number, tableNumber: o.table_number, orderType: o.order_type ?? 'dine-in', mergedLabel: o.merged_label ?? undefined,
         completedAt: o.completed_at ? new Date(o.completed_at) : null,
-        paymentMethod: o.payment_method, cashierName: o.cashier_name || cashierNames(o.order_payments),
+        paymentMethod: o.payment_method, cashierName: o.cashier_name || cashierNames(o.order_payments), customerName: o.customer_name ?? undefined,
         subtotal: Number(o.subtotal ?? 0), discount: Number(o.discount ?? 0), tax: Number(o.tax ?? 0), total: Number(o.total ?? 0),
         items: (o.order_items ?? []).map((i: any) => ({
-          id: i.id, refundId: i.refund_id ?? null, paymentId: i.payment_id ?? null, productName: i.product_name, quantity: Number(i.quantity ?? 1),
+          id: i.id, refundId: i.refund_id ?? null, paymentId: i.payment_id ?? null, productName: i.product_name, quantity: Number(i.quantity ?? 1), price: Number(i.price ?? 0),
           amount: Number(i.subtotal ?? Number(i.price ?? 0) * Number(i.quantity ?? 1)),
           modifiers: (Array.isArray(i.modifiers) ? i.modifiers : []).map((m: any) => m.optionName ?? m.option_name ?? '').filter(Boolean).join(', '),
           addedBy: i.added_by_name ?? null, cancelled: i.status === 'cancelled',
-          cancelledBy: i.cancelled_by_name ?? null, cancelReason: i.cancel_reason ?? null,
+          cancelledBy: i.cancelled_by_name ?? null, cancelReason: i.cancel_reason ?? null, takeaway: !!i.takeaway, choices: i.modifiers,
         })),
         payments: (o.order_payments ?? [])
           .map((p: any) => ({ id: p.id, itemIds: Array.isArray(p.item_ids) ? p.item_ids : [], method: p.method, amount: Number(p.amount ?? 0), cashierName: p.cashier_name ?? null, at: new Date(p.created_at) }))

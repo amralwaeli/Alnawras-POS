@@ -69,8 +69,10 @@ export function buildReceiptLines(o: {
   /** A line under the header, e.g. SPLIT PAYMENT - PART 2. */
   heading?: string;
   discountLabel?: string;
+  /** When the bill was paid (a reprint); default now. */
+  at?: Date;
 }): ReceiptLine[] {
-  const when = new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true });
+  const when = (o.at ?? new Date()).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true });
   const where = o.order.orderType === 'takeaway' ? 'Takeaway' : o.order.orderType === 'pickup' ? 'Pickup' : `Table ${cleanPrintText(o.order.tableNumber ?? '')}`;
   const items = (o.order.items || []).filter((i: any) => i.status !== 'cancelled');
   const name = cleanPrintText(o.businessName);
@@ -154,7 +156,23 @@ export function completedOrderTotals(row: any): { subtotal: number; discount: nu
   return { subtotal: Number(row.subtotal ?? 0), discount: Number(row.discount ?? 0), tax: Number(row.tax ?? 0), total: Number(row.total) };
 }
 
-export function printReceipt(order: any, paymentSummary: string, billNo: string) {
+/** Sends receipt lines to the branch's receipt (cashier-station) printers. True once at least one took it. */
+export async function sendToReceiptPrinters(branchId: string, lines: ReceiptLine[]): Promise<boolean> {
+  const printers = cachedPrinters(branchId)
+    .filter((p: any) => p.isActive && p.type === 'network' && (p.stations || []).includes('cashier'));
+  if (!printers.length) { toast.error(NO_RECEIPT_PRINTER); return false; }
+  const results = await Promise.all(printers.map(printer =>
+    PrintService.sendToPrinter({ printerIp: printer.ipAddress!, printerPort: printer.port || 9100, bytes: PrintService.render(lines, printer.paperWidth) })
+      .then(res => {
+        if (res.success) toast.success('Receipt printed');
+        else toast.error(`Receipt printer ${printer.name || printer.ipAddress}: ${res.error}`);
+        return res.success;
+      }, () => { toast.error(`Receipt printer ${printer.name || printer.ipAddress}: not printed`); return false; })));
+  return results.some(Boolean);
+}
+
+/** `heading`: a line under the restaurant name, e.g. a reprint's COPY mark. */
+export function printReceipt(order: any, paymentSummary: string, billNo: string, heading?: string) {
   const settings = loadBillFormatSettings();
   const totals = calcOrderTotals(order);
   const items = order?.items ?? order?.order_items ?? [];
@@ -196,6 +214,7 @@ export function printReceipt(order: any, paymentSummary: string, billNo: string)
         ${settings.logoUrl ? `<img src="${escapeHtml(settings.logoUrl)}" style="width:58px;height:58px;border-radius:999px;border:3px solid #7b7368;object-fit:cover;margin:0 auto 10px;display:block;" />` : `<div class="logo">S</div>`}
         <div class="tagline">${escapeHtml(settings.branchTagline)}</div>
         <div class="restaurant">${escapeHtml(settings.restaurantName)}</div>
+        ${heading ? `<div class="restaurant">${escapeHtml(heading)}</div>` : ''}
         <div class="table-note">${getOrderType(order) === 'takeaway' ? 'Takeaway Order' : escapeHtml(settings.headerNote)}</div>
         <div class="table-no">${getOrderType(order) === 'takeaway' ? escapeHtml(`#${order.billNumber || '—'}`) : escapeHtml(String(order.tableNumber || '-'))}</div>
       </div>
@@ -920,22 +939,12 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
         ? printReceipt({ ...guest.order, billNumber: guest.billNo, ...guest.totals }, guest.summary, guest.billNo)
         : printReceipt({ ...(receiptOrder ?? order), billNumber: lastBillNo, ...(lastTotals ?? {}) }, lastSummary, lastBillNo);
     }
-    const printers = cachedPrinters(currentUser.branchId)
-      .filter((p: any) => p.isActive && p.type === 'network' && (p.stations || []).includes('cashier'));
-    if (!printers.length) { toast.error(NO_RECEIPT_PRINTER); return false; }
     // A split-by-item payment builds no receipt at payment: build it from the paid bill.
     const lines = guest?.lines ?? lastReceiptLines ?? buildReceiptLines({
       businessName, billNo: lastBillNo, order: receiptOrder ?? order, cashier: currentUser.name,
       totals: lastTotals ?? totals, payment: [{ text: 'PAYMENT', value: lastSummary }],
     });
-    const results = await Promise.all(printers.map(printer =>
-      PrintService.sendToPrinter({ printerIp: printer.ipAddress!, printerPort: printer.port || 9100, bytes: PrintService.render(lines, printer.paperWidth) })
-        .then(res => {
-          if (res.success) toast.success('Receipt printed');
-          else toast.error(`Receipt printer ${printer.name || printer.ipAddress}: ${res.error}`);
-          return res.success;
-        }, () => { toast.error(`Receipt printer ${printer.name || printer.ipAddress}: not printed`); return false; })));
-    return results.some(Boolean);
+    return sendToReceiptPrinters(currentUser.branchId, lines);
   };
 
   // ── Print prompt ─────────────────────────────────────────────────────────

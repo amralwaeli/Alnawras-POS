@@ -26,9 +26,9 @@ export interface BillDetail {
   billNumber: string | null; tableNumber: number; orderType: string; mergedLabel?: string; completedAt: Date | null;
   paymentMethod: string | null; cashierName: string | null;
   subtotal: number; discount: number; tax: number; total: number;
-  items: { id: string; refundId: string | null; productName: string; quantity: number; amount: number; modifiers: string; addedBy: string | null;
+  items: { id: string; refundId: string | null; paymentId: string | null; productName: string; quantity: number; amount: number; modifiers: string; addedBy: string | null;
     cancelled: boolean; cancelledBy: string | null; cancelReason: string | null }[];
-  payments: { method: string; amount: number; cashierName: string | null; at: Date }[];
+  payments: { id: string; itemIds: string[]; method: string; amount: number; cashierName: string | null; at: Date }[];
   refunds: { amount: number; method: string; reason: string; by: string | null; at: Date }[];
 }
 
@@ -107,8 +107,8 @@ export class ReportsController {
     const { data: r, error } = await supabase
       .from('orders')
       .select('bill_number, table_number, order_type, merged_label, completed_at, payment_method, cashier_name, subtotal, discount, tax, total, '
-        + 'order_items(id, refund_id, product_name, quantity, price, subtotal, modifiers, added_by_name, status, cancelled_by_name, cancel_reason), '
-        + 'order_payments(method, amount, cashier_name, created_at), '
+        + 'order_items(id, refund_id, payment_id, product_name, quantity, price, subtotal, modifiers, added_by_name, status, cancelled_by_name, cancel_reason), '
+        + 'order_payments(id, item_ids, method, amount, cashier_name, created_at), '
         + 'refunds(amount, method, reason, refunded_by_name, created_at)')
       .eq('id', orderId).single();
     if (error) return { success: false, error: error.message };
@@ -121,14 +121,14 @@ export class ReportsController {
         paymentMethod: o.payment_method, cashierName: o.cashier_name || cashierNames(o.order_payments),
         subtotal: Number(o.subtotal ?? 0), discount: Number(o.discount ?? 0), tax: Number(o.tax ?? 0), total: Number(o.total ?? 0),
         items: (o.order_items ?? []).map((i: any) => ({
-          id: i.id, refundId: i.refund_id ?? null, productName: i.product_name, quantity: Number(i.quantity ?? 1),
+          id: i.id, refundId: i.refund_id ?? null, paymentId: i.payment_id ?? null, productName: i.product_name, quantity: Number(i.quantity ?? 1),
           amount: Number(i.subtotal ?? Number(i.price ?? 0) * Number(i.quantity ?? 1)),
           modifiers: (Array.isArray(i.modifiers) ? i.modifiers : []).map((m: any) => m.optionName ?? m.option_name ?? '').filter(Boolean).join(', '),
           addedBy: i.added_by_name ?? null, cancelled: i.status === 'cancelled',
           cancelledBy: i.cancelled_by_name ?? null, cancelReason: i.cancel_reason ?? null,
         })),
         payments: (o.order_payments ?? [])
-          .map((p: any) => ({ method: p.method, amount: Number(p.amount ?? 0), cashierName: p.cashier_name ?? null, at: new Date(p.created_at) }))
+          .map((p: any) => ({ id: p.id, itemIds: Array.isArray(p.item_ids) ? p.item_ids : [], method: p.method, amount: Number(p.amount ?? 0), cashierName: p.cashier_name ?? null, at: new Date(p.created_at) }))
           .sort((a: any, b: any) => a.at.getTime() - b.at.getTime()),
         refunds: (o.refunds ?? [])
           .map((f: any) => ({ amount: Number(f.amount ?? 0), method: f.method, reason: f.reason ?? '', by: f.refunded_by_name ?? null, at: new Date(f.created_at) }))

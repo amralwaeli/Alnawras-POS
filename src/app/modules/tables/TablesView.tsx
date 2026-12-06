@@ -551,7 +551,6 @@ export function TablesView() {
         orderType: getOrderType(data),
         order_type: getOrderType(data),
         billNumber: data.bill_number,
-        splitDiscountPct: Number(data.split_discount_pct ?? 0),
         mergedLabel: data.merged_label ?? undefined,
         items: (data.order_items || []).map((item: any) => ({
           id: item.id,
@@ -643,7 +642,6 @@ export function TablesView() {
         orderType: getOrderType(data),
         order_type: getOrderType(data),
         billNumber: data.bill_number,
-        splitDiscountPct: Number(data.split_discount_pct ?? 0),
         mergedLabel: data.merged_label ?? undefined,
         items: (data.order_items || []).map((item: any) => ({
           id: item.id,

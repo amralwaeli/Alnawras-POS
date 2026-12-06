@@ -24,7 +24,8 @@ import { DeviceService } from '../../services/DeviceService';
 import { PrintService, cleanPrintText, type PrintLine, type ReceiptLine } from '../../services/PrintService';
 import { useBranch } from '../../context/BranchContext';
 import { useOrders } from '../../context/OrdersContext';
-import { computeTax, presetDiscountAmount, splitDue, splitLineQty, withSplitLines, round2, type SplitLine } from '../../../lib/money';
+import { computeTax, presetDiscountAmount, splitDue, splitLineQty, withSplitLines, round2, type SplitLine, type GuestDiscount } from '../../../lib/money';
+import { mapOrder } from '../../models/mappers';
 import QRCode from 'qrcode';
 import { friendlyError } from '../../../lib/errors';
 import { isNativeApp } from '../../../lib/platform';
@@ -111,24 +112,30 @@ export function buildReceiptLines(o: {
   ];
 }
 
-/** One split-by-item guest's receipt: only the rows they paid, with the total pay_order_items charged
- *  (`amount`). The server returns no tax, so tax = what it charged minus the discounted amount. */
+/** The receipt label for a split guest's own discount: "DISCOUNT 10%" or "DISCOUNT RM 5.00" (the amount taken). */
+export function guestDiscountLabel(disc: GuestDiscount, discount: number): string | undefined {
+  if (!(discount > 0)) return undefined;
+  return disc?.kind === 'pct' ? `DISCOUNT ${round2(disc.value)}%` : `DISCOUNT ${fmt(discount)}`;
+}
+
+/** One split-by-item guest's receipt: only the rows they paid, with the total (`amount`) and this guest's
+ *  discount (`discount`) as pay_order_items stored them. Tax = what it charged minus the discounted amount. */
 export function splitGuestReceipt(o: {
   businessName: string; billNo: string; order: any; cashier: string;
-  rows: any[]; part: number | null; pct: number; amount: number;
+  rows: any[]; part: number | null; disc: GuestDiscount; discount: number; amount: number;
   tax: { taxEnabled: boolean; taxRate: number; taxInclusive: boolean };
   method: string; received: number | null;
 }) {
   const subtotal = round2(o.rows.reduce((s, i) => s + Number(i.price ?? 0) * Number(i.quantity ?? 1), 0));
-  const { net } = splitDue(subtotal, o.pct, o.tax.taxEnabled, o.tax.taxRate, o.tax.taxInclusive);
+  const net = round2(subtotal - o.discount);
   const tax = o.tax.taxInclusive ? computeTax(o.amount, o.tax.taxEnabled, o.tax.taxRate, true) : round2(o.amount - net);
-  const totals = { subtotal, discount: round2(subtotal - net), tax, total: o.amount };
+  const totals = { subtotal, discount: o.discount, tax, total: o.amount };
   const heading = o.part ? `SPLIT PAYMENT - PART ${o.part}` : 'SPLIT PAYMENT';
   const method = o.method.toUpperCase();
   const order = { ...o.order, items: o.rows };
   const lines = buildReceiptLines({
     businessName: o.businessName, billNo: o.billNo, order, cashier: o.cashier, totals, heading,
-    discountLabel: o.pct > 0 ? `DISCOUNT ${o.pct}%` : undefined,
+    discountLabel: guestDiscountLabel(o.disc, o.discount),
     payment: [
       { text: 'PAYMENT', value: method },
       ...(o.received != null ? [
@@ -141,7 +148,7 @@ export function splitGuestReceipt(o: {
 }
 type GuestReceipt = ReturnType<typeof splitGuestReceipt>;
 
-/** The full bill's totals as pay_order_items wrote them when the last guest paid (0058); null if not read. */
+/** The full bill's totals as pay_order_items wrote them when the last guest paid (discount = the guests' sum, 0073); null if not read. */
 export function completedOrderTotals(row: any): { subtotal: number; discount: number; tax: number; total: number } | null {
   if (!row || row.total == null) return null;
   return { subtotal: Number(row.subtotal ?? 0), discount: Number(row.discount ?? 0), tax: Number(row.tax ?? 0), total: Number(row.total) };
@@ -440,14 +447,15 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   const [splitQty, setSplitQty] = useState<Record<string, number>>({});
   // Lines split here, shown until the live bill (realtime) carries them.
   const [splitLines, setSplitLines] = useState<SplitLine[]>([]);
-  const { orders: liveOrders } = useOrders();
+  const { orders: liveOrders, setOrders } = useOrders();
   const [splitMethod, setSplitMethod] = useState<SimpleMethod>('cash');
   const [splitAmountReceived, setSplitAmountReceived] = useState('');
   const [paidItemIds, setPaidItemIds] = useState<Set<string>>(new Set());
   const [splitProcessing, setSplitProcessing] = useState(false);
-  // One discount % for every guest on the split; editable only before the first item is paid.
-  const [splitPctText, setSplitPctText] = useState('');
-  const [usedSplitPct, setUsedSplitPct] = useState<number | null>(null);
+  // This guest's own discount (% or RM); back to none after each payment.
+  const [discOpen, setDiscOpen] = useState(false);
+  const [discKind, setDiscKind] = useState<'pct' | 'rm'>('pct');
+  const [discText, setDiscText] = useState('');
   // The receipt prompt for the guest who just paid; closing it goes back to the split screen.
   const [guestReceipt, setGuestReceipt] = useState<GuestReceipt | null>(null);
 
@@ -473,8 +481,9 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     setSplitMethod('cash');
     setSplitAmountReceived('');
     setPaidItemIds(new Set());
-    setSplitPctText('');
-    setUsedSplitPct(null);
+    setDiscOpen(false);
+    setDiscKind('pct');
+    setDiscText('');
     setPresetDiscount(0);
     setAppliedPresetId(null);
     setDebtAccountId(null);
@@ -518,20 +527,17 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   // Once any item is paid (in this window or before), whole-order payment modes
   // are no longer safe — they'd re-charge items another guest already paid for.
   const lockedToSplit = paidItemIds.size > 0 || billItems.some(i => i.paid && i.status !== 'cancelled');
-  // The split %: chosen by the cashier until the first payment, then locked to what the server stored.
-  const splitPct = lockedToSplit
-    ? (usedSplitPct ?? Number(liveOrder?.splitDiscountPct ?? order?.splitDiscountPct ?? 0))
-    : Math.round(Math.min(Math.max(Number(splitPctText) || 0, 0), 100) * 100) / 100;   // server keeps NUMERIC(5,2)
-  // What the selected guest actually pays — same as pay_order_items: % off first, then exclusive branch tax.
-  const { net: splitSelectedNet, due: splitSelectedDue } = useMemo(
-    () => splitDue(splitSelectedTotal, splitPct, branchSettings.taxEnabled, branchSettings.taxRate, branchSettings.taxInclusive),
-    [splitSelectedTotal, splitPct, branchSettings]
+  const guestDisc: GuestDiscount = Number(discText) > 0 ? { kind: discKind, value: Number(discText) } : null;
+  // What the selected guest actually pays — same as pay_order_items: their own discount off first, then exclusive branch tax.
+  const { discount: splitSelectedDisc, tax: splitSelectedTax, due: splitSelectedDue } = useMemo(
+    () => splitDue(splitSelectedTotal, guestDisc, branchSettings.taxEnabled, branchSettings.taxRate, branchSettings.taxInclusive),
+    [splitSelectedTotal, discKind, discText, branchSettings]
   );
-  // What is still owed on the bill (approximate: each guest's share is rounded separately).
+  // What is still owed on the bill before any guest's discount (each guest's share is rounded separately).
   const splitLeftDue = useMemo(
-    () => splitDue(unpaidItems.reduce((s, i) => s + Number(i.price ?? 0) * Number(i.quantity ?? 1), 0), splitPct,
+    () => splitDue(unpaidItems.reduce((s, i) => s + Number(i.price ?? 0) * Number(i.quantity ?? 1), 0), null,
       branchSettings.taxEnabled, branchSettings.taxRate, branchSettings.taxInclusive).due,
-    [unpaidItems, splitPct, branchSettings]
+    [unpaidItems, branchSettings]
   );
 
   const baseTotals = useMemo(() => calcOrderTotals(order), [order]);
@@ -675,13 +681,15 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
         toast.success(`+${server.pointsEarned} ${loyaltySettings.pointsLabel} earned for ${linkedCustomer.name}`);
       }
     } else if (linkedCustomer && loyaltySettings.enabled) {
-      const pointsEarned = Math.floor(totals.total * loyaltySettings.pointsPerDollar);
+      // A split bill earns on what its guests actually paid (the server's total); unread → no points rather than wrong ones.
+      const spent = split ? split.totals?.total ?? 0 : totals.total;
+      const pointsEarned = Math.floor(spent * loyaltySettings.pointsPerDollar);
       if (pointsEarned > 0) {
         await LoyaltyController.earnPoints({
           customerId: linkedCustomer.id,
           orderId: order.id,
           points: pointsEarned,
-          amountSpent: totals.total,
+          amountSpent: spent,
           branchId: currentUser.branchId,
         });
         toast.success(`+${pointsEarned} ${loyaltySettings.pointsLabel} earned for ${linkedCustomer.name}`);
@@ -803,9 +811,22 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     }
   };
 
+  // The bill as the server has it now, so the next guest sees what is really left (another tablet may have paid).
+  const refreshBill = async () => {
+    const { data } = await supabase.from('orders').select('*, order_items(*)').eq('id', order.id).maybeSingle();
+    if (!data) return;
+    const fresh = mapOrder(data);
+    setOrders(prev => prev.some(o => o.id === fresh.id) ? prev.map(o => o.id === fresh.id ? fresh : o) : [...prev, fresh]);
+  };
+
   // ── Split-by-item payment: settle a subset of the bill's items ───────────
   const handleSplitPay = async () => {
     if (splitSelected.size === 0) { toast.error('Select at least one item to pay for'); return; }
+    if (guestDisc?.kind === 'pct' && guestDisc.value > 100) { toast.error('The discount must be 100% or less'); return; }
+    if (guestDisc?.kind === 'rm' && round2(guestDisc.value) > round2(splitSelectedTotal)) {
+      toast.error(`The discount can't be more than this guest's items (${fmt(splitSelectedTotal)})`);
+      return;
+    }
     if (splitMethod === 'cash' && splitAmountReceived.trim() !== '') {
       const received = parseFloat(splitAmountReceived);
       if (isNaN(received) || received < splitSelectedDue) {
@@ -845,19 +866,20 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
         p_cashier_id: currentUser.id,
         p_cashier_name: currentUser.name,
         p_branch_id: currentUser.branchId,
-        // Before the first payment: the chosen %; after it: the locked % (never a different one).
-        p_discount_pct: splitPct > 0 ? splitPct : null,
+        // This guest's own discount only (0073): a % or an RM amount, never both.
+        p_discount_pct: guestDisc?.kind === 'pct' ? round2(guestDisc.value) : null,
+        p_discount_amount: guestDisc?.kind === 'rm' ? round2(guestDisc.value) : null,
       });
       if (error) throw error;
       const row = Array.isArray(data) ? data[0] : data;
       const received = splitMethod === 'cash' && splitAmountReceived.trim() !== '' ? parseFloat(splitAmountReceived) : null;
 
-      setUsedSplitPct(splitPct);
       setPaidItemIds(prev => new Set([...prev, ...payIds]));
       toast.success(`Paid ${fmt(Number(row.amount))} via ${splitMethod.toUpperCase()}`);
       setSplitSelected(new Set());
       setSplitQty({});
       setSplitAmountReceived('');
+      setDiscOpen(false); setDiscKind('pct'); setDiscText('');   // the next guest starts with no discount
 
       // Part N = this bill's payment count (also right after a reopen or another till); unknown → no number.
       // The bill's final totals (0058 writes them on the completing payment) feed the full-bill receipt.
@@ -866,10 +888,11 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
         row.order_completed
           ? supabase.from('orders').select('subtotal, discount, tax, total').eq('id', order.id).maybeSingle()
           : Promise.resolve({ data: null }),
+        row.order_completed ? undefined : refreshBill(),
       ]);
       const guest = splitGuestReceipt({
         businessName, billNo: row.order_completed ? String(row.bill_number ?? '') : '', order, cashier: currentUser.name,
-        rows: paidRows, part: count || null, pct: splitPct, amount: Number(row.amount),
+        rows: paidRows, part: count || null, disc: guestDisc, discount: Number(row.discount ?? 0), amount: Number(row.amount),
         tax: branchSettings, method: splitMethod, received,
       });
 
@@ -882,6 +905,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
       toast.error(friendlyError(err, 'Payment failed. Please try again.'));
       // A line was split but not paid: the bill is right and shows both lines; pick again from them.
       if (didSplit) { setSplitSelected(new Set()); setSplitQty({}); }
+      void refreshBill();   // e.g. another tablet paid one of these items first
     } finally {
       setSplitProcessing(false);
     }
@@ -1210,35 +1234,6 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
 
                 {paymentMode === 'split-items' && (
                   <div className="space-y-2 bg-pink-50 rounded-xl p-3 border border-pink-100">
-                    <div className="bg-white rounded-lg border border-pink-100 p-2.5 space-y-1.5">
-                      <p className="text-xs font-semibold text-pink-800">Discount for everyone</p>
-                      {lockedToSplit ? (
-                        <p className="text-xs text-gray-700">{splitPct > 0 ? `Discount ${splitPct}% for every guest` : 'No discount on this bill'}</p>
-                      ) : (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {branchSettings.discountPresets.filter(p => p.type === 'percentage').map(preset => {
-                            const active = splitPct === preset.value;
-                            return (
-                              <button key={preset.id} type="button" dir="auto" aria-pressed={active}
-                                onClick={() => setSplitPctText(active ? '' : String(preset.value))}
-                                className={`min-h-10 max-w-full break-words px-3 py-1.5 rounded-lg border text-[11px] font-semibold ${
-                                  active ? 'border-pink-600 bg-pink-600 text-white' : 'border-pink-200 text-pink-700'
-                                }`}>
-                                {preset.label} · {preset.value}%
-                              </button>
-                            );
-                          })}
-                          <label className="flex items-center gap-1 text-xs text-gray-600">
-                            <input type="number" min="0" max="100" step="any" inputMode="decimal" placeholder="0"
-                              value={splitPctText} onChange={e => setSplitPctText(e.target.value)}
-                              aria-label="Discount percent for every guest"
-                              className="w-16 min-h-10 px-2 rounded-lg border border-pink-200 text-sm focus:outline-none focus:border-pink-400" />
-                            %
-                          </label>
-                        </div>
-                      )}
-                    </div>
-
                     <div className="flex items-center justify-between gap-2 text-xs mb-1">
                       <span className="font-medium text-pink-800">Select what this guest is paying for</span>
                       <span className="font-semibold text-pink-600 shrink-0 whitespace-nowrap">{unpaidItems.length} item{unpaidItems.length !== 1 ? 's' : ''} left</span>
@@ -1306,21 +1301,79 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                         {splitMethod === 'cash' && (
                           <CashChangeRow total={splitSelectedDue} value={splitAmountReceived} onChange={setSplitAmountReceived} />
                         )}
+                        {/* This guest's own discount: applies only to the items ticked now. */}
+                        {!discOpen ? (
+                          <button type="button" onClick={() => setDiscOpen(true)}
+                            className="w-full min-h-10 rounded-lg border border-dashed border-pink-300 bg-white text-xs font-semibold text-pink-700 hover:bg-pink-50">
+                            {guestDisc ? 'Change discount for this guest' : 'Discount for this guest'}
+                          </button>
+                        ) : (
+                          <div className="bg-white rounded-lg border border-pink-100 p-2.5 space-y-1.5">
+                            <p className="text-xs font-semibold text-pink-800">Discount for this guest</p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {[5, 10, 20].map(v => {
+                                const active = discKind === 'pct' && Number(discText) === v;
+                                return (
+                                  <button key={v} type="button" aria-pressed={active}
+                                    onClick={() => { setDiscKind('pct'); setDiscText(active ? '' : String(v)); }}
+                                    className={`min-h-10 px-3 rounded-lg border text-xs font-semibold ${active ? 'border-pink-600 bg-pink-600 text-white' : 'border-pink-200 text-pink-700'}`}>
+                                    {v}%
+                                  </button>
+                                );
+                              })}
+                              {branchSettings.discountPresets.filter(p => p.value > 0).map(preset => {
+                                const kind = preset.type === 'percentage' ? 'pct' : 'rm';
+                                const active = discKind === kind && Number(discText) === preset.value;
+                                return (
+                                  <button key={preset.id} type="button" dir="auto" aria-pressed={active}
+                                    onClick={() => { setDiscKind(kind); setDiscText(active ? '' : String(preset.value)); }}
+                                    className={`min-h-10 max-w-full break-words px-3 rounded-lg border text-xs font-semibold ${active ? 'border-pink-600 bg-pink-600 text-white' : 'border-pink-200 text-pink-700'}`}>
+                                    {preset.label} · {kind === 'pct' ? `${preset.value}%` : fmt(preset.value)}
+                                  </button>
+                                );
+                              })}
+                              <div className="flex items-center gap-1">
+                                <div role="group" aria-label="Discount type" className="flex rounded-lg border border-pink-200 overflow-hidden">
+                                  {(['rm', 'pct'] as const).map(k => (
+                                    <button key={k} type="button" aria-pressed={discKind === k} onClick={() => setDiscKind(k)}
+                                      className={`min-h-10 px-2.5 text-xs font-semibold ${discKind === k ? 'bg-pink-600 text-white' : 'bg-white text-pink-700'}`}>
+                                      {k === 'rm' ? CURRENCY : '%'}
+                                    </button>
+                                  ))}
+                                </div>
+                                <input type="number" min="0" max={discKind === 'pct' ? 100 : undefined} step="any" inputMode="decimal" placeholder="0"
+                                  value={discText} onChange={e => setDiscText(e.target.value)}
+                                  aria-label={discKind === 'pct' ? 'Discount percent for this guest' : `Discount amount in ${CURRENCY} for this guest`}
+                                  className="w-20 min-h-10 px-2 rounded-lg border border-pink-200 text-sm focus:outline-none focus:border-pink-400" />
+                              </div>
+                              {guestDisc && (
+                                <button type="button" onClick={() => setDiscText('')}
+                                  className="min-h-10 px-2 text-xs font-semibold text-gray-500 hover:text-gray-800">No discount</button>
+                              )}
+                            </div>
+                            {guestDisc?.kind === 'rm' && round2(guestDisc.value) > round2(splitSelectedTotal) && (
+                              <p className="text-xs font-semibold text-red-600">At most {fmt(splitSelectedTotal)} — this guest's items</p>
+                            )}
+                            {guestDisc?.kind === 'pct' && guestDisc.value > 100 && (
+                              <p className="text-xs font-semibold text-red-600">At most 100%</p>
+                            )}
+                          </div>
+                        )}
                         <div className="pt-1 text-sm space-y-0.5">
                           <div className="flex justify-between items-center">
-                            <span className="text-pink-700 font-medium">Selected items</span>
+                            <span className="text-pink-700 font-medium">Subtotal</span>
                             <span className="text-gray-600 whitespace-nowrap">{fmt(splitSelectedTotal)}</span>
                           </div>
-                          {splitSelectedNet < splitSelectedTotal && (
+                          {splitSelectedDisc > 0 && (
                             <div className="flex justify-between items-center text-xs text-emerald-600">
-                              <span>Discount {splitPct}%</span>
-                              <span className="whitespace-nowrap">−{fmt(splitSelectedTotal - splitSelectedNet)}</span>
+                              <span>{guestDisc?.kind === 'pct' ? `Discount ${round2(guestDisc.value)}%` : 'Discount'}</span>
+                              <span className="whitespace-nowrap">−{fmt(splitSelectedDisc)}</span>
                             </div>
                           )}
-                          {splitSelectedDue > splitSelectedNet && (
+                          {splitSelectedTax > 0 && (
                             <div className="flex justify-between items-center text-xs text-gray-500">
-                              <span>{branchSettings.taxLabel} ({branchSettings.taxRate}%)</span>
-                              <span>{fmt(splitSelectedDue - splitSelectedNet)}</span>
+                              <span>{branchSettings.taxLabel}{branchSettings.taxInclusive ? ' (incl.)' : ` (${branchSettings.taxRate}%)`}</span>
+                              <span>{fmt(splitSelectedTax)}</span>
                             </div>
                           )}
                           <div className="flex justify-between items-center font-bold text-gray-900">

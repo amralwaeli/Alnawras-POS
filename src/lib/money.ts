@@ -10,9 +10,12 @@
 
 import type { DiscountPreset } from '../app/models/types';
 
-/** Round to 2 decimals (half-up on the positive side, which is what toFixed does). */
+/**
+ * Round to whole cents, half away from zero — as Postgres round(x, 2) does. toFixed(8) first drops the
+ * float error (8.415 is stored as 8.41499…), so a half cent always rounds up and the screen matches the server.
+ */
 export function round2(n: number): number {
-  return Math.round((n + Number.EPSILON) * 100) / 100;
+  return Math.sign(n) * Math.round(+(Math.abs(n) * 100).toFixed(8)) / 100;
 }
 
 /**
@@ -61,20 +64,27 @@ export function taxInclusiveDue(
   return taxInclusive ? netAmount : round2(netAmount + tax);
 }
 
+/** One split guest's own discount: a % of their items, or an RM amount. */
+export type GuestDiscount = { kind: 'pct' | 'rm'; value: number } | null;
+
 /**
- * What one split-by-item guest owes, matching pay_order_items: the bill-wide
- * split discount % comes off the selected subtotal first (rounded to 2dp),
+ * What one split-by-item guest owes, as pay_order_items (0073) charges it: the guest's own
+ * discount comes off their items (a % rounds the net, as 0058 did; RM is capped at the items),
  * then tax is applied exactly as taxInclusiveDue does.
  */
 export function splitDue(
   subtotal: number,
-  pct: number,
+  disc: GuestDiscount,
   taxEnabled: boolean,
   taxRate: number,
   taxInclusive: boolean,
-): { net: number; due: number } {
-  const net = round2(subtotal * (1 - Math.min(Math.max(pct, 0), 100) / 100));
-  return { net, due: taxInclusiveDue(net, taxEnabled, taxRate, taxInclusive) };
+): { discount: number; net: number; tax: number; due: number } {
+  const net = !disc ? round2(subtotal)
+    : disc.kind === 'pct' ? round2(subtotal * (1 - Math.min(Math.max(round2(disc.value), 0), 100) / 100))
+    : round2(subtotal - Math.min(Math.max(round2(disc.value), 0), subtotal));
+  const due = taxInclusiveDue(net, taxEnabled, taxRate, taxInclusive);
+  const tax = taxInclusive ? computeTax(net, taxEnabled, taxRate, true) : round2(due - net);
+  return { discount: round2(subtotal - net), net, tax, due };
 }
 
 /** Split-by-item: how many units of a line this guest pays — all by default, else 1..quantity. */

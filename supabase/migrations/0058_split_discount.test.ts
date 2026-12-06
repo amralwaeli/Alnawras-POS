@@ -27,7 +27,7 @@ const pay8 = (dev: string, oid: string, items: number[], branch: string, pct: nu
 const ord = async (id: string) => (await db.query<any>(`SELECT * FROM orders WHERE id = $1`, [id])).rows[0];
 
 beforeAll(async () => {
-  db = await makeDb();
+  db = await makeDb('0072_item_takeaway.sql');   // 0058's bill-wide % (replaced by 0073's per-guest discount)
   await db.exec(`
     INSERT INTO organizations(id, name) VALUES ('o', 'O');
     INSERT INTO branches(id, org_id, name) VALUES ('A', 'o', 'A'), ('B', 'o', 'B'), ('T', 'o', 'T'), ('I', 'o', 'I');

@@ -8,6 +8,12 @@ describe('round2', () => {
     expect(round2(2.344)).toBe(2.34);
     expect(round2(10)).toBe(10);
   });
+
+  it('rounds a half cent up like Postgres round(), despite float error', () => {
+    expect(round2(9.35 * 0.9)).toBe(8.42);     // 8.415 is 8.41499… as a float
+    expect(round2(2.3 * 0.95)).toBe(2.19);     // 2.185
+    expect(round2(-1.005)).toBe(-1.01);        // away from zero, as Postgres
+  });
 });
 
 describe('computeTax', () => {
@@ -69,17 +75,31 @@ describe('taxInclusiveDue', () => {
 });
 
 describe('splitDue', () => {
-  it('takes the split % off the selected subtotal before tax', () => {
-    expect(splitDue(41, 10, false, 0, false)).toEqual({ net: 36.9, due: 36.9 });
-    expect(splitDue(54, 10, false, 0, false).due).toBe(48.6);
+  const noTax = [false, 0, false] as const;
+  it('takes the guest % off their items before tax, rounding the net as the server', () => {
+    expect(splitDue(41, { kind: 'pct', value: 10 }, ...noTax)).toEqual({ discount: 4.1, net: 36.9, tax: 0, due: 36.9 });
+    expect(splitDue(9.35, { kind: 'pct', value: 10 }, ...noTax).due).toBe(8.42);
+    expect(splitDue(2.3, { kind: 'pct', value: 5 }, ...noTax).due).toBe(2.19);
+    expect(splitDue(12, { kind: 'pct', value: 100 }, ...noTax)).toEqual({ discount: 12, net: 0, tax: 0, due: 0 });
+  });
+
+  it('takes an RM amount off, never more than the items', () => {
+    expect(splitDue(30, { kind: 'rm', value: 5 }, ...noTax)).toEqual({ discount: 5, net: 25, tax: 0, due: 25 });
+    expect(splitDue(12, { kind: 'rm', value: 99 }, ...noTax)).toEqual({ discount: 12, net: 0, tax: 0, due: 0 });
   });
 
   it('adds exclusive tax on the discounted amount', () => {
-    expect(splitDue(41, 10, true, 6, false)).toEqual({ net: 36.9, due: 39.11 }); // 36.90 + 2.21
+    expect(splitDue(41, { kind: 'pct', value: 10 }, true, 6, false)).toEqual({ discount: 4.1, net: 36.9, tax: 2.21, due: 39.11 });
+    expect(splitDue(54, { kind: 'rm', value: 4 }, true, 6, false).due).toBe(53);
+    expect(splitDue(34.25, null, true, 6, false)).toEqual({ discount: 0, net: 34.25, tax: 2.06, due: 36.31 });
   });
 
-  it('is the plain tax-inclusive due at 0%', () => {
-    expect(splitDue(50, 0, true, 10, false).due).toBe(55);
+  it('keeps inclusive tax inside the due', () => {
+    expect(splitDue(41, { kind: 'pct', value: 10 }, true, 6, true)).toEqual({ discount: 4.1, net: 36.9, tax: 2.09, due: 36.9 });
+  });
+
+  it('is the plain tax-inclusive due with no discount', () => {
+    expect(splitDue(50, null, true, 10, false).due).toBe(55);
   });
 });
 

@@ -8,7 +8,7 @@ const noTax = { taxEnabled: false, taxRate: 0, taxInclusive: false };
 const base = {
   businessName: 'Smart Cafe', billNo: '', cashier: 'Ali', order: { id: 'o1', tableNumber: 4, items: [{ id: 'x', productName: 'Not paid', price: 99, quantity: 1 }] },
   rows: [{ id: 'a', productName: 'Tea', price: 2, quantity: 1 }, { id: 'b2', productName: 'Burger', price: 10, quantity: 1 }],
-  part: 2, pct: 0, amount: 12, tax: noTax, method: 'cash', received: null,
+  part: 2, disc: null, discount: 0, amount: 12, tax: noTax, method: 'cash', received: null,
 };
 const text = (lines: any[]) => lines.filter(l => typeof l === 'object').map(l => l.text);
 const row = (lines: any[], t: string) => lines.find(l => typeof l === 'object' && l.text === t);
@@ -27,12 +27,18 @@ describe('split guest receipt', () => {
     expect(r.summary).toBe('SPLIT PAYMENT - PART 2 - CASH');
   });
 
-  it('discount % comes off first, tax is what the server charged above the discounted amount', () => {
+  it("this guest's % discount (the server's amount) comes off first, tax is what the server charged above it", () => {
     // 12 - 10% = 10.80; 8% exclusive → server charged 11.66
-    const r = splitGuestReceipt({ ...base, pct: 10, amount: 11.66, tax: { taxEnabled: true, taxRate: 8, taxInclusive: false } });
+    const r = splitGuestReceipt({ ...base, disc: { kind: 'pct', value: 10 }, discount: 1.2, amount: 11.66, tax: { taxEnabled: true, taxRate: 8, taxInclusive: false } });
     expect(r.totals).toEqual({ subtotal: 12, discount: 1.2, tax: 0.86, total: 11.66 });
     expect(row(r.lines, 'DISCOUNT 10%')).toEqual({ text: 'DISCOUNT 10%', value: fmt(1.2) });
     expect(row(r.lines, 'TOTAL')?.value).toBe(fmt(11.66));
+  });
+
+  it('an RM discount prints the amount the server took', () => {
+    const r = splitGuestReceipt({ ...base, disc: { kind: 'rm', value: 5 }, discount: 5, amount: 7 });
+    expect(r.totals).toEqual({ subtotal: 12, discount: 5, tax: 0, total: 7 });
+    expect(row(r.lines, `DISCOUNT ${fmt(5)}`)).toEqual({ text: `DISCOUNT ${fmt(5)}`, value: fmt(5) });
   });
 
   it('inclusive tax sits inside the amount paid', () => {
@@ -51,7 +57,7 @@ describe('split guest receipt', () => {
 });
 
 describe('full bill after the last split guest', () => {
-  it("uses the orders row 0058 wrote (split % included), not the modal's whole-bill totals", () => {
+  it("uses the orders row the server wrote (the guests' discounts summed), not the modal's whole-bill totals", () => {
     expect(completedOrderTotals({ subtotal: '24.00', discount: '2.40', tax: '1.73', total: '23.33' }))
       .toEqual({ subtotal: 24, discount: 2.4, tax: 1.73, total: 23.33 });
   });

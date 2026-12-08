@@ -2,7 +2,8 @@ import { Order, Result, SelectedModifier } from '../models/types';
 import { mapOrder } from '../models/mappers';
 import { supabase } from '../../lib/supabase';
 import { PrintService } from '../services/PrintService';
-import { OfflineSyncEngine, isNetworkError } from '../services/OfflineSyncEngine';
+import { OfflineSyncEngine, isNetworkError, isLateError, withCutoff, serverTimeFor, measureServerClock } from '../services/OfflineSyncEngine';
+import { isNativeApp } from '../../lib/platform';
 import { toast } from 'sonner';
 import { cachedPrinters } from './PrinterController';
 import { watchPrinting } from '../services/PrintStation';
@@ -58,8 +59,42 @@ export interface SubmitOrderParams {
   existingBill?: { billNumber?: string | null; customerName?: string | null };
 }
 
+/** The app on the shop network waits this long for the whole send (bill number, bill, items), then
+ *  queues it and prints the tickets itself. 4 s: a new takeaway is three calls in a row. */
+export const SEND_CUTOFF_MS = 4000;
+/** The server refuses (saves nothing) a send it finishes later than this before the cutoff (0076), so a
+ *  send this device printed itself is not printed by the station too. It is the time the answer has to
+ *  come back: only a send saved in time whose answer takes longer than this is printed twice. */
+export const SERVER_MARGIN_MS = 1500;
+
+// This app printed straight to a branch printer in the last hour: it is on the printers' network.
+const LAN_OK_KEY = 'alnawras_lan_ok_at';
+const LAN_OK_MS = 60 * 60_000;
+const lanOk = () => { try { return Date.now() - Number(localStorage.getItem(LAN_OK_KEY) || 0) < LAN_OK_MS; } catch { return false; } };
+const noteLan = (ok: boolean) => { try { ok ? localStorage.setItem(LAN_OK_KEY, String(Date.now())) : localStorage.removeItem(LAN_OK_KEY); } catch { /* storage blocked */ } };
+let probedAt = 0;
+/** At most every 10 minutes while not known: opens a connection to a branch printer and sends nothing (prints nothing). */
+function probeLan(printer: any) {
+  if (Date.now() - probedAt < 10 * 60_000) return;
+  probedAt = Date.now();
+  void PrintService.sendToPrinter({ printerIp: printer.ipAddress, printerPort: printer.port || 9100, bytes: new Uint8Array() })
+    .then(r => { if (r.success) noteLan(true); }, () => {});
+}
+
+/** For a send starting now: when this device stops waiting (its clock) and the server's deadline (the
+ *  server's clock), or null (wait for the server as before). Only the app, on the printers' network,
+ *  with the server clock measured in the last hour, prints a send itself. */
+export function sendCutoff(printers: any[]): { at: number; deadline: number } | null {
+  if (!isNativeApp() || !printers.length) return null;
+  const at = Date.now() + SEND_CUTOFF_MS;
+  const deadline = serverTimeFor(at - SERVER_MARGIN_MS);
+  if (!lanOk()) { probeLan(printers[0]); return null; }
+  if (deadline == null) { void measureServerClock(); return null; }
+  return { at, deadline };
+}
+
 /**
- * The single place that persists customer orders. Every order-creation surface 
+ * The single place that persists customer orders. Every order-creation surface
  * (Waiter POS, Table QR Ordering, Admin POS) calls this.
  */
 export class OrderController {
@@ -84,6 +119,11 @@ export class OrderController {
       if (!orderId && params.table) orderId = queuedOrders.find(o => o.table_id === params.table!.id)?.id;
       const billIsQueued = !!orderId && queuedOrders.some(o => o.id === orderId);
       let newOrderRow: any = null;
+      // The bill this call created on the server (it then also goes in the queue entry, see below).
+      let createdRow: any = null;
+      const printers = cachedPrinters(branchId).filter((p: any) => p.isActive && p.type === 'network' && p.ipAddress);
+      const cut = sendCutoff(printers);
+      const cutoff = cut?.at ?? null;
 
       // ── Create the order if one does not already exist ─────────────────────
       if (!orderId) {
@@ -125,10 +165,12 @@ export class OrderController {
           if (!navigator.onLine) throw new TypeError('Offline');
           // takeaway & pickup get a bill number on creation (no table to key off).
           if (params.orderType !== 'dine-in') {
-            orderRow.bill_number = await this.nextBillNumber(branchId, params.orderType);
+            orderRow.bill_number = await withCutoff(this.nextBillNumber(branchId, params.orderType), cutoff);
           }
-          const { error: orderError } = await supabase.from('orders').insert(orderRow);
+          // A bill inserted late is harmless: the queue's insert then gets 23505 and carries on.
+          const { error: orderError } = await withCutoff(supabase.from('orders').insert(orderRow), cutoff);
           if (orderError) throw orderError;
+          createdRow = orderRow;
         } catch (createErr) {
           if (!isNetworkError(createErr)) throw createErr;
           // No network: the queue creates this bill (and its bill number) on replay.
@@ -178,16 +220,29 @@ export class OrderController {
       let finalOrder: any = null;
       let printItems: any[] = rows;
       let sentOnline = false;
+      let queuedEntry: string | null = null;
+      // The order as this device knows it (camelCase copies too, for screens that list the items). A server
+      // bill's number/name may not be fetchable: from the bill row this send made, else the caller (existingBill).
+      const localOrder = (items: any[], bill: any) => ({
+        id: orderId, tableNumber: params.table?.number || 0, orderType: params.orderType,
+        billNumber: bill?.bill_number ?? params.existingBill?.billNumber ?? null,
+        customerName: (bill ?? queuedOrders.find(o => o.id === orderId))?.customer_name ?? params.existingBill?.customerName ?? undefined,
+        items: items.map(r => ({ ...r, productId: r.product_id, productName: r.product_name })),
+      });
+      let rpcCall: Promise<any> | null = null;
       try {
         // A bill not on the server yet cannot take items directly: straight to the queue.
         if (newOrderRow || billIsQueued) throw new TypeError('Bill is queued offline');
-        const { data: priced, error: rpcErr } = await supabase.rpc('submit_order_items', {
+        // A real promise: the query builder is lazy and would send again on every .then().
+        rpcCall = Promise.resolve(supabase.rpc('submit_order_items', {
           p_order_id: orderId,
           p_branch_id: branchId,
           p_added_by: params.addedBy,
           p_added_by_name: params.addedByName,
           p_items: rpcItems,
-        });
+          ...(cut ? { p_deadline_ms: cut.deadline } : {}),
+        }));
+        const { data: priced, error: rpcErr } = await withCutoff(rpcCall, cutoff);
         if (rpcErr) throw rpcErr;
 
         // Print the SERVER-priced items (product_name → productName for the ticket).
@@ -196,19 +251,27 @@ export class OrderController {
 
         // A dine-in table only becomes "occupied" once real items are sent — this
         // covers group orders, whose shared order is created empty on scan.
+        // The order is saved: these two get 1.5 s, then the screen gets the order as this device knows it.
+        // Only with a cutoff: a screen without one (e.g. QR ordering) waits for the real bill and its total.
+        const after = cut ? Date.now() + 1500 : null;
         if (params.table?.id) {
-          await supabase.from('tables')
+          await withCutoff(supabase.from('tables')
             .update({ status: 'occupied', current_order_id: orderId })
-            .eq('id', params.table.id);
+            .eq('id', params.table.id), after).catch(() => {});
         }
 
-        const { data: saved } = await supabase.from('orders').select('*, order_items(*)').eq('id', orderId).single();
-        if (saved) finalOrder = mapOrder(saved);
+        const saved = await withCutoff(supabase.from('orders').select('*, order_items(*)').eq('id', orderId).single(), after)
+          .then(r => r.data, () => null);
+        finalOrder = saved ? mapOrder(saved) : localOrder(printItems, createdRow);
       } catch (dbErr: any) {
         // Only queue offline when the device is genuinely offline. An ONLINE
         // failure (e.g. the RPC rejected an unavailable product) is a real error
         // to surface — not something to silently queue as if it succeeded.
-        if (!isNetworkError(dbErr)) {
+        // A send the server refused as late, or one that did not answer by the cutoff, saved nothing
+        // that the station prints: it goes the offline way too.
+        // Refused as late: this device's reading of the server clock may be off, read it again.
+        if (isLateError(dbErr)) void measureServerClock();
+        if (!isNetworkError(dbErr) && !isLateError(dbErr)) {
           console.error('[OrderController] submit_order_items failed', dbErr);
           if (createdNewOrder) {
             // Drop the empty order row we created a moment ago so a failed submit
@@ -219,41 +282,49 @@ export class OrderController {
         }
         console.warn('[OrderController] Offline detected, queuing order locally', dbErr);
         // Replayed through the same server function later (server prices, branch check).
-        OfflineSyncEngine.addToQueue({
+        // A bill this call created on the server goes with the entry too: the replay's insert gets 23505
+        // and carries on, and the replay marks the table occupied (else it shows free and gets a 2nd bill).
+        const billRow = newOrderRow ?? createdRow;
+        queuedEntry = OfflineSyncEngine.addToQueue({
           orderId, branchId, addedBy: params.addedBy, addedByName: params.addedByName, items: rpcItems,
-          newOrder: newOrderRow ?? undefined,
+          newOrder: billRow ?? undefined,
+          // For the alert if the server refuses lines the kitchen already has, and the wording on Wi-Fi.
+          labels: Object.fromEntries(rows.map(r => [r.id, `${r.quantity} x ${r.product_name}`])),
+          ...(cut ? { direct: true } : {}),
         });
-        // camelCase copies too, for screens that list the returned items.
-        finalOrder = {
-          id: orderId, tableNumber: params.table?.number || 0,
-          // A server bill's number/name are not fetchable offline: the caller passes them (existingBill).
-          orderType: params.orderType, billNumber: newOrderRow?.bill_number ?? params.existingBill?.billNumber ?? null,
-          customerName: (newOrderRow ?? queuedOrders.find(o => o.id === orderId))?.customer_name ?? params.existingBill?.customerName ?? undefined,
-          items: rows.map(r => ({ ...r, productId: r.product_id, productName: r.product_name })),
-        };
+        finalOrder = localOrder(rows, billRow);
         printItems = rows;
+        // The send still on its way answers later: the network works, so replay now (it adds nothing
+        // twice: same line ids). A late success is reconciled by that replay's printed marks.
+        rpcCall?.then(r => { if (isLateError(r?.error)) void measureServerClock(); void OfflineSyncEngine.sync(); }, () => {});
       }
 
       if (!finalOrder) return { success: false, error: 'Failed to process order.' };
 
-      const printers = cachedPrinters(branchId).filter((p: any) => p.isActive && p.type === 'network' && p.ipAddress);
+      // Items that do not print are taken off the bill; Send again sends them again (on the same bill if it is still there).
+      const watch = (ids: string[]) => watchPrinting({
+        branchId, orderId: orderId!, ids, label: PrintService.ticketLabel(finalOrder), dropEmptyBill: createdNewOrder,
+        // The same line ids: a second Send again, or one for lines still on the bill, adds nothing.
+        resend: (removed, billDropped) => OrderController.submitOrder({
+          ...params,
+          items: params.items.map((item, i) => ({ ...item, lineId: lineIds[i] })).filter(item => removed.includes(item.lineId)),
+          existingOrderId: billDropped ? null : orderId,
+        }),
+      });
       if (sentOnline) {
         // Online, the print station (the cashier tablet on the printers' network, migration 0048)
-        // prints the tickets, so this phone can be on any internet. Items that do not print are
-        // taken off the bill; Send again sends them again (on the same bill if it is still there).
-        if (printers.length) watchPrinting({
-          branchId, orderId: orderId!, ids: lineIds, label: PrintService.ticketLabel(finalOrder), dropEmptyBill: createdNewOrder,
-          // The same line ids: a second Send again, or one for lines still on the bill, adds nothing.
-          resend: (removed, billDropped) => OrderController.submitOrder({
-            ...params,
-            items: params.items.map((item, i) => ({ ...item, lineId: lineIds[i] })).filter(item => removed.includes(item.lineId)),
-            existingOrderId: billDropped ? null : orderId,
-          }),
-        });
+        // prints the tickets, so this phone can be on any internet.
+        if (printers.length) watch(lineIds);
       } else if (printers.length) {
+        // Once the queue has sent it, the lines this device did not print are the station's: watched as online.
+        // shortcut: in memory, so a replay after the app restarted is not watched; upgrade by storing the watch in the entry.
+        if (queuedEntry) OfflineSyncEngine.onReplayed(queuedEntry, e => {
+          const ids = e.items.filter(i => !i.printed && i.client_id).map(i => i.client_id!);
+          if (ids.length) watch(ids);
+        });
         // Offline: no station can see this order yet, so print straight to the printers when this
-        // device can reach them; the queue then tells the server these lines are already printed.
-        void OrderController.printOffline(orderId, printers, finalOrder, printItems, !createdNewOrder);
+        // device can reach them. The replay waits for this print, so it tells the server which lines are already printed.
+        void OfflineSyncEngine.afterPrint(orderId!, OrderController.printOffline(orderId!, printers, finalOrder, printItems, !createdNewOrder, !!cut));
       }
 
       return { success: true, data: finalOrder };
@@ -316,10 +387,11 @@ export class OrderController {
 
   /** Offline order: kitchen tickets straight from this device (only works on the printers'
    *  network). Lines whose station printed are marked in the offline queue as printed. */
-  private static async printOffline(orderId: string, printers: any[], order: any, items: any[], addOn: boolean) {
+  private static async printOffline(orderId: string, printers: any[], order: any, items: any[], addOn: boolean, direct: boolean) {
     const byStation: Record<string, any[]> = {};
     for (const it of items) (byStation[it.station || 'kitchen'] ??= []).push(it);
     const printed: string[] = [];
+    let tried = false;
     await Promise.all(Object.entries(byStation).map(async ([station, stationItems]) => {
       let ok = false;
       for (const p of printers.filter(p => (p.stations?.length ? p.stations : ['kitchen']).includes(station))) {
@@ -328,10 +400,16 @@ export class OrderController {
           bytes: PrintService.render(PrintService.formatKitchenTicket(order, stationItems, station, addOn), p.paperWidth),
         });
         ok ||= res.success;
+        tried = true;
       }
       if (ok) printed.push(...stationItems.map(i => i.id));
     }));
-    if (printed.length) OfflineSyncEngine.markPrinted(orderId, printed);
+    if (tried) noteLan(printed.length > 0);         // e.g. a phone gone onto 4G stops using the cutoff
+    if (printed.length) {
+      OfflineSyncEngine.markPrinted(orderId, printed);
+      // A send cut off on the shop network; the replay's "Saved to the bill" replaces this (same id).
+      if (direct) toast.success('Printed directly — saving to the bill…', { id: `direct-${orderId}` });
+    }
   }
 
   /** Next zero-padded bill number for a branch, per order type. Uses the atomic

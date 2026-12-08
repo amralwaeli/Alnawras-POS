@@ -19,6 +19,21 @@ const POLL_MS = 15_000;
 let running: { branchId: string; stop: () => void } | null = null;
 let busy = false;
 let again = false;
+let wakeTimer: ReturnType<typeof setTimeout> | undefined;
+// The branch whose order_items feed RealtimeSyncEngine has live (a staff member is signed in).
+let staffFeed: string | null = null;
+let ownFeed: ReturnType<typeof supabase.channel> | null = null;
+let feedNo = 0;
+// A cancel ticket no printer took is not tried again for 15 s (as claim_print_jobs does for items with a print error).
+const RETRY_MS = 15_000;
+const cancelFailedAt = new Map<string, number>();
+const coolingOff = (id: string) => (cancelFailedAt.get(id) ?? 0) > Date.now() - RETRY_MS;
+// Confirms and give-backs that did not reach the server (id -> branch), sent again at the start of the next
+// round. A claimed cancel has no lease: if its give-back were dropped, its ticket would never print.
+const unconfirmed = new Map<string, string>();
+const unreleased = new Map<string, string>();
+const owed = (m: Map<string, string>, branchId: string) => [...m].filter(([, b]) => b === branchId).map(([id]) => id);
+const failedCall = (res: any) => !!res?.error;
 
 export const isPrintStation = () => {
   try { return localStorage.getItem(KEY) === '1'; } catch { return false; }
@@ -29,16 +44,38 @@ export function setPrintStation(on: boolean, branchId: string | null) {
   if (on && branchId) startPrintStation(branchId); else stopPrintStation();
 }
 
+/** A change that gives the station work: a new unclaimed item, or a cancel of a printed one (a DELETE has no row). */
+export const needsStation = (row: any) => !!row?.id && (row.status === 'cancelled'
+  ? !!row.printed_at && !row.cancel_printed_at && !coolingOff(row.id)
+  : !row.printed_at && !row.print_claimed_at);
+
+/** New or cancelled items wake the station at once: one round at most 300 ms after the first change
+ *  of a burst (later changes in it do not push it back); the timers catch anything realtime missed. */
+export function wakePrintStation(branchId: string) {
+  if (running?.branchId !== branchId || wakeTimer) return;
+  wakeTimer = setTimeout(() => { wakeTimer = undefined; void runOnce(branchId); }, 300);
+}
+
+/** RealtimeSyncEngine says whether its order_items feed is live (and for which branch): the station
+ *  rides on it, and only listens on its own while no staff member is signed in (PIN pad showing). */
+export function setStaffFeed(branchId: string | null) {
+  staffFeed = branchId;
+  const want = running && staffFeed !== running.branchId ? running.branchId : null;
+  if (ownFeed && !want) { void supabase.removeChannel(ownFeed); ownFeed = null; }
+  if (want && !ownFeed) {
+    // A new topic each time: the channel just removed may still be closing under the old one.
+    ownFeed = supabase.channel(`print-station-${want}-${++feedNo}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items', filter: `branch_id=eq.${want}` },
+        (p: any) => { if (needsStation(p.new)) wakePrintStation(want); })
+      .subscribe();
+  }
+}
+
 export function startPrintStation(branchId: string) {
   if (!isNativeApp() || !isPrintStation()) return;
   if (running?.branchId === branchId) return;
   stopPrintStation();
-  let debounce: ReturnType<typeof setTimeout> | undefined;
-  const soon = () => { clearTimeout(debounce); debounce = setTimeout(() => void runOnce(branchId), 800); };
-  // New or cancelled items wake the station at once; the timer catches anything realtime missed.
-  const channel = supabase.channel(`print-station-${branchId}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items', filter: `branch_id=eq.${branchId}` }, soon)
-    .subscribe();
+  const soon = () => wakePrintStation(branchId);
   const timer = setInterval(() => void runOnce(branchId), POLL_MS);
   window.addEventListener('online', soon);
   // In the background Android pauses this page's timers: the app's service calls this every 5 s.
@@ -47,19 +84,22 @@ export function startPrintStation(branchId: string) {
   running = {
     branchId,
     stop: () => {
-      clearTimeout(debounce); clearInterval(timer); window.removeEventListener('online', soon); void supabase.removeChannel(channel);
+      clearTimeout(wakeTimer); wakeTimer = undefined; clearInterval(timer); window.removeEventListener('online', soon);
       delete (window as any).__smartposStationTick;
       void keepStationRunning(false);
     },
   };
+  setStaffFeed(staffFeed);
   void runOnce(branchId);
 }
 
 export function stopPrintStation() {
   running?.stop();
   running = null;
+  setStaffFeed(staffFeed);
 }
 
+/** One station round at a time: a wake during a round runs exactly one more round after it. */
 async function runOnce(branchId: string) {
   if (busy) { again = true; return; }
   busy = true;
@@ -67,10 +107,11 @@ async function runOnce(branchId: string) {
     do {
       again = false;
       if (!navigator.onLine) return;
+      await settleOwed(branchId);
       const { data, error } = await supabase.rpc('claim_print_jobs', { p_branch_id: branchId });
       if (error || !data) return;
       await printClaimed(branchId, data.items ?? [], data.cancels ?? []);
-    } while (again);
+    } while (again && running?.branchId === branchId);   // stopped or switched branch: no more rounds
   } finally {
     busy = false;
   }
@@ -148,8 +189,20 @@ export function fallbackTargets<P extends { stations?: string[] | null }>(statio
   return printers.filter(p => stationsOf(p).includes('cashier') && !stationsOf(p).includes(station));
 }
 
+/** Sends again the confirms and give-backs that did not reach the server. Only before a claim: a give-back
+ *  whose answer was lost may have landed, and repeated after the next claim it would free that claim. */
+async function settleOwed(branchId: string) {
+  const c = owed(unconfirmed, branchId);
+  if (c.length && !failedCall(await supabase.rpc('confirm_print_jobs', { p_branch_id: branchId, p_item_ids: c }))) c.forEach(id => unconfirmed.delete(id));
+  const r = owed(unreleased, branchId);
+  if (r.length && !failedCall(await supabase.rpc('release_print_jobs', { p_branch_id: branchId, p_item_ids: [], p_cancel_ids: r }))) r.forEach(id => unreleased.delete(id));
+}
+
 export async function printClaimed(branchId: string, items: any[], cancels: any[]) {
-  if (!items.length && !cancels.length) return;
+  // A cancel no printer took in the last 15 s goes straight back, untried.
+  const later = cancels.filter(c => coolingOff(c.id)).map(c => c.id as string);
+  cancels = cancels.filter(c => !coolingOff(c.id));
+  if (!items.length && !cancels.length && !later.length) return;
   const label = (r: any) => ({ orderType: r.order_type, tableNumber: r.table_number, billNumber: r.bill_number, customerName: r.customer_name });
 
   // One ticket per send (same bill, same moment) per station; one per cancelled item and station.
@@ -202,11 +255,15 @@ export async function printClaimed(branchId: string, items: any[], cancels: any[
   for (const [k, t] of printedHere) if (t < now - 12 * 3600_000) printedHere.delete(k);   // claims only go back 12 hours
   for (const j of printedOk) if (!j.cancel) for (const id of j.ids) printedHere.set(`${j.station}|${id}`, now);
   const failed = jobs.filter(j => covered(j) && !printedOk.has(j));
+  for (const [k, t] of cancelFailedAt) if (t < now - RETRY_MS) cancelFailedAt.delete(k);
+  for (const j of failed) if (j.cancel) for (const id of j.ids) cancelFailedAt.set(id, now);
   const failedItems = new Set(failed.filter(j => !j.cancel).flatMap(j => j.ids));
   // From the claimed items, not the jobs: an item every station already printed has no job left.
   const done = [...new Set(items.map(i => i.id as string))].filter(id => !failedItems.has(id));
-  if (done.length) await supabase.rpc('confirm_print_jobs', { p_branch_id: branchId, p_item_ids: done });
-  if (failed.length) {
+  if (done.length && failedCall(await supabase.rpc('confirm_print_jobs', { p_branch_id: branchId, p_item_ids: done }))) {
+    done.forEach(id => unconfirmed.set(id, branchId));
+  }
+  if (failed.length || later.length) {
     // Each item goes back with the stations that did not get it: the waiter's alert names them.
     const failedAt = new Map<string, string[]>();
     for (const j of failed) if (!j.cancel) for (const id of j.ids) failedAt.set(id, [...(failedAt.get(id) ?? []), j.station]);
@@ -214,10 +271,10 @@ export async function printClaimed(branchId: string, items: any[], cancels: any[
     for (const [id, st] of failedAt) { const e = notPrintedReason(st); byError.set(e, [...(byError.get(e) ?? []), id]); }
     const groups = byError.size ? [...byError] : [['Printer did not print', []] as [string, string[]]];
     for (const [i, [error, ids]] of groups.entries()) {
-      await supabase.rpc('release_print_jobs', {
-        p_branch_id: branchId, p_item_ids: ids, p_error: error,
-        p_cancel_ids: i ? [] : failed.filter(j => j.cancel).flatMap(j => j.ids),
-      });
+      const cancelIds = i ? [] : [...new Set([...failed.filter(j => j.cancel).flatMap(j => j.ids), ...later])];
+      const res = await supabase.rpc('release_print_jobs', { p_branch_id: branchId, p_item_ids: ids, p_error: error, p_cancel_ids: cancelIds });
+      // An item not given back is claimed again when its lease runs out; a cancel has no lease.
+      if (failedCall(res)) cancelIds.forEach(id => unreleased.set(id, branchId));
     }
   }
 }

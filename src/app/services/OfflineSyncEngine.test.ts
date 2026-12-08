@@ -19,6 +19,8 @@ vi.mock('../../lib/supabase', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { OfflineSyncEngine } from './OfflineSyncEngine';
+import { AlertService } from './AlertService';
+import { toast } from 'sonner';
 
 const store: Record<string, string> = {};
 vi.stubGlobal('localStorage', {
@@ -85,7 +87,7 @@ describe('OfflineSyncEngine replay', () => {
     server.rpc.mockImplementation(async () => ({ data: null, error: { message: 'Only 2 Mandi left' } }));
     OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-5', newOrder: { id: 'order-5', table_id: 't2', order_type: 'dine-in' } });
     await OfflineSyncEngine.sync();
-    expect(calls[calls.length - 1]).toEqual(['delete', 'orders', 'order-5']);
+    expect(calls[calls.length - 1]).toEqual(['rpc', 'drop_empty_bill', { p_branch_id: 'b1', p_order_id: 'order-5' }]);   // the server deletes it only if still empty (0076)
     expect(calls.some(c => c[0] === 'update')).toBe(false);
     expect(OfflineSyncEngine.pendingCount()).toBe(0);
   });
@@ -95,5 +97,38 @@ describe('OfflineSyncEngine replay', () => {
     await OfflineSyncEngine.sync();
     expect(calls.map(c => c[1])).toEqual(['submit_order_items']);
     expect(OfflineSyncEngine.pendingCount()).toBe(0);
+  });
+
+  it('a refused replay of lines the kitchen already printed raises a lasting alert listing them (not a toast)', async () => {
+    server.rpc.mockImplementation(async () => ({ data: null, error: { message: 'Cannot add items to a bill that is not open' } }));
+    OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-7', items: [{ ...item, printed: true }], labels: { [item.client_id]: '2 x Fish' } });
+    const id = JSON.parse(store['alnawras_offline_queue'])[0].id;
+    vi.mocked(toast.error).mockClear();
+    await OfflineSyncEngine.sync();
+    expect(AlertService.isShowing(`not-on-bill-${id}`)).toBe(true);
+    expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+    expect(OfflineSyncEngine.pendingCount()).toBe(0);
+  });
+
+  it('a refused replay deletes the bill this send started even if it already existed (made online, or a late insert), when empty', async () => {
+    server.insert.mockImplementation(async () => ({ error: { code: '23505', message: 'duplicate key' } }));
+    server.rpc.mockImplementation(async () => ({ data: null, error: { message: 'Fish is not available right now' } }));
+    OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-8', newOrder: { id: 'order-8', table_id: 't3', order_type: 'dine-in' } });
+    await OfflineSyncEngine.sync();
+    expect(calls[calls.length - 1]).toEqual(['rpc', 'drop_empty_bill', { p_branch_id: 'b1', p_order_id: 'order-8' }]);
+  });
+
+  it('but not a bill this send did not start, and never with a separate check and delete', async () => {
+    server.rpc.mockImplementation(async () => ({ data: null, error: { message: 'Fish is not available right now' } }));
+    OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-11' });
+    await OfflineSyncEngine.sync();
+    expect(calls.some(c => c[1] === 'drop_empty_bill' || c[0] === 'delete')).toBe(false);
+  });
+
+  it('a send cut off on the shop network says "Saved to the bill" when it lands', async () => {
+    vi.mocked(toast.success).mockClear();
+    OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-12', direct: true });
+    await OfflineSyncEngine.sync();
+    expect(vi.mocked(toast.success).mock.calls[0][0]).toBe('Saved to the bill');
   });
 });

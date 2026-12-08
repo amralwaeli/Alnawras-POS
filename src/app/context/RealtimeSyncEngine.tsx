@@ -11,6 +11,7 @@ import { ProductController, CategoryController } from '../controllers/ProductCon
 import { TableController } from '../controllers/TableController';
 import { mapOrder, mapOrderItem, mapProduct, mapTable } from '../models/mappers';
 import { AlertService } from '../services/AlertService';
+import { needsStation, wakePrintStation, setStaffFeed } from '../services/PrintStation';
 import { rolesOf } from '../models/types';
 import { useAuth } from './AuthContext';
 import { useOrders } from './OrdersContext';
@@ -85,6 +86,8 @@ export function RealtimeSyncEngine() {
   useEffect(() => {
     if (!currentUser) return;
     const branchId = currentUser.branchId;
+    // Set on cleanup: a late status (e.g. CLOSED) from this channel must not undo the next one's SUBSCRIBED.
+    let closed = false;
 
     const channel = supabase
       .channel('pos-ultra-sync')
@@ -201,6 +204,8 @@ export function RealtimeSyncEngine() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items', filter: `branch_id=eq.${branchId}` }, (payload) => {
         const item = (payload.new || payload.old) as any;
         if (!item?.order_id) return;
+        // A new or cancelled item: the print station on this device (if on) prints it now.
+        if (needsStation(payload.new)) wakePrintStation(branchId);
 
         // An item moved to another bill (move_order_items, 0064) leaves the bill it was on.
         setOrders(prev => prev.some(o => o.id !== item.order_id && o.items?.some(i => i.id === item.id))
@@ -220,17 +225,19 @@ export function RealtimeSyncEngine() {
         });
       })
       .subscribe((status) => {
+        if (closed) return;
         // On every (re)subscribe after the first, reconcile full state: Supabase
         // does not replay postgres_changes missed while the socket was dropped,
         // so without this a reconnect leaves the terminal silently out of sync.
         setLive(status === 'SUBSCRIBED');
+        setStaffFeed(status === 'SUBSCRIBED' ? branchId : null);
         if (status === 'SUBSCRIBED') {
           if (subscribedRef.current) void syncAll();
           subscribedRef.current = true;
         }
       });
 
-    return () => { setLive(false); supabase.removeChannel(channel); };
+    return () => { closed = true; setLive(false); setStaffFeed(null); supabase.removeChannel(channel); };
   }, [currentUser, setOrders, setTables, setProducts, setCategories, syncAll, fetchOrder, setLive]);
 
   // ── Initial load only — realtime subscriptions handle all subsequent updates ──

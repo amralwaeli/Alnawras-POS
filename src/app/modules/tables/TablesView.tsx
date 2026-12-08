@@ -7,7 +7,7 @@ import { fmt, orderTotal } from '../../../lib/currency';
 import { UtensilsCrossed, Users, DollarSign, Clock, ShoppingBag, Package, ArrowLeftRight, X, QrCode, Merge, Plus, Minus } from 'lucide-react';
 import { afterCancelQty, splitLineQty } from '../../../lib/money';
 import { toast } from 'sonner';
-import { ROLE_PERMISSIONS, permissionsFor } from '../../models/types';
+import { ROLE_PERMISSIONS, permissionsFor, canCashierAddItems } from '../../models/types';
 import { PaymentModal } from '../shared/PaymentModal';
 import { PickupController } from '../../controllers/PickupController';
 import { TableController } from '../../controllers/TableController';
@@ -422,6 +422,8 @@ export function TablesView() {
   // (admin on the website and managers were locked out of takeaway/pickup).
   const canPay = permissionsFor(currentUser)?.canProcessPayments;
   const canCancelItems = permissionsFor(currentUser)?.canVoidSentItems;
+  // Waiters add items; so does anyone given Cashier Adding, without switching role (admin has View Menu).
+  const canAddItems = ['waiter', 'swaiter'].includes(currentUser.role) || (canCashierAddItems(currentUser) && currentUser.role !== 'admin');
 
   const getOrder = (tableId: string) => {
     const t = tables.find(t => t.id === tableId);
@@ -946,7 +948,7 @@ export function TablesView() {
                         {hasOrderWithItems ? 'Process Payment' : 'Open Bill'}
                       </button>
                     )}
-                    {(currentUser.role === 'waiter' || currentUser.role === 'swaiter') && (
+                    {canAddItems && (
                       <button onClick={() => navigate(`/table/${table.id}`)} className="w-full min-h-11 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 transition-colors">
                         Add Items
                       </button>

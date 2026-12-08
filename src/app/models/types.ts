@@ -7,7 +7,9 @@ export type Result<T> = { success: true; data: T; error?: undefined } | { succes
 
 // ==================== User & Authentication ====================
 
-export type UserRole = 'admin' | 'cashier' | 'waiter' | 'swaiter' | 'kitchen' | 'hr' | 'juice' | 'shawarma' | 'staff' | 'accounting' | 'manager' | 'supervisor' | 'cancellation';
+export type UserRole = 'admin' | 'cashier' | 'waiter' | 'swaiter' | 'kitchen' | 'hr' | 'juice' | 'shawarma' | 'staff' | 'accounting' | 'manager' | 'supervisor' | 'cancellation'
+  /** Extra-only permission (0075), not a job: adds items to a table's bill from the cashier screens. */
+  | 'cashier_adding';
 
 export interface User {
   id: string;
@@ -650,6 +652,26 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissions> = {
     canManageLeave: false,
     canViewOwnAttendance: true,
   },
+  // A permission, not a job: grants nothing here. canCashierAddItems() reads it directly.
+  cashier_adding: {
+    canVoidSentItems: false,
+    canViewTables: false,
+    canAddOrders: false,
+    canProcessPayments: false,
+    canManageInventory: false,
+    canViewReports: false,
+    canViewOrderingDashboard: false,
+    canManageStaff: false,
+    canManageAccounting: false,
+    canExportReports: false,
+    canImportProducts: false,
+    canViewAttendance: false,
+    canCheckIn: false,
+    canManageInvoicesQuotations: false,
+    canManagePayroll: false,
+    canManageLeave: false,
+    canViewOwnAttendance: false,
+  },
   accounting: {
     canVoidSentItems: false,
     canViewTables: false,
@@ -683,6 +705,20 @@ export function permissionsFor(u: { role: string; extraRoles?: string[]; allRole
   return base;
 }
 
+/** Cashier Adding (0075): may add items to a table's open bill without switching to waiter. */
+export const canCashierAddItems = (u: { role: string; extraRoles?: string[]; allRoles?: string[] }): boolean =>
+  rolesOf(u).includes('cashier_adding');
+
+/** Who may open the staff table ordering screen (/table/:id): order takers, item cancellers, Cashier Adding. */
+export function canOpenTableOrdering(u: { role: string; extraRoles?: string[]; allRoles?: string[] }): boolean {
+  const p = permissionsFor(u);
+  return p.canAddOrders || p.canVoidSentItems || canCashierAddItems(u);
+}
+
+/** Roles the RoleSwitcher offers: extra-only permissions (Cashier Adding) have no screens of their own. */
+export const switchableRoles = (u: { role: string; extraRoles?: string[]; allRoles?: string[] }): UserRole[] =>
+  rolesOf(u).filter(r => !ROLE_META.find(m => m.value === r)?.extraOnly);
+
 // ==================== Role Catalog (single source of truth) ====================
 // Every screen (Add Employee form, filters, role badges) MUST read role labels,
 // colours and the assignable list from here so they never drift apart again.
@@ -694,6 +730,8 @@ export interface RoleMeta {
   badgeClass: string;
   /** Whether this role can be assigned to staff via the HR form (admin is not). */
   assignable: boolean;
+  /** Only ever given on top of a main role (a permission, not a job). */
+  extraOnly?: boolean;
 }
 
 // Ordered from most to least privileged for nice dropdowns.
@@ -711,10 +749,14 @@ export const ROLE_META: RoleMeta[] = [
   { value: 'hr',         label: 'HR',           badgeClass: 'bg-pink-100 text-pink-700',      assignable: true },
   { value: 'staff',      label: 'Staff',        badgeClass: 'bg-teal-100 text-teal-700',      assignable: true },
   { value: 'cancellation', label: 'Cancellation', badgeClass: 'bg-red-100 text-red-700',   assignable: true },
+  { value: 'cashier_adding', label: 'Cashier Adding', badgeClass: 'bg-sky-100 text-sky-700', assignable: true, extraOnly: true },
 ];
 
 /** Roles that can be picked when creating/editing an employee (everything but admin). */
 export const ASSIGNABLE_ROLES = ROLE_META.filter(r => r.assignable);
+
+/** Roles that can be someone's main job (the Role dropdown and the role filter). */
+export const MAIN_ROLES = ROLE_META.filter(r => !r.extraOnly);
 
 export const ROLE_LABELS: Record<string, string> =
   Object.fromEntries(ROLE_META.map(r => [r.value, r.label]));

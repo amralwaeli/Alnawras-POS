@@ -11,7 +11,7 @@ import { usePOS } from '../context/POSContext';
 import { useBranch } from '../context/BranchContext';
 import { useDeviceAuth } from '../context/DeviceAuthContext';
 import { isNativeApp } from '../../lib/platform';
-import { ROLE_PERMISSIONS, permissionsFor, BranchFeatureKey } from '../models/types';
+import { ROLE_PERMISSIONS, permissionsFor, switchableRoles, BranchFeatureKey } from '../models/types';
 import { RoleSwitcher } from './RoleSwitcher';
 
 export function Layout() {
@@ -316,7 +316,7 @@ export function Layout() {
             </div>
             <div className={`flex-1 min-w-0 ${collapsed ? 'lg:hidden' : ''}`}>
               <p className="text-sm font-medium text-white truncate">{currentUser.name}</p>
-              {(currentUser.allRoles?.length ?? 0) > 1
+              {switchableRoles(currentUser).length > 1
                 ? <RoleSwitcher className="mt-0.5 min-h-9 w-full bg-white/10 text-white text-xs" />
                 : <p className="text-xs text-gray-400 capitalize">{currentUser.role}</p>}
             </div>

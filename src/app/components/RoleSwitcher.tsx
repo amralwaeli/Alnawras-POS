@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { usePOS } from '../context/POSContext';
 import { stationRefusal } from '../context/AuthContext';
-import { roleLabel, type UserRole } from '../models/types';
+import { roleLabel, switchableRoles, type UserRole } from '../models/types';
 
 /**
  * For staff who do several jobs (main role + extra roles): pick which job's screens to use
@@ -12,7 +12,7 @@ import { roleLabel, type UserRole } from '../models/types';
 export function RoleSwitcher({ className = '' }: { className?: string }) {
   const { currentUser, setCurrentUser } = usePOS();
   const navigate = useNavigate();
-  const roles = currentUser?.allRoles ?? [];
+  const roles = currentUser ? switchableRoles(currentUser) : [];   // Cashier Adding is a permission, not a job
   if (!currentUser || roles.length < 2) return null;
 
   const choose = (role: UserRole) => {

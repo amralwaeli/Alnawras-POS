@@ -3,9 +3,9 @@ import { createHashRouter, Navigate, useRouteError } from 'react-router';
 import { Layout } from './components/Layout';
 import { usePOS } from './context/POSContext';
 import { useBranch } from './context/BranchContext';
-import { ROLE_PERMISSIONS, permissionsFor, BranchFeatureKey } from './models/types';
+import { ROLE_PERMISSIONS, permissionsFor, canOpenTableOrdering, BranchFeatureKey, type User } from './models/types';
 
-function ProtectedRoute({ children, permission, adminOnly, managerToo, feature }: {
+function ProtectedRoute({ children, permission, adminOnly, managerToo, feature, allow }: {
   children: React.ReactNode;
   permission?: keyof typeof ROLE_PERMISSIONS['admin'] | (keyof typeof ROLE_PERMISSIONS['admin'])[];   // array: any of them
   adminOnly?: boolean;
@@ -14,6 +14,8 @@ function ProtectedRoute({ children, permission, adminOnly, managerToo, feature }
   /** Redirect home if the branch's super-admin has this module disabled —
    *  blocks direct-URL access to a hidden feature, not just the nav link. */
   feature?: BranchFeatureKey;
+  /** Extra check on the signed-in user (e.g. Cashier Adding, which is not a permission flag). */
+  allow?: (u: User) => boolean;
 }) {
   const { currentUser } = usePOS();
   const { hasFeature } = useBranch();
@@ -21,6 +23,7 @@ function ProtectedRoute({ children, permission, adminOnly, managerToo, feature }
   if (adminOnly && currentUser.role !== 'admin' && !(managerToo && currentUser.role === 'manager')) return <Navigate to="/" replace />;
   if (permission && ![permission].flat().some(p => permissionsFor(currentUser)?.[p])) return <Navigate to="/" replace />;
   if (feature && !hasFeature(feature)) return <Navigate to="/" replace />;
+  if (allow && !allow(currentUser)) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
@@ -237,7 +240,8 @@ export const router = createHashRouter([
   { path: '/pickup/:token',       element: <Lazy><PickupOrderingView /></Lazy> },
 
   // ── Legacy QR routes — kept for backward compatibility ──
-  { path: '/table/:tableId',      element: <Lazy><QROrderingView /></Lazy> },
+  // Staff only (App.tsx signs in first): order takers, item cancellers and Cashier Adding.
+  { path: '/table/:tableId',      element: <Lazy><ProtectedRoute allow={canOpenTableOrdering}><QROrderingView /></ProtectedRoute></Lazy> },
 
   { path: '/customer-monitor',    element: <Lazy><CustomerMonitorView /></Lazy> },
 

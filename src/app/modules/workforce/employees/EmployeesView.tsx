@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { usePOS } from '../../../context/POSContext';
 import { WorkforceController } from '../../../controllers/WorkforceController';
-import { EmployeeWithUser, EmployeeFilters, ROLE_LABELS, ROLE_BADGE_CLASSES } from '../../../models/types';
+import { EmployeeWithUser, EmployeeFilters, ROLE_LABELS, ROLE_BADGE_CLASSES, MAIN_ROLES } from '../../../models/types';
 import { EmployeeFormModal } from './EmployeeFormModal';
 import {
   AlertDialog,
@@ -205,8 +205,8 @@ export function EmployeesView() {
             className="flex-1 sm:flex-none min-w-0 min-h-11 px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white"
           >
             <option value="">All Roles</option>
-            {Object.entries(ROLE_LABELS).map(([v, l]) => (
-              <option key={v} value={v}>{l}</option>
+            {MAIN_ROLES.map(r => (
+              <option key={r.value} value={r.value}>{r.label}</option>
             ))}
           </select>
           <select

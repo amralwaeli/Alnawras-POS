@@ -3,7 +3,7 @@ import { useState } from 'react';
 import {
   ShoppingCart, Package, BarChart3, LogOut, MonitorX, Clock,
   DollarSign, ChefHat, LayoutDashboard, QrCode, Tag, UtensilsCrossed,
-  Settings, ReceiptText, FileText, Printer, Star, Percent,
+  Settings, FileText, Printer, Star, Percent,
   ChevronsLeft, ChevronsRight, Menu, X, Building2,
   ChevronDown, ChevronRight as ChevronRightIcon, Package as PackageIcon, Layers, HandCoins,
 } from 'lucide-react';
@@ -105,7 +105,6 @@ export function Layout() {
     { path: '/product-management', label: 'Products',       icon: Package,       permission: 'canManageInventory' as const, adminOnly: true, managerToo: true },
     { path: '/manage-menu',        label: 'Manage Menu',    icon: Tag,           permission: 'canManageInventory' as const, adminOnly: true, managerToo: true },
     { path: '/modifier-groups',    label: 'Modifier Groups', icon: Layers,       permission: 'canManageInventory' as const, adminOnly: true, managerToo: true },
-    { path: '/bill-format',        label: 'Bill Format',    icon: ReceiptText,   permission: 'canManageAccounting' as const, adminOnly: true, feature: 'accounting' },
     { path: '/shifts',             label: 'Shifts',         icon: Clock,         permission: 'canManageAccounting' as const, feature: 'accounting' },
     { path: '/printers',           label: 'Printers',       icon: Printer,       permission: 'canProcessPayments' as const },
     { path: '/loyalty',            label: 'Loyalty',        icon: Star,          permission: 'canViewReports' as const, adminOnly: true, feature: 'loyalty' },

@@ -123,3 +123,66 @@ describe('drainMs', () => {
     expect(drainMs(1_000_000)).toBe(8000);
   });
 });
+
+describe('buildEscPos small style and receipt margin', () => {
+  const textOf = (out: Uint8Array) => Array.from(out);
+
+  it('a small line prints in font B (64 columns on 80 mm), not bold, then back to font A', () => {
+    const out = buildEscPos([{ text: 'Powered by SmartPos', style: 'small', align: 'center' }, { text: 'after' }], 80, draw);
+    expect(has(out, [0x1b, 0x61, 1, 0x1d, 0x21, 0x00, 0x1b, 0x45, 0, 0x1b, 0x4d, 0x01, ...ascii('Powered by SmartPos'), 0x0a, 0x1b, 0x4d, 0x00])).toBe(true);
+    expect(has(out, GS_V_0)).toBe(false);
+    // 63 font-B columns fit as text; a 64-character word is drawn.
+    expect(has(buildEscPos([{ text: 'x'.repeat(63), style: 'small' }], 80, draw), GS_V_0)).toBe(false);
+    expect(has(buildEscPos([{ text: 'x'.repeat(64), style: 'small' }], 80, draw), GS_V_0)).toBe(true);
+  });
+
+  it('margin: left rows start after one space, label/value rows and rules are one column narrower', () => {
+    const row = (w: 58 | 80, margin: boolean) => {
+      const out = textOf(buildEscPos([{ text: 'Total', value: '12.50' }], w, draw, margin));
+      const at = out.indexOf(0x54) - (margin ? 1 : 0);
+      return String.fromCharCode(...out.slice(at, out.indexOf(0x0a, at)));
+    };
+    expect(row(80, true)).toBe(' Total' + ' '.repeat(46 - 10) + '12.50');
+    expect(row(58, true)).toBe(' Total' + ' '.repeat(30 - 10) + '12.50');
+    expect(row(80, false)).toBe('Total' + ' '.repeat(47 - 10) + '12.50');
+    const rule = buildEscPos(['rule'], 80, draw, true);
+    expect(has(rule, [0x1b, 0x45, 0, 0x20, ...ascii('-'.repeat(46)), 0x0a])).toBe(true);
+  });
+
+  it('margin: a double-width row keeps 23 columns, indented by one normal-size space; centred rows are not indented', () => {
+    const out = buildEscPos([{ text: 'TOTAL', value: 'RM 58.50', style: 'large' }, { text: 'SMART CAFE', style: 'large', align: 'center' }], 80, draw, true);
+    expect(has(out, [0x1d, 0x21, 0x00, 0x1b, 0x4d, 0x00, 0x20, 0x1d, 0x21, 0x11, 0x1b, 0x4d, 0x00, ...ascii('TOTAL' + ' '.repeat(23 - 13) + 'RM 58.50'), 0x0a])).toBe(true);
+    expect(has(out, [0x1b, 0x45, 1, ...ascii('SMART CAFE'), 0x0a])).toBe(true);
+  });
+});
+
+describe('draw margin (customer receipts)', () => {
+  // A stand-in canvas: records where text and rule dashes go; text is 10 px per character.
+  const calls: { op: string; x: number }[] = [];
+  const fakeCanvas = () => {
+    const c: any = { width: 0, height: 0 };
+    c.getContext = () => ({
+      measureText: (t: string) => ({ width: t.length * 10 }),
+      fillRect: (x: number) => calls.push({ op: 'rect', x }),
+      fillText: (_t: string, x: number) => calls.push({ op: 'text', x }),
+      drawImage: () => {},
+      getImageData: () => ({ data: new Uint8ClampedArray(c.width * c.height * 4).fill(255) }),
+    });
+    return c;
+  };
+  const drawn = (margin: boolean) => {
+    vi.stubGlobal('document', { createElement: fakeCanvas });
+    calls.length = 0;
+    const r = (PrintService as any).draw([{ text: 'شاورما' }, 'rule', { text: 'Total', value: '12.50' }], 80, null, margin);
+    vi.unstubAllGlobals();
+    return { height: r.height, texts: calls.filter(c => c.op === 'text').map(c => c.x), firstDash: calls.filter(c => c.op === 'rect')[1]?.x };
+  };
+
+  it('moves text and rules in from the sides only: the band is as tall as without the margin', () => {
+    const plain = drawn(false), wide = drawn(true);
+    expect(wide.height).toBe(plain.height);
+    expect(plain.texts).toEqual([572, 4, 572]);   // Arabic from the right edge; label left, value right
+    expect(wide.texts).toEqual([560, 16, 560]);
+    expect([plain.firstDash, wide.firstDash]).toEqual([4, 16]);
+  });
+});

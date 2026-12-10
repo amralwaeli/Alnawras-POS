@@ -13,6 +13,7 @@ import {
   BranchSettings, DiscountPreset, DEFAULT_BRANCH_SETTINGS,
   DEFAULT_LOYALTY_SETTINGS, PerformanceObservation,
 } from './types';
+import { mergeReceiptFormat } from '../../lib/billFormat';
 
 // ── Multi-tenant: organizations & branches ───────────────────────────────────
 export const mapOrganization = (row: any): Organization => ({
@@ -50,6 +51,7 @@ export const mapBranchSettings = (row: any): BranchSettings => {
     // Merge over defaults so a row missing the loyalty column (pre-0023) or a
     // newer key still yields a complete settings object.
     loyalty: { ...DEFAULT_LOYALTY_SETTINGS, ...(row.loyalty ?? {}) },
+    receiptFormat: mergeReceiptFormat(row.receipt_format),   // pre-0077 row: the defaults
   };
 };
 

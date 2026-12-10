@@ -9,6 +9,7 @@
 import { registerPlugin } from '@capacitor/core';
 import { isNativeApp } from '../../lib/platform';
 import { shownChoices } from '../models/modifierLines';
+import { cleanPrintText } from '../../lib/billFormat';
 
 /** Native socket printing in the Android app (LanPrinterPlugin.java). */
 export interface FoundPrinter { ip: string; port: number }
@@ -35,7 +36,7 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /** Strips control characters from printed data (a crafted name can't cut paper or open the drawer). */
-export const cleanPrintText = (v: any) => String(v ?? '').replace(/[\x00-\x1F\x7F]/g, ' ').trimEnd();
+export { cleanPrintText };
 
 export interface PrintJob {
   printerIp: string;
@@ -51,8 +52,8 @@ export interface PrintJob {
 export type PrintLine = 'rule' | {
   text: string;
   value?: string;
-  /** bold; medium = bold ~25% larger (station ticket notes); large = bold, 1.5x. */
-  style?: 'bold' | 'medium' | 'large';
+  /** bold; medium = bold ~25% larger (station ticket notes); large = bold, 1.5x; small = not bold, smaller (printer font B). */
+  style?: 'bold' | 'medium' | 'large' | 'small';
   align?: 'left' | 'center' | 'right';
 };
 
@@ -60,40 +61,53 @@ export type PrintLine = 'rule' | {
 let printLogo: HTMLCanvasElement | null = null;
 let printLogoUrl = '';
 
-/** Loads the logo for 'logo' lines ahead of printing (render is synchronous). Empty url clears it. */
-export function preloadPrintLogo(url: string | null | undefined) {
-  printLogoUrl = url || '';
+/** A logo made ready for thermal paper (black and white, at most 260 px); null when it can't be read. */
+export function loadPrintLogo(url: string): Promise<HTMLCanvasElement | null> {
+  if (!url || typeof Image === 'undefined') return Promise.resolve(null);
+  return new Promise(done => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onerror = () => done(null);
+    img.onload = () => {
+      if (!img.naturalWidth) return done(null);
+      const box = 260;   // ~45% of 80 mm paper (576 dots)
+      const s = Math.min(1, box / img.naturalWidth, box / img.naturalHeight);
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * s);
+      c.height = Math.round(img.naturalHeight * s);
+      const ctx = c.getContext('2d');
+      if (!ctx) return done(null);
+      ctx.fillStyle = '#fff';   // transparent areas print white
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      try {
+        // Throws on an image served without CORS; a tainted logo would make every receipt fail.
+        const px = ctx.getImageData(0, 0, c.width, c.height);
+        // Black and white for thermal paper: any ink (dark red text AND light gold stars) prints
+        // black, only the (near-)white background stays white. A plain grey threshold dropped gold.
+        for (let i = 0; i < px.data.length; i += 4) {
+          const l = (px.data[i] * 299 + px.data[i + 1] * 587 + px.data[i + 2] * 114) / 1000;
+          px.data[i] = px.data[i + 1] = px.data[i + 2] = l < 225 ? 0 : 255;
+        }
+        ctx.putImageData(px, 0, 0);
+        done(c);
+      } catch { done(null); /* no logo */ }
+    };
+    img.src = url;
+  });
+}
+
+let printLogoLoad: Promise<void> = Promise.resolve();
+
+/** Loads the logo for 'logo' lines ahead of printing (render is synchronous). Empty url clears it.
+ *  The same url again keeps the loaded (or loading) logo: nothing can drop it from real receipts. */
+export function preloadPrintLogo(url: string | null | undefined): Promise<void> {
+  const want = url || '';
+  if (want === printLogoUrl) return printLogoLoad;
+  printLogoUrl = want;
   printLogo = null;
-  if (!printLogoUrl || typeof Image === 'undefined') return;
-  const want = printLogoUrl;
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    if (want !== printLogoUrl || !img.naturalWidth) return;
-    const box = 260;   // ~45% of 80 mm paper (576 dots)
-    const s = Math.min(1, box / img.naturalWidth, box / img.naturalHeight);
-    const c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * s);
-    c.height = Math.round(img.naturalHeight * s);
-    const ctx = c.getContext('2d');
-    if (!ctx) return;
-    ctx.fillStyle = '#fff';   // transparent areas print white
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.drawImage(img, 0, 0, c.width, c.height);
-    try {
-      // Throws on an image served without CORS; a tainted logo would make every receipt fail.
-      const px = ctx.getImageData(0, 0, c.width, c.height);
-      // Black and white for thermal paper: any ink (dark red text AND light gold stars) prints
-      // black, only the (near-)white background stays white. A plain grey threshold dropped gold.
-      for (let i = 0; i < px.data.length; i += 4) {
-        const l = (px.data[i] * 299 + px.data[i + 1] * 587 + px.data[i + 2] * 114) / 1000;
-        px.data[i] = px.data[i + 1] = px.data[i + 2] = l < 225 ? 0 : 255;
-      }
-      ctx.putImageData(px, 0, 0);
-      printLogo = c;
-    } catch { /* no logo */ }
-  };
-  img.src = want;
+  printLogoLoad = loadPrintLogo(want).then(c => { if (want === printLogoUrl) printLogo = c; });
+  return printLogoLoad;
 }
 
 /** Receipt line: also 'logo', the restaurant logo (see preloadPrintLogo), skipped when none is loaded. */
@@ -164,13 +178,21 @@ function wrapCols(text: string, cols: number): string[] {
  * 48 columns on 80 mm, 32 on 58 mm, half that in double width; one column is left free so
  * printers that wrap a full line don't add a blank one), every run of other lines (Arabic,
  * the logo, a line that would not fit as text) as one image band drawn by `draw` (the
- * canvas renderer; injected for tests).
+ * canvas renderer; injected for tests). Small lines use font B (9 dots wide: 64 / 42 columns).
+ * `margin` (customer receipts): one blank column at each edge. Left-aligned rows start after a
+ * font-A space and right-aligned ones end with one; the free last column is the right margin.
+ * Spaces, not GS L / GS W: those depend on each printer's motion units and can clip image bands.
  */
 export function buildEscPos(
   lines: ReceiptLine[], paperWidth: 58 | 80,
   draw: (run: ReceiptLine[]) => { pixels: Uint8Array; width: number; height: number },
+  margin = false,
 ): Uint8Array {
   const cols = paperWidth === 58 ? 32 : 48;
+  const colsB = paperWidth === 58 ? 42 : 64;
+  const m = margin ? 1 : 0;
+  // Double width fits as before: indent + 2 x (cols/2 - 1) is still within cols - 1.
+  const widthFor = (style?: string) => style === 'large' ? cols / 2 - 1 : style === 'small' ? colsB - 1 - 2 * m : cols - 1 - m;
   // Pin font A and the USA character set: a printer left in another mode would misprint text.
   const parts: ArrayLike<number>[] = [INIT, [0x1b, 0x4d, 0x00, 0x1b, 0x52, 0x00]];
   const enc = (s: string) => Array.from(s, c => c.charCodeAt(0));
@@ -183,13 +205,13 @@ export function buildEscPos(
   };
   for (const raw of lines) {
     const l = raw === 'rule' || raw === 'logo' ? raw : { ...raw, text: asciiSpaces(raw.text), value: raw.value && asciiSpaces(raw.value) };
-    const w = (l !== 'rule' && l !== 'logo' && l.style === 'large' ? cols / 2 : cols) - 1;
+    const w = widthFor(l !== 'rule' && l !== 'logo' ? l.style : undefined);
     // Drawn instead: not printer text, a label/value row that needs more than one line, or text
     // with a word (or indent + word) wider than the paper (text mode would split it mid-word).
     if (l === 'logo' || (l !== 'rule' && (!isPrinterText(l.text) || !isPrinterText(l.value ?? '')
       || (l.value ? l.text.trimEnd().length + 1 + l.value.length > w : wrapCols(l.text, w).some(r => r.length > w))))) { run.push(raw); continue; }
     flush();
-    if (l === 'rule') { parts.push([0x1b, 0x61, 0x00, 0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00], enc('-'.repeat(w)), [0x0a]); continue; }
+    if (l === 'rule') { parts.push([0x1b, 0x61, 0x00, 0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00], enc(' '.repeat(m) + '-'.repeat(w)), [0x0a]); continue; }
     // large = double width + height, medium = double height, both bold like the drawn ticket.
     const size = l.style === 'large' ? 0x11 : l.style === 'medium' ? 0x01 : 0x00;
     const align = l.align === 'center' ? 1 : l.align === 'right' ? 2 : 0;
@@ -198,8 +220,12 @@ export function buildEscPos(
     // A label/value row is one padded line, value at the opposite edge (on the left for right-aligned text).
     const pad = () => ' '.repeat(w - text.length - value.length);
     const rows = value ? [align === 2 ? value + pad() + text : text + pad() + value] : wrapCols(l.text, w);
-    parts.push([0x1b, 0x61, align, 0x1d, 0x21, size, 0x1b, 0x45, l.style ? 1 : 0]);
-    for (const r of rows) parts.push(enc(r), [0x0a]);
+    const small = l.style === 'small';
+    parts.push([0x1b, 0x61, align, 0x1d, 0x21, size, 0x1b, 0x45, l.style && !small ? 1 : 0], small ? [0x1b, 0x4d, 0x01] : []);
+    // The margin space is always one font-A, normal-size column (12 dots), whatever the row's size or font.
+    const space = !m || align === 1 ? [] : size || small ? [0x1d, 0x21, 0x00, 0x1b, 0x4d, 0x00, 0x20, 0x1d, 0x21, size, 0x1b, 0x4d, small ? 1 : 0] : [0x20];
+    for (const r of rows) parts.push(align === 0 ? space : [], enc(r), align === 2 ? space : [], [0x0a]);
+    if (small) parts.push([0x1b, 0x4d, 0x00]);
   }
   flush();
   parts.push([0x1b, 0x61, 0x00, 0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00], FEED_CUT);
@@ -321,13 +347,33 @@ export class PrintService {
   }
 
   /** The ESC/POS job for a ticket (see PRINT_MODE). Browser/WebView only (needs a DOM). */
-  static render(lines: ReceiptLine[], paperWidth: 58 | 80 = 80): Uint8Array {
+  /** `margin`: customer receipts keep a blank edge on both sides (see buildEscPos). */
+  static render(lines: ReceiptLine[], paperWidth: 58 | 80 = 80, { margin = false } = {}): Uint8Array {
     if (PRINT_MODE === 'image') {
-      const { pixels, width, height } = PrintService.draw(lines, paperWidth);
+      const { pixels, width, height } = PrintService.draw(lines, paperWidth, undefined, margin);
       return rasterToEscPos(pixels, width, height);
     }
     // No logo loaded: skip the line rather than print an empty band.
-    return buildEscPos(printLogo ? lines : lines.filter(l => l !== 'logo'), paperWidth, run => PrintService.draw(run, paperWidth));
+    return buildEscPos(printLogo ? lines : lines.filter(l => l !== 'logo'), paperWidth, run => PrintService.draw(run, paperWidth, undefined, margin), margin);
+  }
+
+  /** The ticket for the screen or the browser print page: draw()'s 1-bit pixels as a PNG data URL.
+   *  `logo`: a logo from loadPrintLogo instead of the printing one (Business Settings' unsaved logo); `margin` as render. */
+  static preview(lines: ReceiptLine[], paperWidth: 58 | 80 = 80, { logo, margin = false }: { logo?: HTMLCanvasElement | null; margin?: boolean } = {}): string {
+    const { pixels, width, height } = PrintService.draw(lines, paperWidth, logo, margin);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas is not available for printing');
+    const img = ctx.createImageData(width, height);
+    for (let i = 0; i < pixels.length; i++) {
+      const v = pixels[i] ? 0 : 255;
+      img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
+      img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas.toDataURL('image/png');
   }
 
   /**
@@ -335,11 +381,12 @@ export class PrintService {
    * pixels. The browser shapes Arabic and lays out right-to-left text, which the
    * printer's own text mode can't.
    */
-  private static draw(lines: ReceiptLine[], paperWidth: 58 | 80 = 80): { pixels: Uint8Array; width: number; height: number } {
+  private static draw(lines: ReceiptLine[], paperWidth: 58 | 80 = 80, logo: HTMLCanvasElement | null = printLogo, margin = false): { pixels: Uint8Array; width: number; height: number } {
     const width = paperWidth === 58 ? 384 : 576;
     // 58 mm stays at 20 px, not 16: smaller Arabic is hard to read on thermal paper.
-    const [normalPx, mediumPx, largePx] = paperWidth === 58 ? [20, 25, 30] : [24, 30, 36];
-    const pad = 4, max = width - pad * 2, gap = 12, ruleH = 14;
+    const [smallPx, normalPx, mediumPx, largePx] = paperWidth === 58 ? [16, 20, 25, 30] : [18, 24, 30, 36];
+    // margin: one printer column (12 dots) more at each side, as buildEscPos's margin; top and bottom stay 4.
+    const pad = 4, edge = margin ? 16 : pad, max = width - edge * 2, gap = 12, ruleH = 14;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     const ctx = canvas.getContext('2d');
@@ -348,15 +395,14 @@ export class PrintService {
     // Layout pass: wrap every line to the paper width and total the height.
     type Row = { text: string; value?: string; font: string; h: number; align: 'left' | 'center' | 'right'; rtl: boolean };
     const rows: (Row | 'rule' | 'logo')[] = [];
-    const logo = printLogo;
     const logoS = logo ? Math.min(1, (width * 0.45) / logo.width) : 0;
     const logoH = logo ? Math.round(logo.height * logoS) + gap : 0;
     let height = pad * 2;
     for (const l of lines) {
       if (l === 'rule') { rows.push('rule'); height += ruleH; continue; }
       if (l === 'logo') { if (logo) { rows.push('logo'); height += logoH; } continue; }
-      const px = l.style === 'large' ? largePx : l.style === 'medium' ? mediumPx : normalPx;
-      const font = `${l.style ? 'bold ' : ''}${px}px sans-serif`;
+      const px = l.style === 'large' ? largePx : l.style === 'medium' ? mediumPx : l.style === 'small' ? smallPx : normalPx;
+      const font = `${l.style && l.style !== 'small' ? 'bold ' : ''}${px}px sans-serif`;
       const rtl = startsRtl(l.text);
       // Arabic lines read right-to-left from the right edge unless explicitly centered.
       const align = l.align === 'center' ? 'center' : rtl ? 'right' : (l.align ?? 'left');
@@ -382,16 +428,16 @@ export class PrintService {
         ctx.drawImage(logo!, Math.round((width - w) / 2), y, w, logoH - gap);
         y += logoH; continue;
       }
-      if (r === 'rule') { for (let x = pad; x < width - pad; x += 10) ctx.fillRect(x, y + ruleH / 2 - 1, 6, 2); y += ruleH; continue; }   // dashed
+      if (r === 'rule') { for (let x = edge; x < width - edge; x += 10) ctx.fillRect(x, y + ruleH / 2 - 1, 6, 2); y += ruleH; continue; }   // dashed
       ctx.font = r.font;
       ctx.direction = r.rtl ? 'rtl' : 'ltr';
       ctx.textAlign = r.align;
-      ctx.fillText(r.text, r.align === 'center' ? width / 2 : r.align === 'right' ? width - pad : pad, y + r.h / 2);
+      ctx.fillText(r.text, r.align === 'center' ? width / 2 : r.align === 'right' ? width - edge : edge, y + r.h / 2);
       if (r.value) {
         const onLeft = r.align === 'right';
         ctx.direction = startsRtl(r.value) ? 'rtl' : 'ltr';
         ctx.textAlign = onLeft ? 'left' : 'right';
-        ctx.fillText(r.value, onLeft ? pad : width - pad, y + r.h / 2);
+        ctx.fillText(r.value, onLeft ? edge : width - edge, y + r.h / 2);
       }
       y += r.h;
     }

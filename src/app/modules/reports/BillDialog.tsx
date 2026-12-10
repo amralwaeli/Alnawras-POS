@@ -8,7 +8,7 @@ import { friendlyError } from '../../../lib/errors';
 import { ReportsController as RC, BillDetail, RefundMethod } from '../../controllers/ReportsController';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { refundEstimate } from './refund';
-import { billCopyReceipt, COPY_HEADING } from './billCopy';
+import { billCopyReceipt } from './billCopy';
 import { printReceipt, sendToReceiptPrinters } from '../shared/PaymentModal';
 import { useBranch } from '../../context/BranchContext';
 import { isNativeApp } from '../../../lib/platform';
@@ -32,7 +32,7 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [printing, setPrinting] = useState(false);
-  const { businessName } = useBranch();
+  const { businessName, settings } = useBranch();
 
   useEffect(() => {
     if (!orderId) return;
@@ -74,8 +74,8 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
   // A copy of the customer receipt: the receipt printer in the app, the browser print page on the web (as Payment's "Print again").
   const printCopy = async () => {
     if (!b || !currentUser) return;
-    const copy = billCopyReceipt(b, businessName);
-    if (!isNativeApp()) { printReceipt({ ...copy.order, ...copy.totals }, copy.summary, copy.billNo, COPY_HEADING); return; }
+    const copy = billCopyReceipt(b, businessName, settings.receiptFormat);
+    if (!isNativeApp()) { printReceipt(copy.lines, copy.billNo); return; }
     setPrinting(true);
     try { await sendToReceiptPrinters(currentUser.branchId, copy.lines); }
     catch { toast.error('Receipt not printed'); }

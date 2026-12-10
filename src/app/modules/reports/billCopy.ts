@@ -1,14 +1,15 @@
 import { fmt } from '../../../lib/currency';
 import type { BillDetail } from '../../controllers/ReportsController';
 import { buildReceiptLines } from '../shared/PaymentModal';
+import type { ReceiptFormat } from '../../../lib/billFormat';
 
 type Row = { text: string; value: string };
 
 export const COPY_HEADING = '*** COPY - NOT A NEW SALE ***';
 
 /** A paid bill's customer receipt again, marked COPY: the server's stored totals, every payment
- *  (a split bill lists each one) and any refunds. `order`/`totals`/`summary` feed the browser print page. */
-export function billCopyReceipt(b: BillDetail, businessName: string) {
+ *  (a split bill lists each one) and any refunds, in the branch's receipt `format`. */
+export function billCopyReceipt(b: BillDetail, businessName: string, format?: ReceiptFormat) {
   const billNo = b.billNumber ?? '';
   const order = {
     orderType: b.orderType, tableNumber: b.tableNumber, mergedLabel: b.mergedLabel, customerName: b.customerName, billNumber: billNo,
@@ -22,7 +23,7 @@ export function billCopyReceipt(b: BillDetail, businessName: string) {
   const refunds: Row[] = b.refunds.map(r => ({ text: `REFUND ${r.method.toUpperCase()}`, value: `-${fmt(r.amount)}` }));
   const lines = buildReceiptLines({
     businessName, billNo, order, cashier: b.cashierName ?? '', totals, heading: COPY_HEADING,
-    payment: [...paid, ...refunds], at: b.completedAt ?? undefined,
+    payment: [...paid, ...refunds], at: b.completedAt ?? undefined, format,
   });
   const summary = [...paid, ...refunds].map(l => `${l.text} ${l.value}`).join(', ');
   return { lines, order, totals, summary, billNo };

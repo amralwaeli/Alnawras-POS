@@ -80,7 +80,6 @@ const ReportsView            = lazy(() => import('./modules/reports').then(m => 
 const PaidBillsView          = lazy(() => import('./modules/reports/PaidBillsView').then(m => ({ default: m.PaidBillsView })));
 
 const AccountingView         = lazy(() => import('./modules/accounting').then(m => ({ default: m.AccountingView })));
-const BillFormatView         = lazy(() => import('./modules/accounting').then(m => ({ default: m.BillFormatView })));
 const ShiftManagementView    = lazy(() => import('./modules/accounting/ShiftManagementView').then(m => ({ default: m.ShiftManagementView })));
 const QuotationsView         = lazy(() => import('./modules/quotations').then(m => ({ default: m.QuotationsView })));
 const InvoicesView           = lazy(() => import('./modules/invoices').then(m => ({ default: m.InvoicesView })));
@@ -178,7 +177,7 @@ export const router = createHashRouter([
 
       // ── Accounting ──
       { path: 'accounting',          element: <Lazy><ProtectedRoute permission="canManageAccounting" feature="accounting"><AccountingView /></ProtectedRoute></Lazy> },
-      { path: 'bill-format',         element: <Lazy><ProtectedRoute permission="canManageAccounting" feature="accounting"><BillFormatView /></ProtectedRoute></Lazy> },
+      { path: 'bill-format',         element: <Navigate to="/business-settings" replace /> },   // old links: the receipt format is in Business Settings now
       { path: 'shifts',              element: <Lazy><ProtectedRoute permission={['canManageAccounting', 'canProcessPayments']} feature="accounting"><ShiftManagementView /></ProtectedRoute></Lazy> },
       { path: 'quotations', element: <Lazy><ProtectedRoute permission="canManageInvoicesQuotations" feature="invoices"><QuotationsView /></ProtectedRoute></Lazy> },
       { path: 'invoices',   element: <Lazy><ProtectedRoute permission="canManageInvoicesQuotations" feature="invoices"><InvoicesView /></ProtectedRoute></Lazy> },

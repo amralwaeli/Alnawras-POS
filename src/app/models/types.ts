@@ -1,3 +1,5 @@
+import { DEFAULT_RECEIPT_FORMAT, type ReceiptFormat } from '../../lib/billFormat';
+
 // ==================== Shared result envelope ====================
 
 // Discriminated union returned by all async controller methods.
@@ -328,6 +330,8 @@ export interface BranchSettings {
   invoiceFrom: string;
   /** Logo on invoices and quotations (https image address; empty = no logo). */
   logoUrl: string;
+  /** The printed customer receipt's labels and optional lines (migration 0077). */
+  receiptFormat: ReceiptFormat;
 }
 
 export const DEFAULT_BRANCH_SETTINGS: BranchSettings = {
@@ -342,6 +346,7 @@ export const DEFAULT_BRANCH_SETTINGS: BranchSettings = {
   payTo: '',
   invoiceFrom: '',
   logoUrl: '',
+  receiptFormat: DEFAULT_RECEIPT_FORMAT,
   // Inlined (not the DEFAULT_LOYALTY_SETTINGS const, which is declared later in
   // this module — referencing it here would hit the temporal dead zone).
   loyalty: {

@@ -13,8 +13,8 @@ import {
 import { toast } from 'sonner';
 import { supabase } from '../../../lib/supabase';
 import { CURRENCY, fmt, orderTotal } from '../../../lib/currency';
-import { loadBillFormatSettings } from '../../../lib/billFormat';
-import { INVOICE_FROM, BUSINESS_NAME, LOGO_URL } from '../../../lib/branding';
+import { DEFAULT_RECEIPT_FORMAT, type ReceiptFormat } from '../../../lib/billFormat';
+import { INVOICE_FROM } from '../../../lib/branding';
 import { LoyaltyController } from '../../controllers/LoyaltyController';
 import { DebtController, DebtAccount, DEBT_KIND_LABEL, DEBT_KIND_PCT } from '../../controllers/DebtController';
 import { cachedPrinters } from '../../controllers/PrinterController';
@@ -72,29 +72,37 @@ export function buildReceiptLines(o: {
   discountLabel?: string;
   /** When the bill was paid (a reprint); default now. */
   at?: Date;
+  /** The branch's receipt format (Business Settings); default = the standard receipt. */
+  format?: ReceiptFormat;
+  /** The invoice "From" text; default the branch's saved one (Business Settings' preview passes its unsaved text). */
+  invoiceFrom?: string;
 }): ReceiptLine[] {
+  const f = o.format ?? DEFAULT_RECEIPT_FORMAT;
+  const label = (k: keyof ReceiptFormat['labels']) => cleanPrintText(f.labels[k]);
+  const centered = (t: string) => (cleanPrintText(t).trim() ? [{ text: cleanPrintText(t).trim(), align: 'center' as const }] : []);
   const when = (o.at ?? new Date()).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true });
-  const where = o.order.orderType === 'takeaway' ? 'Takeaway' : o.order.orderType === 'pickup' ? 'Pickup' : `Table ${cleanPrintText(o.order.tableNumber ?? '')}`;
+  const where = o.order.orderType === 'takeaway' ? 'Takeaway' : o.order.orderType === 'pickup' ? 'Pickup' : `${label('table')} ${cleanPrintText(o.order.tableNumber ?? '')}`;
   const items = (o.order.items || []).filter((i: any) => i.status !== 'cancelled');
   const name = cleanPrintText(o.businessName);
   // Address / phone lines from Business Settings' invoice "From" text (its first line is often the name again).
-  const from = INVOICE_FROM.split('\n').map(l => cleanPrintText(l).trim()).filter(Boolean);
+  const from = (o.invoiceFrom ?? INVOICE_FROM).split('\n').map(l => cleanPrintText(l).trim()).filter(Boolean);
   if (from[0]?.toLowerCase() === name.trim().toLowerCase()) from.shift();
   return [
-    'logo',
+    ...(f.showLogo ? ['logo' as const] : []),
     { text: name.toUpperCase(), style: 'large', align: 'center' },
-    ...from.map(text => ({ text, align: 'center' as const })),
+    ...(f.showAddress ? from.map(text => ({ text, align: 'center' as const })) : []),
+    ...centered(f.extraLine),
     ...(o.payment ? [] : [{ text: 'BILL - NOT PAID', style: 'large' as const, align: 'center' as const }]),
     ...(o.heading ? [{ text: o.heading, style: 'bold' as const, align: 'center' as const }] : []),
     'rule',
-    { text: 'Bill #', value: o.billNo || '-' },
-    { text: 'Date', value: when },
+    { text: label('billNo'), value: o.billNo || '-' },
+    { text: label('date'), value: when },
     // A merged bill names every table/takeaway it holds instead of the single Table row.
     o.order.mergedLabel
       ? { text: cleanPrintText(o.order.mergedLabel).toUpperCase(), style: 'bold', align: 'center' }
-      : { text: o.order.orderType === 'takeaway' || o.order.orderType === 'pickup' ? 'Order' : 'Table', value: where },
+      : { text: o.order.orderType === 'takeaway' || o.order.orderType === 'pickup' ? label('order') : label('table'), value: where },
     ...PrintService.customerLines(o.order),
-    { text: 'Cashier', value: cleanPrintText(o.cashier || 'N/A') },
+    ...(f.showCashier ? [{ text: label('cashier'), value: cleanPrintText(o.cashier || 'N/A') }] : []),
     'rule',
     ...items.flatMap((i: any): PrintLine[] => {
       const name = cleanPrintText(i.productName || i.product_name || 'Item');
@@ -105,20 +113,22 @@ export function buildReceiptLines(o: {
       return [{ text: `${qty} x ${name}${takeawaySuffix(i)}`, value: fmt(lineTotal) }, ...mods];
     }),
     'rule',
-    { text: 'SUBTOTAL', value: fmt(o.totals.subtotal) },
-    { text: 'TAX', value: fmt(o.totals.tax) },
-    { text: o.discountLabel || 'DISCOUNT', value: fmt(o.totals.discount) },
-    { text: 'TOTAL', value: fmt(o.totals.total), style: 'large' },
+    { text: label('subtotal'), value: fmt(o.totals.subtotal) },
+    ...(f.showZeroTax || o.totals.tax !== 0 ? [{ text: label('tax'), value: fmt(o.totals.tax) }] : []),
+    { text: o.discountLabel || label('discount'), value: fmt(o.totals.discount) },
+    { text: label('total'), value: fmt(o.totals.total), style: 'large' },
     'rule',
-    ...(o.payment ? [...o.payment, 'rule' as const, { text: 'THANK YOU FOR YOUR VISIT!', align: 'center' as const }]
-                  : [{ text: 'Please check your order before paying.', align: 'center' as const }]),
+    // "Powered by" is fixed (not in the format) and only on a paid receipt.
+    ...(o.payment ? [...o.payment, 'rule' as const, ...centered(f.thankYou), { text: 'Powered by SmartPos', style: 'small' as const, align: 'center' as const }]
+                  : centered(f.notPaidNote)),
+    ...centered(f.footerNote),
   ];
 }
 
 /** The receipt label for a split guest's own discount: "DISCOUNT 10%" or "DISCOUNT RM 5.00" (the amount taken). */
-export function guestDiscountLabel(disc: GuestDiscount, discount: number): string | undefined {
+export function guestDiscountLabel(disc: GuestDiscount, discount: number, prefix = DEFAULT_RECEIPT_FORMAT.labels.discount): string | undefined {
   if (!(discount > 0)) return undefined;
-  return disc?.kind === 'pct' ? `DISCOUNT ${round2(disc.value)}%` : `DISCOUNT ${fmt(discount)}`;
+  return disc?.kind === 'pct' ? `${prefix} ${round2(disc.value)}%` : `${prefix} ${fmt(discount)}`;
 }
 
 /** One split-by-item guest's receipt: only the rows they paid, with the total (`amount`) and this guest's
@@ -128,6 +138,7 @@ export function splitGuestReceipt(o: {
   rows: any[]; part: number | null; disc: GuestDiscount; discount: number; amount: number;
   tax: { taxEnabled: boolean; taxRate: number; taxInclusive: boolean };
   method: string; received: number | null;
+  format?: ReceiptFormat;
 }) {
   const subtotal = round2(o.rows.reduce((s, i) => s + Number(i.price ?? 0) * Number(i.quantity ?? 1), 0));
   const net = round2(subtotal - o.discount);
@@ -137,8 +148,8 @@ export function splitGuestReceipt(o: {
   const method = o.method.toUpperCase();
   const order = { ...o.order, items: o.rows };
   const lines = buildReceiptLines({
-    businessName: o.businessName, billNo: o.billNo, order, cashier: o.cashier, totals, heading,
-    discountLabel: guestDiscountLabel(o.disc, o.discount),
+    businessName: o.businessName, billNo: o.billNo, order, cashier: o.cashier, totals, heading, format: o.format,
+    discountLabel: guestDiscountLabel(o.disc, o.discount, cleanPrintText((o.format ?? DEFAULT_RECEIPT_FORMAT).labels.discount)),
     payment: [
       { text: 'PAYMENT', value: method },
       ...(o.received != null ? [
@@ -163,7 +174,7 @@ export async function sendToReceiptPrinters(branchId: string, lines: ReceiptLine
     .filter((p: any) => p.isActive && p.type === 'network' && (p.stations || []).includes('cashier'));
   if (!printers.length) { toast.error(NO_RECEIPT_PRINTER); return false; }
   const results = await Promise.all(printers.map(printer =>
-    PrintService.sendToPrinter({ printerIp: printer.ipAddress!, printerPort: printer.port || 9100, bytes: PrintService.render(lines, printer.paperWidth) })
+    PrintService.sendToPrinter({ printerIp: printer.ipAddress!, printerPort: printer.port || 9100, bytes: PrintService.render(lines, printer.paperWidth, { margin: true }) })
       .then(res => {
         if (res.success) toast.success('Receipt printed');
         else toast.error(`Receipt printer ${printer.name || printer.ipAddress}: ${res.error}`);
@@ -172,70 +183,18 @@ export async function sendToReceiptPrinters(branchId: string, lines: ReceiptLine
   return results.some(Boolean);
 }
 
-/** `heading`: a line under the restaurant name, e.g. a reprint's COPY mark. */
-export function printReceipt(order: any, paymentSummary: string, billNo: string, heading?: string) {
-  const settings = loadBillFormatSettings();
-  const totals = calcOrderTotals(order);
-  const items = order?.items ?? order?.order_items ?? [];
-
-  const rows = items.map((item: any) => {
-    const name   = escapeHtml((item.productName || item.product_name || 'Item') + takeawaySuffix(item));
-    const price  = Number(item.price ?? item.unit_price ?? 0).toFixed(2);
-    const qty    = Number(item.quantity ?? item.qty ?? 1);
-    const amount = Number(item.subtotal ?? (item.price ?? 0) * qty).toFixed(2);
-    const shown = choicesText(item.modifiers);
-    const mods = shown ? `<div class="item-name" style="font-size:11px;color:#777;">${escapeHtml(shown)}</div>` : '';
-    return `<div class="item-block"><div class="item-name">${name}</div>${mods}<div class="item-row"><span></span><span class="right">${price}</span><span class="right">${qty}</span><span class="right">0.00</span><span class="right">${amount}</span></div></div>`;
-  }).join('');
-
+/** The browser print page (no receipt printer): the receipt as the thermal printer draws it (PrintService.preview). */
+export function printReceipt(lines: ReceiptLine[], billNo: string) {
+  let src: string;
+  try { src = PrintService.preview(lines, 80, { margin: true }); }
+  catch { toast.error('Receipt not printed: this browser cannot draw it'); return false; }
   const win = window.open('', '', 'width=420,height=900');
   if (!win) { toast.error('Please allow pop-ups to print receipts'); return false; }
-
-  win.document.write(`<html><head><title>Receipt ${billNo}</title><style>
-    body{margin:0;background:#fff;font-family:"Courier New",monospace;}
-    .receipt{width:290px;margin:0 auto;padding:24px 20px;color:#3f3a33;}
-    .center{text-align:center;}.logo{width:58px;height:58px;border:3px solid #7b7368;border-radius:999px;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:700;}
-    .tagline{font-family:Georgia,serif;font-style:italic;font-size:20px;}.restaurant{margin-top:8px;font-size:15px;font-weight:700;text-transform:uppercase;}
-    .table-note{margin-top:12px;font-size:13px;}.table-no{font-size:34px;font-weight:700;line-height:1;}
-    .divider{border-top:1px dashed #bcb6aa;margin:14px 0;}.meta{font-size:11px;line-height:1.5;}
-    .meta-row{display:flex;justify-content:space-between;gap:12px;}
-    .header-row,.item-row,.total-row{display:grid;grid-template-columns:1.6fr .7fr .45fr .75fr .8fr;gap:8px;}
-    .header-row{font-size:10px;font-weight:700;text-transform:uppercase;}
-    .item-block{margin-top:10px;font-size:11px;}.item-name{font-weight:700;line-height:1.3;margin-bottom:2px;}
-    .right{text-align:right;}.totals{font-size:11px;line-height:1.8;}
-    .totals-line{display:flex;justify-content:space-between;gap:12px;}
-    .grand-total{font-size:14px;font-weight:700;margin-top:4px;}
-    .thanks{text-align:center;margin-top:14px;font-size:12px;font-weight:700;}
-    .footer{text-align:center;margin-top:14px;font-size:10px;text-transform:uppercase;}
-    .payment{margin-top:8px;font-size:10px;text-align:center;}
-    @media print{body{margin:0;}.receipt{width:auto;}}
+  win.document.write(`<html><head><title>Receipt ${escapeHtml(billNo)}</title><style>
+    body{margin:0;background:#fff;}img{display:block;width:72mm;max-width:100%;margin:0 auto;}
+    @media print{@page{margin:0;}}
   </style></head><body onload="window.print();window.close();">
-    <div class="receipt">
-      <div class="center">
-        ${LOGO_URL ? `<img src="${escapeHtml(LOGO_URL)}" style="width:58px;height:58px;border-radius:999px;border:3px solid #7b7368;object-fit:cover;margin:0 auto 10px;display:block;" />` : ''}
-        ${settings.branchTagline.trim() ? `<div class="tagline">${escapeHtml(settings.branchTagline)}</div>` : ''}
-        <div class="restaurant">${escapeHtml(BUSINESS_NAME)}</div>
-        ${heading ? `<div class="restaurant">${escapeHtml(heading)}</div>` : ''}
-        <div class="table-note">${getOrderType(order) === 'takeaway' ? 'Takeaway Order' : escapeHtml(settings.headerNote)}</div>
-        <div class="table-no">${getOrderType(order) === 'takeaway' ? escapeHtml(`#${order.billNumber || '—'}`) : escapeHtml(String(order.tableNumber || '-'))}</div>
-      </div>
-      <div class="divider"></div>
-      <div class="meta"><div>${escapeHtml(settings.cashierLabel)}</div><div class="meta-row"><span>${escapeHtml(settings.registerLabel)}</span><span>Bill No: ${escapeHtml(billNo)}</span></div></div>
-      <div class="divider"></div>
-      <div class="header-row"><span>Item</span><span class="right">Price</span><span class="right">Qty</span><span class="right">Disc</span><span class="right">Amt</span></div>
-      ${rows}
-      <div class="divider"></div>
-      <div class="totals">
-        <div class="totals-line"><span>${escapeHtml(settings.subtotalLabel)}</span><span>${fmt(totals.subtotal)}</span></div>
-        <div class="totals-line"><span>${escapeHtml(settings.discountLabel)}</span><span>${fmt(totals.discount)}</span></div>
-        <div class="totals-line"><span>${escapeHtml(settings.taxLabel)}</span><span>${fmt(totals.tax)}</span></div>
-        <div class="totals-line grand-total"><span>${escapeHtml(settings.totalLabel)}</span><span>${fmt(totals.total)}</span></div>
-      </div>
-      <div class="payment">Payment: ${escapeHtml(paymentSummary)}</div>
-      <div class="divider"></div>
-      <div class="thanks">${escapeHtml(settings.thankYouMessage)}</div>
-      <div class="footer">${escapeHtml(settings.footerNote)}</div>
-    </div>
+    <img src="${src}" alt="Receipt ${escapeHtml(billNo)}" />
   </body></html>`);
   win.document.close();
   return true;
@@ -589,15 +548,15 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     const billNo = order.billNumber ?? '';
     const printers = cachedPrinters(currentUser.branchId)
       .filter((p: any) => p.isActive && p.type === 'network' && (p.stations || []).includes('cashier'));
+    const lines = buildReceiptLines({ businessName, billNo, order, cashier: currentUser.name, totals, format: branchSettings.receiptFormat });
     if (!printers.length) {
       // In the app window.open would push Chrome over SmartPos.
       if (isNativeApp()) toast.error(NO_RECEIPT_PRINTER);
-      else printReceipt({ ...order, ...totals }, 'NOT PAID - please check before paying', billNo);
+      else printReceipt(lines, billNo);
       return;
     }
-    const lines = buildReceiptLines({ businessName, billNo, order, cashier: currentUser.name, totals });
     for (const printer of printers) {
-      void PrintService.sendToPrinter({ printerIp: printer.ipAddress!, printerPort: printer.port || 9100, bytes: PrintService.render(lines, printer.paperWidth) })
+      void PrintService.sendToPrinter({ printerIp: printer.ipAddress!, printerPort: printer.port || 9100, bytes: PrintService.render(lines, printer.paperWidth, { margin: true }) })
         .then(res => res.success ? toast.success('Bill printed') : toast.error(`Receipt printer ${printer.name || printer.ipAddress}: ${res.error}`));
     }
   };
@@ -795,7 +754,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
           const cashierPrinters = printers.filter((p: any) => p.isActive && p.type === 'network' && (p.stations || []).includes('cashier'));
 
           const receipt = buildReceiptLines({
-            businessName, billNo, order, cashier: currentUser?.name || '', totals: paid,
+            businessName, billNo, order, cashier: currentUser?.name || '', totals: paid, format: branchSettings.receiptFormat,
             payment: [
               { text: 'PAYMENT', value: summary },
               ...(paymentMode === 'cash' && amountReceived.trim() !== '' ? [
@@ -811,7 +770,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
             void PrintService.sendToPrinter({
               printerIp: printer.ipAddress,
               printerPort: printer.port || 9100,
-              bytes: PrintService.render(receipt, printer.paperWidth),
+              bytes: PrintService.render(receipt, printer.paperWidth, { margin: true }),
             }).then(res => {
               if (res.success) setLanPrinted(true);
               else toast.error(`Receipt printer ${printer.name || printer.ipAddress}: ${res.error}`);
@@ -913,7 +872,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
       const guest = splitGuestReceipt({
         businessName, billNo: row.order_completed ? String(row.bill_number ?? '') : '', order, cashier: currentUser.name,
         rows: paidRows, part: count || null, disc: guestDisc, discount: Number(row.discount ?? 0), amount: Number(row.amount),
-        tax: branchSettings, method: splitMethod, received,
+        tax: branchSettings, method: splitMethod, received, format: branchSettings.receiptFormat,
       });
 
       if (row.order_completed) {
@@ -935,16 +894,12 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   // `guest`: one split guest's receipt instead of the whole bill.
   // Resolves true once at least one printer took it (or the browser print page opened).
   const reprintReceipt = async (guest?: GuestReceipt): Promise<boolean> => {
-    if (!isNativeApp()) {
-      return guest
-        ? printReceipt({ ...guest.order, billNumber: guest.billNo, ...guest.totals }, guest.summary, guest.billNo)
-        : printReceipt({ ...(receiptOrder ?? order), billNumber: lastBillNo, ...(lastTotals ?? {}) }, lastSummary, lastBillNo);
-    }
     // A split-by-item payment builds no receipt at payment: build it from the paid bill.
     const lines = guest?.lines ?? lastReceiptLines ?? buildReceiptLines({
       businessName, billNo: lastBillNo, order: receiptOrder ?? order, cashier: currentUser.name,
-      totals: lastTotals ?? totals, payment: [{ text: 'PAYMENT', value: lastSummary }],
+      totals: lastTotals ?? totals, payment: [{ text: 'PAYMENT', value: lastSummary }], format: branchSettings.receiptFormat,
     });
+    if (!isNativeApp()) return printReceipt(lines, guest?.billNo ?? lastBillNo);
     return sendToReceiptPrinters(currentUser.branchId, lines);
   };
 

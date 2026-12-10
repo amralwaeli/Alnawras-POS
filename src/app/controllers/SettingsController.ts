@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabase';
 import { BranchSettings, DEFAULT_BRANCH_SETTINGS } from '../models/types';
 import { mapBranchSettings } from '../models/mappers';
+import { mergeReceiptFormat } from '../../lib/billFormat';
 
 /**
  * Per-branch business settings (tax + quick-discount presets) that the tenant's
@@ -39,6 +40,7 @@ export class SettingsController {
         tax_inclusive: s.taxInclusive,
         discount_presets: s.discountPresets,
         loyalty: s.loyalty,
+        receipt_format: mergeReceiptFormat(s.receiptFormat),
         business_name: s.businessName.trim() || null,
         currency: s.currency.trim() || 'RM',
         kitchen_whatsapp: s.kitchenWhatsapp.replace(/\D/g, '') || null,

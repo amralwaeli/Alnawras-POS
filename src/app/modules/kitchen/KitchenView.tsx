@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, useReducer } from 'react';
 import { useOrders } from '../../context/OrdersContext';
 import { supabase } from '../../../lib/supabase';
 import { usePOS } from '../../context/POSContext';
+import { useBranch } from '../../context/BranchContext';
 import { CheckCircle2, Clock4, ChefHat, Bell, Search, Wifi, ShoppingCart } from 'lucide-react';
 import { toast } from 'sonner';
 import { IngredientOrdersTab } from './IngredientOrdersTab';
@@ -33,7 +34,12 @@ export function KitchenView() {
   const { products, currentUser, updateProduct, setProducts, orders, setOrders } = usePOS();
   // Kitchen / Juice Bar / Shawarma staff: only their station's inventory (their tickets print).
   const myStation = ({ kitchen: 'kitchen', juice: 'juice', shawarma: 'shawarma' } as Record<string, string>)[currentUser?.role ?? ''];
-  const [tab, setTab]             = useState<'orders' | 'products' | 'order-request'>(myStation ? 'products' : 'orders');
+  // The tickets board: not for station staff (their tickets print), nor when the super admin turned it off for the branch.
+  const { hasFeature } = useBranch();
+  const showTickets = !myStation && hasFeature('kitchen');
+  const [pickedTab, setTab]       = useState<'orders' | 'products' | 'order-request'>(showTickets ? 'orders' : 'products');
+  // Branch features load after the first render: never stay on a hidden Tickets tab.
+  const tab = pickedTab === 'orders' && !showTickets ? 'products' : pickedTab;
   const [newAlert, setNewAlert]   = useState(false);
   const [inventorySearch, setInventorySearch] = useState('');
   const [pickedStation, setStation] = useState(savedStation);
@@ -93,7 +99,7 @@ export function KitchenView() {
         });
       }
     }
-    if (added && !myStation) {   // station staff get printed tickets, no screen beep
+    if (added && showTickets) {   // no beep without the tickets board (station staff get printed tickets)
       setNewAlert(true);
       new Audio('/notification.mp3').play().catch(() => {});
       setTimeout(() => setNewAlert(false), 5000);
@@ -184,7 +190,7 @@ export function KitchenView() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-4 max-w-full">
-          {newAlert && !myStation && (
+          {newAlert && showTickets && (
             <div className="flex items-center gap-2 bg-orange-700 text-white px-4 sm:px-6 py-2.5 rounded-full font-black text-sm whitespace-nowrap motion-safe:animate-bounce shadow-lg shadow-orange-500/30">
               <Bell className="size-4" /> NEW ORDER
             </div>
@@ -198,7 +204,7 @@ export function KitchenView() {
             </select>
           </label>}
           <div className="flex max-w-full overflow-x-auto no-scrollbar bg-[#0B0E14] rounded-2xl p-1.5 border border-white/[0.06]">
-            {!myStation && <button onClick={() => setTab('orders')}
+            {showTickets && <button onClick={() => setTab('orders')}
               className={`min-h-11 shrink-0 whitespace-nowrap px-3 sm:px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${tab === 'orders' ? 'bg-orange-700 text-white shadow-lg' : 'text-gray-400 hover:text-white'}`}>
               Tickets ({tickets.length})
             </button>}

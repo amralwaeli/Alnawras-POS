@@ -265,6 +265,8 @@ export interface BranchFeatures {
   groupOrdering: boolean;
   reports: boolean;
   accounting: boolean;
+  /** The kitchen tickets tab (KDS board) on the Kitchen page: tickets still print when it's off. */
+  kitchen: boolean;
 }
 
 export type BranchFeatureKey = keyof BranchFeatures;
@@ -272,6 +274,7 @@ export type BranchFeatureKey = keyof BranchFeatures;
 export const ALL_FEATURES_ON: BranchFeatures = {
   loyalty: true, workforce: true, biometrics: true, invoices: true,
   pickup: true, groupOrdering: true, reports: true, accounting: true,
+  kitchen: true,
 };
 
 /** Human labels for the super-admin feature toggles. */
@@ -284,6 +287,7 @@ export const FEATURE_LABELS: Record<BranchFeatureKey, string> = {
   groupOrdering: 'Group QR Ordering',
   reports: 'Reports',
   accounting: 'Accounting',
+  kitchen: 'Kitchen Tickets Screen',
 };
 
 export interface Organization {

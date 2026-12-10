@@ -5,6 +5,7 @@ import { downloadCsv } from '../../../lib/csv';
 import { friendlyError } from '../../../lib/errors';
 import { ReportsController } from '../../controllers/ReportsController';
 import { usePeriod, PeriodPicker } from './period';
+import { formatDateTime } from '../../../lib/date';
 
 /** The detailed report sections (migration 0047), one tab each, sharing this loader. */
 function useDetail(branchId: string) {
@@ -25,7 +26,7 @@ function useDetail(branchId: string) {
   return { p, data, loading, error };
 }
 
-const day = (s: string) => new Date(s).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true });
+const day = formatDateTime;
 const where = (r: any) => r.type === 'takeaway' ? `Takeaway${r.bill ? ` #${r.bill}` : ''}` : r.type === 'pickup' ? `Pickup${r.bill ? ` #${r.bill}` : ''}` : `Table ${r.table}`;
 const stamp = () => new Date().toISOString().slice(0, 10);
 

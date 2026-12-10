@@ -18,8 +18,9 @@ import { useBranch } from '../../context/BranchContext';
 import { LoyaltyController } from '../../controllers/LoyaltyController';
 import { SettingsController } from '../../controllers/SettingsController';
 import type { Customer, LoyaltyTransaction, LoyaltySettings } from '../../models/types';
-import { fmt } from '../../../lib/currency';
+import { fmt, CURRENCY } from '../../../lib/currency';
 import { friendlyError } from '../../../lib/errors';
+import { formatDateTime } from '../../../lib/date';
 
 // ── Customer Form Dialog ──────────────────────────────────────────────────────
 function CustomerDialog({
@@ -83,7 +84,7 @@ function CustomerDialog({
           <div>
             <Label>Phone Number *</Label>
             <Input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+1 555 000 0000" disabled={!!customer} required />
-            {customer && <p className="text-xs text-gray-400 mt-1">Phone cannot be changed after creation</p>}
+            {customer && <p className="text-xs text-gray-500 mt-1">Phone cannot be changed after creation</p>}
           </div>
           <div>
             <Label>Email (optional)</Label>
@@ -201,7 +202,7 @@ function CustomerDetail({
           <div className="text-center">
             <p className="text-lg sm:text-2xl font-bold text-amber-600 break-words">{customer.pointsBalance}</p>
             <p className="text-xs text-gray-500">{settings.pointsLabel}</p>
-            <p className="text-xs text-gray-400 break-words">≈ {fmt(Number(pointsValue))}</p>
+            <p className="text-xs text-gray-500 break-words">≈ {fmt(Number(pointsValue))}</p>
           </div>
           <div className="text-center">
             <p className="text-lg sm:text-2xl font-bold text-gray-800">{customer.totalVisits}</p>
@@ -223,10 +224,10 @@ function CustomerDetail({
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4">
-          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Transaction History</p>
-          {loading && <p className="text-sm text-gray-400 text-center py-4">Loading…</p>}
+          <p className="field-label uppercase mb-3">Transaction History</p>
+          {loading && <p className="text-sm text-gray-500 text-center py-4">Loading…</p>}
           {!loading && transactions.length === 0 && (
-            <p className="text-sm text-gray-400 text-center py-4">No transactions yet</p>
+            <p className="text-sm text-gray-500 text-center py-4">No transactions yet</p>
           )}
           <div className="space-y-2">
             {transactions.map(tx => (
@@ -236,7 +237,7 @@ function CustomerDetail({
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm truncate" dir="auto">{tx.description}</p>
-                  <p className="text-xs text-gray-400">{new Date(tx.createdAt).toLocaleString()}</p>
+                  <p className="text-xs text-gray-500">{formatDateTime(tx.createdAt)}</p>
                 </div>
                 <span className={`shrink-0 whitespace-nowrap text-sm font-bold ${tx.points > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
                   {tx.points > 0 ? '+' : ''}{tx.points}
@@ -272,7 +273,6 @@ function SettingsPanel() {
   };
 
   const dollarValue = (1 / settings.redemptionRate).toFixed(3);
-  const minDollar = (settings.minimumRedemption / settings.redemptionRate).toFixed(2);
 
   return (
     <div className="max-w-lg space-y-6">
@@ -280,7 +280,7 @@ function SettingsPanel() {
         <label className="flex items-center gap-3 cursor-pointer w-full">
           <div className="relative">
             <input type="checkbox" className="sr-only" checked={settings.enabled} onChange={e => setSettings(p => ({ ...p, enabled: e.target.checked }))} />
-            <div className={`w-11 h-6 rounded-full transition-colors ${settings.enabled ? 'bg-amber-500' : 'bg-gray-300'}`} />
+            <div className={`w-11 h-6 rounded-full transition-colors ${settings.enabled ? 'bg-orange-700' : 'bg-gray-300'}`} />
             <div className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${settings.enabled ? 'translate-x-5' : ''}`} />
           </div>
           <div>
@@ -293,28 +293,28 @@ function SettingsPanel() {
       <div>
         <Label>Points Label</Label>
         <Input value={settings.pointsLabel} onChange={e => setSettings(p => ({ ...p, pointsLabel: e.target.value }))} placeholder="Points, Stars, Coins…" className="mt-1" />
-        <p className="text-xs text-gray-400 mt-1">What to call the currency in the UI</p>
+        <p className="text-xs text-gray-500 mt-1">What to call the currency in the UI</p>
       </div>
 
       <div>
-        <Label>Points Earned per RM 1 Spent</Label>
+        <Label>Points Earned per {CURRENCY} 1 Spent</Label>
         <Input type="number" min="0.1" step="0.1" value={settings.pointsPerDollar} onChange={e => setSettings(p => ({ ...p, pointsPerDollar: parseFloat(e.target.value) || 1 }))} className="mt-1" />
-        <p className="text-xs text-gray-400 mt-1">Customer earns {settings.pointsPerDollar} {settings.pointsLabel.toLowerCase()} for every RM 1 spent</p>
+        <p className="text-xs text-gray-500 mt-1">Customer earns {settings.pointsPerDollar} {settings.pointsLabel.toLowerCase()} for every {CURRENCY} 1 spent</p>
       </div>
 
       <div>
-        <Label>{settings.pointsLabel} Needed for RM 1 Discount</Label>
+        <Label>{settings.pointsLabel} Needed for {CURRENCY} 1 Discount</Label>
         <Input type="number" min="1" step="1" value={settings.redemptionRate} onChange={e => setSettings(p => ({ ...p, redemptionRate: parseInt(e.target.value) || 100 }))} className="mt-1" />
-        <p className="text-xs text-gray-400 mt-1">{settings.redemptionRate} {settings.pointsLabel.toLowerCase()} = RM 1 discount (1 point ≈ RM {dollarValue})</p>
+        <p className="text-xs text-gray-500 mt-1">{settings.redemptionRate} {settings.pointsLabel.toLowerCase()} = {CURRENCY} 1 discount (1 point ≈ {CURRENCY} {dollarValue})</p>
       </div>
 
       <div>
         <Label>Minimum {settings.pointsLabel} to Redeem</Label>
         <Input type="number" min="0" step="10" value={settings.minimumRedemption} onChange={e => setSettings(p => ({ ...p, minimumRedemption: parseInt(e.target.value) || 0 }))} className="mt-1" />
-        <p className="text-xs text-gray-400 mt-1">Customer needs at least {settings.minimumRedemption} {settings.pointsLabel.toLowerCase()} (≈ RM {minDollar}) to redeem</p>
+        <p className="text-xs text-gray-500 mt-1">Customer needs at least {settings.minimumRedemption} {settings.pointsLabel.toLowerCase()} (≈ {fmt(settings.minimumRedemption / settings.redemptionRate)}) to redeem</p>
       </div>
 
-      <Button onClick={save} className={saved ? 'bg-emerald-600 hover:bg-emerald-700' : ''}>
+      <Button onClick={save} className={saved ? 'bg-emerald-700 hover:bg-emerald-800' : ''}>
         {saved ? '✓ Saved' : 'Save Settings'}
       </Button>
     </div>
@@ -430,7 +430,7 @@ export function LoyaltyManagementView() {
 
           {/* Customer List */}
           {loading ? (
-            <div className="text-center py-12 text-gray-400">Loading customers…</div>
+            <div className="text-center py-12 text-gray-500">Loading customers…</div>
           ) : filtered.length === 0 ? (
             <div className="text-center py-16">
               <Gift className="size-12 text-gray-300 mx-auto mb-3" />
@@ -454,7 +454,7 @@ export function LoyaltyManagementView() {
                     <tr key={c.id} className="border-b last:border-0 hover:bg-gray-50 cursor-pointer" onClick={() => setDetailCustomer(c)}>
                       <td className="px-4 py-3">
                         <p className="font-medium break-words" dir="auto">{c.name}</p>
-                        <p className="text-xs text-gray-400">{c.phone}</p>
+                        <p className="text-xs text-gray-500">{c.phone}</p>
                       </td>
                       <td className="px-4 py-3 text-right">
                         <span className="font-bold text-amber-600">{c.pointsBalance.toLocaleString()}</span>
@@ -465,21 +465,21 @@ export function LoyaltyManagementView() {
                         <div className="flex items-center justify-end gap-1" onClick={e => e.stopPropagation()}>
                           <button
                             onClick={() => { setAdjustingCustomer(c); }}
-                            className="p-2 rounded-lg text-gray-400 hover:text-amber-600 hover:bg-amber-50"
+                            className="p-2 rounded-lg text-gray-500 hover:text-amber-600 hover:bg-amber-50"
                             title="Adjust points" aria-label="Adjust points"
                           >
                             <RotateCcw className="size-3.5" />
                           </button>
                           <button
                             onClick={() => setEditingCustomer(c)}
-                            className="p-2 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50"
+                            className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50"
                             title="Edit" aria-label="Edit"
                           >
                             <Edit2 className="size-3.5" />
                           </button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
-                              <button className="p-2 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50" title="Delete" aria-label="Delete">
+                              <button className="p-2 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50" title="Delete" aria-label="Delete">
                                 <Trash2 className="size-3.5" />
                               </button>
                             </AlertDialogTrigger>

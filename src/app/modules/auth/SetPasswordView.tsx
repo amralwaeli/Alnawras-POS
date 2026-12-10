@@ -13,7 +13,7 @@ function Shell({ children }: { children: ReactNode }) {
         <div className="flex flex-col items-center mb-6 sm:mb-10">
           <img src={`${import.meta.env.BASE_URL}smartpos-icon.svg`} alt="" className="size-14 rounded-[22px] shadow-xl shadow-orange-500/20 mb-4" />
           <p className="font-black text-white text-2xl tracking-tight">Smart<span className="text-orange-500">Pos</span></p>
-          <p className="text-[10px] text-orange-500 font-bold uppercase tracking-[0.2em] mt-1">Set Your Password</p>
+          <p className="text-xs text-orange-500 font-bold uppercase tracking-[0.2em] mt-1">Set Your Password</p>
         </div>
         {children}
       </div>
@@ -66,7 +66,7 @@ export function SetPasswordView() {
           <CheckCircle2 className="size-10 text-emerald-400 mx-auto" />
           <p className="text-sm text-gray-200">Your password is set. You can now sign in with your email and new password.</p>
           <button onClick={() => { window.location.hash = '#/'; }}
-            className="w-full py-3 bg-orange-500 text-white rounded-xl font-bold text-sm uppercase tracking-widest hover:bg-orange-600 transition-colors">
+            className="w-full py-3 bg-orange-700 text-white rounded-xl font-bold text-sm uppercase tracking-widest hover:bg-orange-800 transition-colors">
             Go to sign in
           </button>
         </div>
@@ -77,24 +77,24 @@ export function SetPasswordView() {
   return (
     <Shell>
       <form onSubmit={submit} className="bg-[#161B22] border border-gray-800 rounded-2xl p-5 sm:p-6 space-y-4">
-        <p className="text-center text-gray-500 text-xs font-medium">Choose a password for your account.</p>
+        <p className="text-center text-gray-400 text-xs font-medium">Choose a password for your account.</p>
         {error && (
           <div className="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">
             <p className="text-center text-red-400 text-xs font-bold uppercase tracking-wider break-words">{error}</p>
           </div>
         )}
         <div>
-          <label className="block text-[10px] font-bold text-gray-400 mb-1.5 uppercase tracking-widest">New Password</label>
+          <label className="block text-xs font-bold text-gray-400 mb-1.5 uppercase tracking-widest">New Password</label>
           <input type="password" value={password} onChange={e => setPassword(e.target.value)} autoFocus autoComplete="new-password"
-            className="w-full px-4 py-3 bg-gray-800/40 border border-gray-800 rounded-xl text-white text-sm focus:outline-none focus:border-orange-500 transition-colors" placeholder="••••••••" />
+            className="w-full px-4 py-3 bg-gray-800/40 border border-gray-500 rounded-xl text-white text-sm focus:outline-none focus:border-orange-500 transition-colors" placeholder="••••••••" />
         </div>
         <div>
-          <label className="block text-[10px] font-bold text-gray-400 mb-1.5 uppercase tracking-widest">Confirm Password</label>
+          <label className="block text-xs font-bold text-gray-400 mb-1.5 uppercase tracking-widest">Confirm Password</label>
           <input type="password" value={confirm} onChange={e => setConfirm(e.target.value)} autoComplete="new-password"
-            className="w-full px-4 py-3 bg-gray-800/40 border border-gray-800 rounded-xl text-white text-sm focus:outline-none focus:border-orange-500 transition-colors" placeholder="••••••••" />
+            className="w-full px-4 py-3 bg-gray-800/40 border border-gray-500 rounded-xl text-white text-sm focus:outline-none focus:border-orange-500 transition-colors" placeholder="••••••••" />
         </div>
         <button type="submit" disabled={loading || !password || !confirm}
-          className="w-full py-3 bg-orange-500 text-white rounded-xl font-bold text-sm uppercase tracking-widest hover:bg-orange-600 active:scale-[0.99] transition-all disabled:opacity-50 flex items-center justify-center gap-2">
+          className="w-full py-3 bg-orange-700 text-white rounded-xl font-bold text-sm uppercase tracking-widest hover:bg-orange-800 active:scale-[0.99] transition-all disabled:opacity-50 disabled:bg-gray-400 flex items-center justify-center gap-2">
           {loading ? <Loader2 className="size-4 animate-spin" /> : <Lock className="size-4" />} Set Password
         </button>
       </form>

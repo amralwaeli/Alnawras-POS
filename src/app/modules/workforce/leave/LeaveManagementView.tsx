@@ -124,7 +124,7 @@ export function LeaveManagementView() {
           {canRecord && (
             <button
               onClick={() => setShowRecord(true)}
-              className="flex items-center gap-2 px-4 py-2 min-h-11 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium transition-colors"
+              className="flex items-center gap-2 px-4 py-2 min-h-11 bg-orange-700 hover:bg-orange-800 text-white rounded-lg text-sm font-medium transition-colors"
             >
               <Plus className="size-4" />
               Record day off
@@ -153,11 +153,11 @@ export function LeaveManagementView() {
             value={month}
             onChange={e => setMonth(e.target.value)}
             aria-label="Month"
-            className="min-h-11 px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white"
+            className="min-h-11 px-3 py-2 border border-input rounded-lg text-sm bg-white"
           />
         </div>
         {employees.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-gray-400 text-center">No active employees</p>
+          <p className="px-4 py-6 text-sm text-gray-500 text-center">No active employees</p>
         ) : (
           <ul className="divide-y divide-gray-100">
             {employees.map(emp => {
@@ -197,7 +197,7 @@ export function LeaveManagementView() {
             </div>
             <div>
               <p className="text-2xl font-bold text-gray-900">{pending}</p>
-              <p className="text-xs text-gray-500 uppercase tracking-wide truncate">Pending</p>
+              <p className="field-label uppercase truncate">Pending</p>
             </div>
           </div>
         </div>
@@ -208,7 +208,7 @@ export function LeaveManagementView() {
             </div>
             <div>
               <p className="text-2xl font-bold text-gray-900">{approved}</p>
-              <p className="text-xs text-gray-500 uppercase tracking-wide truncate">Approved</p>
+              <p className="field-label uppercase truncate">Approved</p>
             </div>
           </div>
         </div>
@@ -219,7 +219,7 @@ export function LeaveManagementView() {
             </div>
             <div>
               <p className="text-2xl font-bold text-gray-900">{rejected}</p>
-              <p className="text-xs text-gray-500 uppercase tracking-wide truncate">Rejected</p>
+              <p className="field-label uppercase truncate">Rejected</p>
             </div>
           </div>
         </div>
@@ -254,7 +254,7 @@ export function LeaveManagementView() {
             <div className="w-6 h-6 border-2 border-amber-600 border-t-transparent rounded-full animate-spin" />
           </div>
         ) : displayed.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-gray-400">
+          <div className="flex flex-col items-center justify-center py-16 text-gray-500">
             <CalendarOff className="size-10 mb-3" />
             <p className="font-medium">No leave requests found</p>
           </div>
@@ -304,7 +304,7 @@ export function LeaveManagementView() {
                             <button
                               onClick={() => handleReview(req.id, 'approved')}
                               disabled={actionLoading === req.id + 'approved'}
-                              className="px-3 py-1 pointer-coarse:py-3 bg-green-600 hover:bg-green-700 text-white text-xs font-medium rounded-lg transition-colors disabled:opacity-50"
+                              className="px-3 py-1 pointer-coarse:py-3 bg-green-700 hover:bg-green-800 text-white text-xs font-medium rounded-lg transition-colors disabled:opacity-50"
                             >
                               {actionLoading === req.id + 'approved' ? '…' : 'Approve'}
                             </button>
@@ -317,7 +317,7 @@ export function LeaveManagementView() {
                             </button>
                           </div>
                         ) : (
-                          <span dir="auto" className="text-xs text-gray-400">
+                          <span dir="auto" className="text-xs text-gray-500">
                             {req.reviewedBy ? `by ${req.reviewedBy}` : '—'}
                           </span>
                         )}
@@ -399,7 +399,7 @@ function RecordDayOffModal({ employees, branchId, recordedBy, onClose, onSaved }
 
         <div className="flex gap-2 justify-end">
           <button onClick={onClose} className="px-4 py-2 min-h-11 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
-          <button onClick={save} disabled={saving} className="px-4 py-2 min-h-11 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium disabled:opacity-50">
+          <button onClick={save} disabled={saving} className="px-4 py-2 min-h-11 bg-orange-700 hover:bg-orange-800 text-white rounded-lg text-sm font-medium disabled:opacity-50 disabled:bg-gray-400">
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>

@@ -103,7 +103,7 @@ function FingerprintEnrollModal({
             <>
               <p className="text-sm text-gray-600">Connect a fingerprint scanner or use demo mode to enroll.</p>
               <button onClick={connect}
-                className="w-full py-3 bg-amber-500 text-white rounded-xl font-medium hover:bg-amber-600 transition-colors">
+                className="w-full py-3 bg-orange-700 text-white rounded-xl font-medium hover:bg-orange-800 transition-colors">
                 Connect Scanner / Demo Mode
               </button>
             </>
@@ -115,7 +115,7 @@ function FingerprintEnrollModal({
                 Scan {scanCount + 1} of {REQUIRED} — {deviceName && `(${deviceName})`}
               </p>
               <button onClick={doScan}
-                className="w-full py-3 bg-amber-500 text-white rounded-xl font-medium hover:bg-amber-600 transition-colors">
+                className="w-full py-3 bg-orange-700 text-white rounded-xl font-medium hover:bg-orange-800 transition-colors">
                 Scan Finger
               </button>
             </>
@@ -125,7 +125,7 @@ function FingerprintEnrollModal({
             <>
               <p className="text-sm text-gray-600">All {REQUIRED} scans captured. Quality: <strong>{quality}%</strong></p>
               <button onClick={save}
-                className="w-full py-3 bg-emerald-500 text-white rounded-xl font-medium hover:bg-emerald-600 transition-colors">
+                className="w-full py-3 bg-emerald-700 text-white rounded-xl font-medium hover:bg-emerald-800 transition-colors">
                 Save Enrollment
               </button>
             </>
@@ -203,7 +203,7 @@ export function BiometricsView() {
           href="#/fingerprint-checkin"
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-2 px-4 py-2.5 min-h-11 bg-amber-500 text-white text-sm font-medium rounded-xl hover:bg-amber-600 transition-colors"
+          className="flex items-center gap-2 px-4 py-2.5 min-h-11 bg-orange-700 text-white text-sm font-medium rounded-xl hover:bg-orange-800 transition-colors"
         >
           <ExternalLink className="size-4" /> Open Kiosk
         </a>
@@ -217,7 +217,7 @@ export function BiometricsView() {
         ].map(s => (
           <div key={s.label} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 min-w-0">
             <div className="flex items-center justify-between gap-2 mb-3">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wide min-w-0">{s.label}</p>
+              <p className="field-label uppercase min-w-0">{s.label}</p>
               <div className={`size-9 shrink-0 rounded-xl flex items-center justify-center ${s.color}`}>
                 <s.icon className="size-4" />
               </div>
@@ -236,7 +236,7 @@ export function BiometricsView() {
           value={search}
           onChange={e => setSearch(e.target.value)}
           placeholder="Search employees…"
-          className="w-full min-h-11 pl-9 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+          className="w-full min-h-11 pl-9 pr-3 py-2.5 border border-input rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-ring"
         />
       </div>
 
@@ -257,7 +257,7 @@ export function BiometricsView() {
                 </div>
                 <div className="flex-1 min-w-[9rem]">
                   <p dir="auto" className="text-sm font-medium text-gray-900 break-words">{emp.fullName}</p>
-                  <p className="text-xs text-gray-400 break-words">{emp.employeeNumber ?? emp.employeeId} · {emp.role}</p>
+                  <p className="text-xs text-gray-500 break-words">{emp.employeeNumber ?? emp.employeeId} · {emp.role}</p>
                 </div>
                 <div className="flex items-center gap-2 ml-auto">
                   {emp.hasFingerprint ? (
@@ -271,7 +271,7 @@ export function BiometricsView() {
                       </button>
                       <button
                         onClick={() => handleDeleteFP(emp)}
-                        className="p-1.5 pointer-coarse:p-3 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                        className="p-1.5 pointer-coarse:p-3 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
                         title="Remove fingerprint"
                       >
                         <XCircle className="size-4" />
@@ -289,7 +289,7 @@ export function BiometricsView() {
               </div>
             ))}
             {filtered.length === 0 && (
-              <div className="py-12 text-center text-sm text-gray-400">No employees found.</div>
+              <div className="py-12 text-center text-sm text-gray-500">No employees found.</div>
             )}
           </div>
         )}

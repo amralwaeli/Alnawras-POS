@@ -31,6 +31,7 @@ import { friendlyError } from '../../../lib/errors';
 import { isNativeApp } from '../../../lib/platform';
 import { choicesText } from '../../models/modifierLines';
 import { takeawaySuffix } from '../../models/takeawayLines';
+import { formatTime } from '../../../lib/date';
 
 const NO_RECEIPT_PRINTER = 'No receipt printer set up — add one in Printers (station: Receipts)';
 
@@ -225,10 +226,10 @@ export function printReceipt(order: any, paymentSummary: string, billNo: string,
       ${rows}
       <div class="divider"></div>
       <div class="totals">
-        <div class="totals-line"><span>${escapeHtml(settings.subtotalLabel)}</span><span>${CURRENCY} ${totals.subtotal.toFixed(2)}</span></div>
-        <div class="totals-line"><span>${escapeHtml(settings.discountLabel)}</span><span>${CURRENCY} ${totals.discount.toFixed(2)}</span></div>
-        <div class="totals-line"><span>${escapeHtml(settings.taxLabel)}</span><span>${CURRENCY} ${totals.tax.toFixed(2)}</span></div>
-        <div class="totals-line grand-total"><span>${escapeHtml(settings.totalLabel)}</span><span>${CURRENCY} ${totals.total.toFixed(2)}</span></div>
+        <div class="totals-line"><span>${escapeHtml(settings.subtotalLabel)}</span><span>${fmt(totals.subtotal)}</span></div>
+        <div class="totals-line"><span>${escapeHtml(settings.discountLabel)}</span><span>${fmt(totals.discount)}</span></div>
+        <div class="totals-line"><span>${escapeHtml(settings.taxLabel)}</span><span>${fmt(totals.tax)}</span></div>
+        <div class="totals-line grand-total"><span>${escapeHtml(settings.totalLabel)}</span><span>${fmt(totals.total)}</span></div>
       </div>
       <div class="payment">Payment: ${escapeHtml(paymentSummary)}</div>
       <div class="divider"></div>
@@ -313,12 +314,12 @@ function CustomerPanel({ branchId, loyaltyDiscount, onCustomerChange, onRedempti
                 value={phone}
                 onChange={e => setPhone(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && search()}
-                className="flex-1 text-sm border rounded-lg px-3 py-2 focus:outline-none focus:border-amber-400"
+                className="flex-1 text-sm border rounded-lg px-3 py-2 focus:outline-none focus:border-ring"
               />
               <button
                 onClick={search}
                 disabled={searching || !phone.trim()}
-                className="px-3 py-2 bg-amber-500 text-white rounded-lg text-xs font-medium hover:bg-amber-600 disabled:opacity-40 flex items-center gap-1"
+                className="px-3 py-2 bg-orange-700 text-white rounded-lg text-xs font-medium hover:bg-orange-800 disabled:opacity-40 disabled:bg-gray-400 flex items-center gap-1"
               >
                 <Search className="size-3.5" />
                 {searching ? '…' : 'Find'}
@@ -332,11 +333,11 @@ function CustomerPanel({ branchId, loyaltyDiscount, onCustomerChange, onRedempti
                 placeholder="Customer name"
                 value={newName}
                 onChange={e => setNewName(e.target.value)}
-                className="w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus:border-amber-400"
+                className="w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus:border-ring"
               />
               <div className="flex gap-2">
                 <button onClick={() => setAddMode(false)} className="flex-1 py-2 text-xs text-gray-600 border rounded-lg hover:bg-gray-50">Back</button>
-                <button onClick={addNew} disabled={searching || !newName.trim()} className="flex-1 py-2 text-xs bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-40">
+                <button onClick={addNew} disabled={searching || !newName.trim()} className="flex-1 py-2 text-xs bg-orange-700 text-white rounded-lg hover:bg-orange-800 disabled:opacity-40 disabled:bg-gray-400">
                   {searching ? 'Adding…' : 'Add & Link'}
                 </button>
               </div>
@@ -350,10 +351,10 @@ function CustomerPanel({ branchId, loyaltyDiscount, onCustomerChange, onRedempti
               <UserCheck className="size-4 text-emerald-500" />
               <div className="min-w-0">
                 <p className="text-sm font-semibold break-words" dir="auto">{linkedCustomer.name}</p>
-                <p className="text-xs text-gray-400">{linkedCustomer.phone}</p>
+                <p className="text-xs text-gray-500">{linkedCustomer.phone}</p>
               </div>
             </div>
-            <button onClick={unlink} className="text-xs text-gray-400 hover:text-red-500 px-2 py-1 rounded">Unlink</button>
+            <button onClick={unlink} className="text-xs text-gray-500 hover:text-red-500 px-2 py-1 rounded">Unlink</button>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 rounded-lg px-3 py-2">
             <div className="flex items-center gap-1.5">
@@ -367,17 +368,17 @@ function CustomerPanel({ branchId, loyaltyDiscount, onCustomerChange, onRedempti
                   parseFloat((maxPoints / settings.redemptionRate).toFixed(2)),
                   maxPoints
                 )}
-                className="text-xs bg-amber-500 text-white px-2.5 py-1 rounded-lg hover:bg-amber-600"
+                className="text-xs bg-orange-700 text-white px-2.5 py-1 rounded-lg hover:bg-orange-800"
               >
                 Redeem All
               </button>
             ) : loyaltyDiscount > 0 ? (
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-emerald-600">−{fmt(loyaltyDiscount)} applied</span>
-                <button onClick={() => onRedemptionChange(0, 0)} className="text-xs text-gray-400 hover:text-red-500">✕</button>
+                <button onClick={() => onRedemptionChange(0, 0)} className="text-xs text-gray-500 hover:text-red-500">✕</button>
               </div>
             ) : (
-              <span className="text-xs text-gray-400">Need {settings.minimumRedemption} to redeem</span>
+              <span className="text-xs text-gray-500">Need {settings.minimumRedemption} to redeem</span>
             )}
           </div>
         </div>
@@ -396,7 +397,7 @@ function CashChangeRow({ total, value, onChange }: { total: number; value: strin
       <div className="flex-1 min-w-0">
         <p className="text-xs text-emerald-700 mb-1 font-medium">Cash received</p>
         <div className="relative">
-          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">{CURRENCY}</span>
+          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-500">{CURRENCY}</span>
           <input type="number" min={total} step="0.50" placeholder={total.toFixed(2)} value={value}
             onChange={e => onChange(e.target.value)}
             className="w-full pl-9 pr-2 py-2 text-sm border border-emerald-200 rounded-lg bg-white focus:outline-none focus:border-emerald-400" />
@@ -958,7 +959,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
           <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-4 border-b">
             <div className="min-w-0">
               <h2 className="font-bold text-lg">{guestOnly ? 'Guest Paid' : 'Payment Completed'}</h2>
-              <p className="text-xs text-gray-400 mt-0.5 break-all">{guestOnly ? guestReceipt!.summary : `Bill #${lastBillNo}`}</p>
+              <p className="text-xs text-gray-500 mt-0.5 break-all">{guestOnly ? guestReceipt!.summary : `Bill #${lastBillNo}`}</p>
             </div>
             <button onClick={closePrompt} aria-label="Close" className="p-3 -mr-1 shrink-0 rounded-xl hover:bg-gray-100"><X className="size-5" /></button>
           </div>
@@ -975,14 +976,14 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
             {guestReceipt && (
               // Back to the split screen only once it printed (else retry or Skip); the last guest stays here for the full bill.
               <button onClick={async () => { if (await reprintReceipt(guestReceipt) && guestOnly) setGuestReceipt(null); }}
-                className="w-full py-3 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2">
+                className="w-full py-3 bg-emerald-700 text-white rounded-xl font-semibold hover:bg-emerald-800 transition-colors flex items-center justify-center gap-2">
                 <Printer className="size-5" />
                 {guestOnly ? 'Print Receipt' : "Print this guest's receipt"}
               </button>
             )}
             {showPrint && (
               <button onClick={() => { void reprintReceipt(); onClose(); }}
-                className={`w-full py-3 rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 ${guestReceipt ? 'border-2 border-emerald-600 text-emerald-700 hover:bg-emerald-50' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
+                className={`w-full py-3 rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 ${guestReceipt ? 'border-2 border-emerald-600 text-emerald-700 hover:bg-emerald-50' : 'bg-emerald-700 text-white hover:bg-emerald-800'}`}>
                 <svg xmlns="http://www.w3.org/2000/svg" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
                 {guestReceipt ? 'Print full bill' : lanPrinted ? 'Print again' : 'Print Receipt'}
               </button>
@@ -1021,10 +1022,10 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
               <div className="min-w-0">
                 <h2 className="font-bold text-lg truncate">{getOrderType(order) === 'takeaway' ? 'Takeaway Order' : getOrderType(order) === 'pickup' ? 'Pickup Order' : `Table ${order.tableNumber}`}</h2>
                 {order.mergedLabel && <p className="text-xs font-bold text-violet-700 break-words">{order.mergedLabel}</p>}
-                <p className="text-xs text-gray-400 flex items-center gap-1 mt-0.5">
+                <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5">
                   <Clock className="size-3" />
                   {order.billNumber ? `Bill #${order.billNumber} • ` : ''}
-                  {order.createdAt ? new Date(order.createdAt).toLocaleTimeString() : '—'}
+                  {formatTime(order.createdAt)}
                 </p>
               </div>
               <button onClick={onClose} aria-label="Close" className="p-3 -mr-1 shrink-0 rounded-xl hover:bg-gray-100"><X className="size-5" /></button>
@@ -1033,7 +1034,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
             <div className="px-4 sm:px-6 py-4 space-y-2">
               {billItems.length === 0 ? (
-                <p className="text-center text-gray-400 py-8">No items in this order</p>
+                <p className="text-center text-gray-500 py-8">No items in this order</p>
               ) : billItems.map((item: any) => {
                 const isPaid = item.status !== 'cancelled' && (item.paid || paidItemIds.has(item.id));
                 return (
@@ -1043,7 +1044,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                     {Array.isArray(item.modifiers) && item.modifiers.length > 0 && (
                       <p className="text-xs text-gray-500 truncate" dir="auto">{choicesText(item.modifiers)}</p>
                     )}
-                    <p className="text-xs text-gray-400 truncate">by {item.addedByName || item.added_by_name}</p>
+                    <p className="text-xs text-gray-500 truncate">by {item.addedByName || item.added_by_name}</p>
                   </div>
                   <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
                     {isPaid ? (
@@ -1113,7 +1114,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                     <div className="flex flex-wrap items-center gap-2">
                       <input value={customValue} onChange={e => setCustomValue(e.target.value)} inputMode="decimal" placeholder="0"
                         aria-label="Discount amount" disabled={appliedPresetId === 'custom'}
-                        className="w-24 min-h-10 px-3 rounded-xl border-2 border-gray-200 text-sm focus:outline-none focus:border-emerald-500 disabled:bg-gray-50" />
+                        className="w-24 min-h-10 px-3 rounded-xl border-2 border-input text-sm focus:outline-none focus:border-emerald-500 disabled:bg-gray-50" />
                       <div className="flex rounded-xl border-2 border-gray-200 overflow-hidden" role="radiogroup" aria-label="Discount type">
                         {(['fixed', 'percentage'] as const).map(t => (
                           <button key={t} type="button" role="radio" aria-checked={customType === t} disabled={appliedPresetId === 'custom'}
@@ -1136,7 +1137,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
 
                 <div className="flex flex-wrap items-center justify-between gap-x-2">
                   <p className="text-sm font-semibold text-gray-700">Payment Method</p>
-                  {lockedToSplit && <p className="text-[11px] font-semibold text-pink-600">Partially paid — continue by item</p>}
+                  {lockedToSplit && <p className="text-xs font-semibold text-pink-600">Partially paid — continue by item</p>}
                 </div>
                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                   <button onClick={() => setPaymentMode('cash')} disabled={lockedToSplit} className={`${methodBtn('cash', 'border-emerald-500 bg-emerald-50 text-emerald-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><Banknote className="size-4" />Cash</button>
@@ -1160,7 +1161,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                     </div>
                     <div>
                       <p className="text-xs font-bold text-violet-700 uppercase tracking-tight">Scan to Pay</p>
-                      <p className="text-[10px] text-violet-600/70 break-words">Dynamic QR generated for {fmt(totals.total)}</p>
+                      <p className="text-xs text-violet-600/70 break-words">Dynamic QR generated for {fmt(totals.total)}</p>
                     </div>
                   </div>
                 )}
@@ -1184,10 +1185,10 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                           ))}
                         </select>
                         <div className="flex-1 min-w-0 relative">
-                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">{CURRENCY}</span>
+                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-500">{CURRENCY}</span>
                           <input type="number" min="0" step="0.01" placeholder="0.00" value={entry.amount}
                             onChange={e => updateSplit(idx, 'amount', e.target.value)}
-                            className="w-full min-h-10 pl-9 pr-2 py-2 text-sm border border-orange-200 rounded-lg bg-white focus:outline-none focus:border-orange-400" disabled={processing} />
+                            className="w-full min-h-10 pl-9 pr-2 py-2 text-sm border border-orange-200 rounded-lg bg-white focus:outline-none focus:border-ring" disabled={processing} />
                         </div>
                         {splits.length > 1 && (
                           <button onClick={() => setSplits(prev => prev.filter((_, i) => i !== idx))} aria-label="Remove payment row" className="p-2.5 shrink-0 text-red-400 hover:bg-red-50 rounded-lg transition-colors">
@@ -1236,7 +1237,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                       <input value={newDebtPhone} onChange={e => setNewDebtPhone(e.target.value)} placeholder="Phone"
                         className="flex-1 min-w-0 sm:flex-none w-28 px-2 py-2 text-sm border border-amber-200 rounded-lg bg-white focus:outline-none" />
                       <button type="button" onClick={createDebtAccount}
-                        className="min-h-10 px-3 rounded-lg bg-amber-500 text-white text-xs font-semibold hover:bg-amber-600">Add</button>
+                        className="min-h-10 px-3 rounded-lg bg-orange-700 text-white text-xs font-semibold hover:bg-orange-800">Add</button>
                     </div>
                   </div>
                 )}
@@ -1300,7 +1301,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                         <div className="grid grid-cols-3 gap-1.5 pt-1">
                           {(['cash', 'card', 'qr'] as SimpleMethod[]).map(m => (
                             <button key={m} onClick={() => setSplitMethod(m)}
-                              className={`min-h-10 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                              className={`min-h-10 py-1.5 rounded-lg text-sm font-bold border transition-colors ${
                                 splitMethod === m ? 'bg-pink-600 border-pink-600 text-white' : 'bg-white border-pink-200 text-pink-700'
                               }`}>
                               {m === 'cash' ? 'Cash' : m === 'card' ? 'Card' : 'QR'}
@@ -1411,7 +1412,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                       ? (splitProcessing || splitSelected.size === 0)
                       : (processing || (paymentMode === 'mix' && !splitExact) || (usesAccount && !debtAccountId))
                   }
-                  className="flex-1 min-w-0 min-h-12 py-3 sm:py-4 px-3 bg-gray-900 text-white rounded-2xl font-bold hover:bg-black transition-all shadow-lg shadow-black/10 flex flex-wrap items-center justify-center gap-x-2 text-center disabled:opacity-50"
+                  className="flex-1 min-w-0 min-h-12 py-3 sm:py-4 px-3 bg-orange-700 text-white rounded-2xl font-bold hover:bg-orange-800 transition-all shadow-lg shadow-black/10 flex flex-wrap items-center justify-center gap-x-2 text-center disabled:opacity-50 disabled:bg-gray-400"
                 >
                   {paymentMode === 'split-items' ? (
                     splitProcessing ? (

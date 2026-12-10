@@ -8,6 +8,7 @@ import {
 } from '../../../models/performance';
 import { PerformanceController, PeriodRange, Reviewer } from '../../../controllers/PerformanceController';
 import { friendlyError } from '../../../../lib/errors';
+import { formatDateTime } from '../../../../lib/date';
 
 // ─── Period ────────────────────────────────────────────────────────────────────
 export type PeriodKey = 'this-month' | 'last-month' | 'last-30';
@@ -28,7 +29,7 @@ export function PeriodPicker({ value, onChange }: { value: PeriodKey; onChange: 
     <select
       value={value}
       onChange={e => onChange(e.target.value as PeriodKey)}
-      className="min-h-11 min-w-0 px-3 py-2 text-sm border border-gray-200 rounded-xl bg-white text-gray-700"
+      className="min-h-11 min-w-0 px-3 py-2 text-sm border border-input rounded-xl bg-white text-gray-700"
       aria-label="Period"
     >
       <option value="this-month">This month</option>
@@ -56,8 +57,7 @@ export function AdvisoryBanner() {
 
 // ─── Formatting ────────────────────────────────────────────────────────────────
 export const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%`);
-const fmtDateTime = (d: Date) =>
-  d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fmtDateTime = formatDateTime;
 
 export function formatMetric(o: PerformanceObservation): string | null {
   if (o.metricValue === undefined) return null;
@@ -125,7 +125,7 @@ export function ObservationList({
   };
 
   if (observations.length === 0) {
-    return <p className="text-sm text-gray-400 py-8 text-center">{emptyMessage}</p>;
+    return <p className="text-sm text-gray-500 py-8 text-center">{emptyMessage}</p>;
   }
 
   return (
@@ -141,14 +141,14 @@ export function ObservationList({
           <div key={o.id} className="border border-gray-100 rounded-xl p-3 sm:p-4 min-w-0">
             <div className="flex flex-wrap items-center gap-2 mb-2">
               <span className="text-sm font-semibold text-gray-900">{CATEGORY_LABELS[o.category]}</span>
-              <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${src.cls}`}>
+              <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${src.cls}`}>
                 {o.source === 'ai_cctv' && <Camera className="inline size-3 mr-1 -mt-0.5" />}{src.label}
               </span>
-              <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${STATUS_BADGE[o.reviewStatus]}`}>
+              <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_BADGE[o.reviewStatus]}`}>
                 {o.reviewStatus}
               </span>
               {metric && <span className="text-xs font-medium text-gray-700">{metric}</span>}
-              <span className="text-xs text-gray-400 ml-auto whitespace-nowrap">{fmtDateTime(o.observedAt)}</span>
+              <span className="text-xs text-gray-500 ml-auto whitespace-nowrap">{fmtDateTime(o.observedAt)}</span>
             </div>
             <p dir="auto" className="text-sm text-gray-700 break-words">{o.summary}</p>
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 break-words min-w-0">
@@ -162,7 +162,7 @@ export function ObservationList({
               {evidenceEntries(o).map(([k, v]) => <span key={k} className="break-all">{k}: {v}</span>)}
             </div>
             {reason && o.reviewStatus === 'pending' && (
-              <p className="mt-1 text-xs text-gray-400">Attribution: {reason}</p>
+              <p className="mt-1 text-xs text-gray-500">Attribution: {reason}</p>
             )}
             {o.reviewNote && <p dir="auto" className="mt-1 text-xs text-gray-500 italic break-words">Review note: {o.reviewNote}</p>}
 
@@ -173,7 +173,7 @@ export function ObservationList({
                     <select
                       value={target}
                       onChange={e => setTarget(e.target.value)}
-                      className="min-h-11 min-w-0 max-w-full px-3 py-1.5 text-sm border border-gray-200 rounded-lg"
+                      className="min-h-11 min-w-0 max-w-full px-3 py-1.5 text-sm border border-input rounded-lg"
                       aria-label="Correct employee"
                     >
                       <option value="">Select employee…</option>
@@ -182,7 +182,7 @@ export function ObservationList({
                     <input
                       value={note} onChange={e => setNote(e.target.value)} placeholder="Note (optional)"
                       dir="auto"
-                      className="min-h-11 px-3 py-1.5 text-sm border border-gray-200 rounded-lg flex-1 min-w-32"
+                      className="min-h-11 px-3 py-1.5 text-sm border border-input rounded-lg flex-1 min-w-32"
                     />
                     <button disabled={!target || busy === o.id} onClick={() => act(o, 'correct')}
                       className="min-h-11 px-3 py-1.5 text-sm rounded-lg bg-blue-600 text-white disabled:opacity-50">Save</button>
@@ -235,7 +235,7 @@ export function AddObservationButton({
   return (
     <>
       <button onClick={() => setOpen(true)}
-        className="flex items-center gap-2 min-h-11 px-3 py-2 text-sm bg-amber-500 text-white rounded-xl hover:bg-amber-600">
+        className="flex items-center gap-2 min-h-11 px-3 py-2 text-sm bg-orange-700 text-white rounded-xl hover:bg-orange-800">
         <Plus className="size-4" /> Add observation
       </button>
       {open && (
@@ -299,7 +299,7 @@ function AddObservationModal({
           <label className="block text-sm">
             <span className="text-gray-600">Employee</span>
             <select value={employeeId} onChange={e => setEmployeeId(e.target.value)}
-              className="mt-1 w-full min-h-11 px-3 py-2 border border-gray-200 rounded-xl">
+              className="mt-1 w-full min-h-11 px-3 py-2 border border-input rounded-xl">
               <option value="">Select employee…</option>
               {employees.map(e => <option key={e.employeeId} value={e.employeeId}>{e.fullName} ({e.role})</option>)}
             </select>
@@ -309,7 +309,7 @@ function AddObservationModal({
         <label className="block text-sm">
           <span className="text-gray-600">Type</span>
           <select value={category} onChange={e => { setCategory(e.target.value as ObservationCategory); setValue(''); }}
-            className="mt-1 w-full min-h-11 px-3 py-2 border border-gray-200 rounded-xl">
+            className="mt-1 w-full min-h-11 px-3 py-2 border border-input rounded-xl">
             {categories.map(c => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
           </select>
         </label>
@@ -319,14 +319,14 @@ function AddObservationModal({
             <span className="text-gray-600">{valueLabel}</span>
             <input type="number" value={value} onChange={e => setValue(e.target.value)}
               min={category === 'manager_evaluation' ? 1 : 0} max={category === 'manager_evaluation' ? 5 : undefined}
-              className="mt-1 w-full min-h-11 px-3 py-2 border border-gray-200 rounded-xl" />
+              className="mt-1 w-full min-h-11 px-3 py-2 border border-input rounded-xl" />
           </label>
         )}
 
         <label className="block text-sm">
           <span className="text-gray-600">Description</span>
           <textarea dir="auto" value={summary} onChange={e => setSummary(e.target.value)} rows={3}
-            className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl" />
+            className="mt-1 w-full px-3 py-2 border border-input rounded-xl" />
         </label>
 
         {error && <div className="bg-red-50 border border-red-200 rounded-xl px-3 py-2 text-sm text-red-700">{error}</div>}
@@ -334,7 +334,7 @@ function AddObservationModal({
         <div className="flex flex-wrap justify-end gap-2">
           <button onClick={onClose} className="min-h-11 px-4 py-2 text-sm border border-gray-200 rounded-xl text-gray-600">Cancel</button>
           <button onClick={save} disabled={saving}
-            className="min-h-11 px-4 py-2 text-sm bg-amber-500 text-white rounded-xl disabled:opacity-50">
+            className="min-h-11 px-4 py-2 text-sm bg-orange-700 text-white rounded-xl disabled:opacity-50 disabled:bg-gray-400">
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>

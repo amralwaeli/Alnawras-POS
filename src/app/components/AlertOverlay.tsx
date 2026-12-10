@@ -63,7 +63,7 @@ export function AlertOverlay() {
             ) : (
               <button
                 onClick={() => acknowledge(a)}
-                className="w-full py-3.5 bg-orange-500 text-white rounded-2xl font-black text-lg flex items-center justify-center gap-2 active:scale-95 hover:bg-orange-600 transition-colors"
+                className="w-full py-3.5 bg-orange-700 text-white rounded-2xl font-black text-lg flex items-center justify-center gap-2 active:scale-95 hover:bg-orange-800 transition-colors"
               >
                 <Check className="size-5" /> Acknowledge
               </button>

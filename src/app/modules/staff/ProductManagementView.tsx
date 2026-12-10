@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { Plus, Edit, Trash2, Upload, Download, Package, Tag, DollarSign, ChefHat, Printer } from 'lucide-react';
-import { CURRENCY } from '../../../lib/currency';
+import { fmt } from '../../../lib/currency';
 import { usePOS } from '../../context/POSContext';
 import { loadStations, Station } from '../../models/types';
 import { Button } from '../../components/ui/button';
@@ -436,7 +436,7 @@ export function ProductManagementView() {
             placeholder="Search products or categories..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="w-full border rounded-lg px-4 py-2 text-sm outline-none focus:ring-2 focus:ring-orange-400"
+            className="w-full border rounded-lg px-4 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2">
@@ -493,7 +493,7 @@ export function ProductManagementView() {
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
                       <DollarSign className="size-4 text-gray-500" />
-                      <span className="font-semibold whitespace-nowrap">{CURRENCY} {product.price.toFixed(2)}</span>
+                      <span className="font-semibold whitespace-nowrap">{fmt(product.price)}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <Package className="size-4 text-gray-500" />

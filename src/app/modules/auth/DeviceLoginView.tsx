@@ -53,7 +53,7 @@ export function DeviceLoginView() {
         <div className="flex flex-col items-center mb-6 sm:mb-10">
           <img src={`${import.meta.env.BASE_URL}smartpos-icon.svg`} alt="" className="size-14 rounded-[22px] shadow-xl shadow-orange-500/20 mb-4" />
           <p className="font-black text-white text-2xl tracking-tight">Smart<span className="text-orange-500">Pos</span></p>
-          <p className="text-[10px] text-orange-500 font-bold uppercase tracking-[0.2em] mt-1">
+          <p className="text-xs text-orange-500 font-bold uppercase tracking-[0.2em] mt-1">
             {native ? 'Device Sign-in' : 'Sign in'}
           </p>
         </div>
@@ -63,7 +63,7 @@ export function DeviceLoginView() {
             <h2 className="text-lg font-black text-white tracking-tight uppercase italic">
               {native ? 'Sign this device in' : 'Sign in'}
             </h2>
-            <p className="text-gray-500 text-xs font-medium mt-1">
+            <p className="text-gray-400 text-xs font-medium mt-1">
               {native
                 ? 'Use the branch email & password from your administrator.'
                 : 'Use your branch email & password.'}
@@ -77,32 +77,32 @@ export function DeviceLoginView() {
           )}
 
           <div>
-            <label className="block text-[10px] font-bold text-gray-400 mb-1.5 uppercase tracking-widest">Email</label>
+            <label className="block text-xs font-bold text-gray-400 mb-1.5 uppercase tracking-widest">Email</label>
             <input
               type="email" value={email} onChange={e => setEmail(e.target.value)} autoFocus autoComplete="username"
-              className="w-full px-4 py-3 bg-gray-800/40 border border-gray-800 rounded-xl text-white text-sm focus:outline-none focus:border-orange-500 transition-colors"
+              className="w-full px-4 py-3 bg-gray-800/40 border border-gray-500 rounded-xl text-white text-sm focus:outline-none focus:border-orange-500 transition-colors"
               placeholder="branch@example.com"
             />
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold text-gray-400 mb-1.5 uppercase tracking-widest">Password</label>
+            <label className="block text-xs font-bold text-gray-400 mb-1.5 uppercase tracking-widest">Password</label>
             <input
               type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password"
-              className="w-full px-4 py-3 bg-gray-800/40 border border-gray-800 rounded-xl text-white text-sm focus:outline-none focus:border-orange-500 transition-colors"
+              className="w-full px-4 py-3 bg-gray-800/40 border border-gray-500 rounded-xl text-white text-sm focus:outline-none focus:border-orange-500 transition-colors"
               placeholder="••••••••"
             />
           </div>
 
           <button
             type="submit" disabled={loading || !email.trim() || !password}
-            className="w-full py-3 bg-orange-500 text-white rounded-xl font-bold text-sm uppercase tracking-widest hover:bg-orange-600 active:scale-[0.99] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+            className="w-full py-3 bg-orange-700 text-white rounded-xl font-bold text-sm uppercase tracking-widest hover:bg-orange-800 active:scale-[0.99] transition-all disabled:opacity-50 disabled:bg-gray-400 flex items-center justify-center gap-2"
           >
             {loading ? <Loader2 className="size-4 animate-spin" /> : <Lock className="size-4" />}
             {native ? 'Unlock Device' : 'Sign In'}
           </button>
 
-          <p className="flex items-center justify-center gap-1.5 text-[11px] text-gray-600 pt-1">
+          <p className="flex items-center justify-center gap-1.5 text-xs text-gray-400 pt-1">
             <Lock className="size-3" />
             {native
               ? 'Stays signed in until an administrator signs this device out.'
@@ -112,24 +112,24 @@ export function DeviceLoginView() {
 
         <div className="mt-4 text-center">
           {own ? (
-            <p className="text-[11px] text-gray-500">
+            <p className="text-xs text-gray-400">
               Own server: {own.url.replace('https://', '').split('.')[0]}{' · '}
               <button type="button" onClick={() => connect(null)} className="underline hover:text-gray-300">use the SmartPos server</button>
             </p>
           ) : !showSetup ? (
-            <button type="button" onClick={() => setShowSetup(true)} className="text-[11px] text-gray-500 underline hover:text-gray-300 min-h-10">
+            <button type="button" onClick={() => setShowSetup(true)} className="text-sm text-gray-400 underline hover:text-gray-300 min-h-10">
               Bought SmartPos once? Connect to your own server
             </button>
           ) : (
             <div className="bg-[#161B22] border border-gray-800 rounded-2xl p-4 space-y-3 text-left">
-              <label htmlFor="setup-code" className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest">Setup code</label>
+              <label htmlFor="setup-code" className="block text-xs font-bold text-gray-400 uppercase tracking-widest">Setup code</label>
               <textarea id="setup-code" rows={3} value={setupCode} onChange={e => { setSetupCode(e.target.value); setSetupError(''); }}
                 placeholder="Paste the setup code you were given"
-                className="w-full px-3 py-2 bg-gray-800/40 border border-gray-800 rounded-xl text-white text-xs font-mono break-all focus:outline-none focus:border-orange-500" />
+                className="w-full px-3 py-2 bg-gray-800/40 border border-gray-500 rounded-xl text-white text-xs font-mono break-all focus:outline-none focus:border-orange-500" />
               {setupError && <p className="text-red-400 text-xs">{setupError}</p>}
               <div className="flex gap-2">
                 <button type="button" onClick={() => setShowSetup(false)} className="flex-1 min-h-11 rounded-xl border border-gray-700 text-gray-300 text-sm">Cancel</button>
-                <button type="button" disabled={!setupCode.trim()} onClick={() => connect(setupCode)} className="flex-1 min-h-11 rounded-xl bg-orange-500 text-white text-sm font-bold disabled:opacity-50">Connect</button>
+                <button type="button" disabled={!setupCode.trim()} onClick={() => connect(setupCode)} className="flex-1 min-h-11 rounded-xl bg-orange-700 text-white text-sm font-bold disabled:opacity-50 disabled:bg-gray-400">Connect</button>
               </div>
             </div>
           )}

@@ -18,6 +18,7 @@ import {
   AlertDialogCancel,
 } from '../../../components/ui/alert-dialog';
 import { friendlyError } from '../../../../lib/errors';
+import { formatTime } from '../../../../lib/date';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 // Role labels & badge colours come from the central ROLE_META registry in
@@ -156,7 +157,7 @@ export function EmployeesView() {
         {canEdit && (
           <button
             onClick={() => { setEditTarget(undefined); setShowForm(true); }}
-            className="flex items-center gap-2 px-4 py-2.5 min-h-11 bg-amber-500 text-white text-sm font-medium rounded-xl hover:bg-amber-600 transition-colors shadow-sm"
+            className="flex items-center gap-2 px-4 py-2.5 min-h-11 bg-orange-700 text-white text-sm font-medium rounded-xl hover:bg-orange-800 transition-colors shadow-sm"
           >
             <Plus className="size-4" />
             Add Employee
@@ -174,7 +175,7 @@ export function EmployeesView() {
         ].map(card => (
           <div key={card.label} className="bg-white rounded-2xl border border-gray-100 p-4 sm:p-5 shadow-sm min-w-0">
             <div className="flex items-center justify-between gap-2 mb-3">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wide min-w-0">{card.label}</p>
+              <p className="field-label uppercase min-w-0">{card.label}</p>
               <div className={`size-9 shrink-0 rounded-xl flex items-center justify-center ${card.color}`}>
                 <card.icon className="size-4" />
               </div>
@@ -195,14 +196,14 @@ export function EmployeesView() {
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Search by name, ID or email…"
-              className="w-full min-h-11 pl-9 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full min-h-11 pl-9 pr-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
           </div>
           <div className="flex gap-3">
           <select
             value={filters.role ?? ''}
             onChange={e => setFilters(f => ({ ...f, role: e.target.value || undefined }))}
-            className="flex-1 sm:flex-none min-w-0 min-h-11 px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white"
+            className="flex-1 sm:flex-none min-w-0 min-h-11 px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring bg-white"
           >
             <option value="">All Roles</option>
             {MAIN_ROLES.map(r => (
@@ -212,7 +213,7 @@ export function EmployeesView() {
           <select
             value={filters.status ?? 'active'}
             onChange={e => setFilters(f => ({ ...f, status: e.target.value as any }))}
-            className="flex-1 sm:flex-none min-w-0 min-h-11 px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white"
+            className="flex-1 sm:flex-none min-w-0 min-h-11 px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring bg-white"
           >
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
@@ -259,7 +260,7 @@ export function EmployeesView() {
             {canEdit && !search && (
               <button
                 onClick={() => setShowForm(true)}
-                className="mt-4 flex items-center gap-2 px-4 py-2 bg-amber-500 text-white text-sm font-medium rounded-xl hover:bg-amber-600 transition-colors"
+                className="mt-4 flex items-center gap-2 px-4 py-2 bg-orange-700 text-white text-sm font-medium rounded-xl hover:bg-orange-800 transition-colors"
               >
                 <Plus className="size-4" />
                 Add Employee
@@ -271,12 +272,12 @@ export function EmployeesView() {
             <table className="w-full min-w-[36rem]">
               <thead>
                 <tr className="border-b border-gray-100">
-                  <th className="text-left px-5 py-3.5 text-xs font-medium text-gray-500 uppercase tracking-wider">Employee</th>
-                  <th className="text-left px-4 py-3.5 text-xs font-medium text-gray-500 uppercase tracking-wider hidden lg:table-cell">Department</th>
-                  <th className="text-left px-4 py-3.5 text-xs font-medium text-gray-500 uppercase tracking-wider">Role</th>
-                  <th className="text-left px-4 py-3.5 text-xs font-medium text-gray-500 uppercase tracking-wider hidden md:table-cell">Today</th>
-                  <th className="text-left px-4 py-3.5 text-xs font-medium text-gray-500 uppercase tracking-wider hidden md:table-cell">Fingerprint</th>
-                  <th className="text-left px-4 py-3.5 text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                  <th className="field-label text-left px-5 py-3.5 uppercase">Employee</th>
+                  <th className="field-label text-left px-4 py-3.5 uppercase hidden lg:table-cell">Department</th>
+                  <th className="field-label text-left px-4 py-3.5 uppercase">Role</th>
+                  <th className="field-label text-left px-4 py-3.5 uppercase hidden md:table-cell">Today</th>
+                  <th className="field-label text-left px-4 py-3.5 uppercase hidden md:table-cell">Fingerprint</th>
+                  <th className="field-label text-left px-4 py-3.5 uppercase">Status</th>
                   <th className="px-4 py-3.5" />
                 </tr>
               </thead>
@@ -295,7 +296,7 @@ export function EmployeesView() {
                         </div>
                         <div className="min-w-0">
                           <p dir="auto" className="text-sm font-medium text-gray-900 truncate max-w-[14rem]">{emp.fullName}</p>
-                          <p className="text-xs text-gray-400 truncate">{emp.employeeNumber ?? emp.employeeId}</p>
+                          <p className="text-xs text-gray-500 truncate">{emp.employeeNumber ?? emp.employeeId}</p>
                         </div>
                       </div>
                     </td>
@@ -317,9 +318,7 @@ export function EmployeesView() {
                       <div className="flex items-center gap-1.5">
                         <StatusDot status={emp.todayStatus} />
                         <span className="text-xs text-gray-500">
-                          {emp.todayCheckIn
-                            ? new Date(emp.todayCheckIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                            : '—'}
+                          {formatTime(emp.todayCheckIn)}
                         </span>
                       </div>
                     </td>
@@ -328,7 +327,7 @@ export function EmployeesView() {
                     <td className="px-4 py-4 hidden md:table-cell">
                       {emp.hasFingerprint
                         ? <span className="inline-flex items-center gap-1 text-xs text-emerald-600"><Fingerprint className="size-3.5" /> Enrolled</span>
-                        : <span className="text-xs text-gray-400">—</span>
+                        : <span className="text-xs text-gray-500">—</span>
                       }
                     </td>
 
@@ -348,7 +347,7 @@ export function EmployeesView() {
                       <div className="flex items-center gap-1 justify-end">
                         <button
                           onClick={() => navigate(`/workforce/employees/${emp.employeeId}`)}
-                          className="p-1.5 pointer-coarse:p-3 rounded-lg text-gray-400 hover:text-amber-600 hover:bg-amber-50 transition-colors"
+                          className="p-1.5 pointer-coarse:p-3 rounded-lg text-gray-500 hover:text-amber-600 hover:bg-amber-50 transition-colors"
                           title="View Profile"
                         >
                           <ChevronRight className="size-4" />
@@ -357,7 +356,7 @@ export function EmployeesView() {
                           <>
                             <button
                               onClick={() => { setEditTarget(emp); setShowForm(true); }}
-                              className="p-1.5 pointer-coarse:p-3 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                              className="p-1.5 pointer-coarse:p-3 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
                               title="Edit"
                             >
                               <Edit2 className="size-4" />
@@ -366,7 +365,7 @@ export function EmployeesView() {
                               <button
                                 onClick={() => handleDeactivate(emp)}
                                 disabled={deleting === emp.employeeId}
-                                className="p-1.5 pointer-coarse:p-3 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-40"
+                                className="p-1.5 pointer-coarse:p-3 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-40"
                                 title="Deactivate"
                               >
                                 <Trash2 className="size-4" />
@@ -375,7 +374,7 @@ export function EmployeesView() {
                               <button
                                 onClick={() => handleReactivate(emp)}
                                 disabled={deleting === emp.employeeId}
-                                className="p-1.5 pointer-coarse:p-3 rounded-lg text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors disabled:opacity-40 text-xs font-medium px-2"
+                                className="p-1.5 pointer-coarse:p-3 rounded-lg text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 transition-colors disabled:opacity-40 text-xs font-medium px-2"
                                 title="Reactivate"
                               >
                                 Activate

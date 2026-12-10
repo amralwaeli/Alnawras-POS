@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import { choicesText } from '../../models/modifierLines';
 import { TakeawayControl } from '../../components/TakeawayControl';
 import { takeawaySuffix, takeawayAddOnBlock } from '../../models/takeawayLines';
+import { fmt } from '../../../lib/currency';
 
 interface CartItem {
   id: string;
@@ -47,8 +48,8 @@ function SwaiterOptions({ compact = false, user }: { compact?: boolean; user?: a
   const [copied, setCopied] = useState(false);
 
   const triggerClass = compact
-    ? 'flex items-center gap-1.5 bg-orange-500 text-white px-3 py-2.5 rounded-xl text-xs font-black shadow-sm whitespace-nowrap'
-    : 'flex items-center gap-2 bg-orange-500 text-white px-5 py-2.5 rounded-2xl text-sm font-black shadow-sm hover:bg-orange-600 transition-all';
+    ? 'flex items-center gap-1.5 bg-orange-700 text-white px-3 py-2.5 rounded-xl text-xs font-black shadow-sm whitespace-nowrap'
+    : 'flex items-center gap-2 bg-orange-700 text-white px-5 py-2.5 rounded-2xl text-sm font-black shadow-sm hover:bg-orange-800 transition-all';
 
   const handleCreatePickup = async () => {
     if (!user?.branchId) { toast.error('No branch found for this account'); return; }
@@ -77,7 +78,7 @@ function SwaiterOptions({ compact = false, user }: { compact?: boolean; user?: a
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div className="absolute left-0 mt-2 w-60 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-gray-100 z-40 overflow-hidden">
-            <p className="px-4 pt-3 pb-1 text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Create New</p>
+            <p className="field-label px-4 pt-3 pb-1 uppercase">Create New</p>
             <button onClick={handleCreatePickup} className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-gray-700 hover:bg-orange-50 text-left">
               <Package className="size-4 text-orange-500 shrink-0" /> Create Pickup Link
             </button>
@@ -109,7 +110,7 @@ function SwaiterOptions({ compact = false, user }: { compact?: boolean; user?: a
                 {copied ? <><Check className="size-4" /> Copied</> : <><Copy className="size-4" /> Copy</>}
               </button>
               <a href={`https://wa.me/?text=${encodeURIComponent('Order for pickup here: ' + pickupLink)}`} target="_blank" rel="noopener"
-                className="flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-500 text-white font-bold text-sm">
+                className="flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-700 text-white font-bold text-sm">
                 <ShoppingBag className="size-4" /> WhatsApp
               </a>
             </div>
@@ -338,7 +339,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
       {/* ─── SUCCESS NOTIFICATION ─── */}
       {showSuccess && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-white/10 backdrop-blur-[2px] animate-in fade-in duration-300">
-          <div className="bg-orange-500 text-white px-8 py-8 sm:px-12 sm:py-10 rounded-[40px] shadow-2xl flex flex-col items-center gap-4 border-4 border-white animate-in zoom-in">
+          <div className="bg-orange-700 text-white px-8 py-8 sm:px-12 sm:py-10 rounded-[40px] shadow-2xl flex flex-col items-center gap-4 border-4 border-white animate-in zoom-in">
             <div className="bg-white rounded-full p-4"><CheckCircle2 className="size-12 sm:size-14 text-orange-500" strokeWidth={3} /></div>
             <div className="text-center font-black uppercase tracking-tighter"><h2 className="text-2xl sm:text-3xl leading-none">Order Sent</h2><p className="text-orange-100 text-xs mt-1">Kitchen notified</p></div>
           </div>
@@ -377,7 +378,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
             </>
           )}
           <div className="text-right border-l pl-2.5 border-gray-100 ml-auto min-w-0 max-w-[40%] sm:max-w-[10rem]">
-            <p className="text-[9px] font-bold text-orange-500 uppercase tracking-widest leading-none mb-0.5">{takeawayOnly ? 'Takeaway' : 'Waiter'}</p>
+            <p className="text-xs font-bold text-orange-500 uppercase tracking-widest leading-none mb-0.5">{takeawayOnly ? 'Takeaway' : 'Waiter'}</p>
             <p dir="auto" className="text-xs font-black text-gray-900 leading-none truncate">{currentUser.name}</p>
           </div>
         </div>
@@ -400,13 +401,13 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
                   <div className="p-3 flex flex-col flex-1 justify-between gap-2 relative">
                     {!isAvailable && (
                       <div className="absolute inset-0 flex items-center justify-center z-10 rounded-[20px] bg-red-50/80">
-                        <span className="bg-red-600 text-white px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest shadow-lg">N/A</span>
+                        <span className="bg-red-600 text-white px-2 py-1 rounded-lg text-xs font-black uppercase tracking-widest shadow-lg">N/A</span>
                       </div>
                     )}
                     <h3 dir="auto" className={`text-sm font-bold leading-snug break-words line-clamp-3 ${isAvailable ? 'text-gray-800' : 'text-red-400'}`}>{p.name}</h3>
                     <div className="mt-auto flex items-center justify-between gap-1">
-                      <span className={`text-sm font-black whitespace-nowrap ${isAvailable ? 'text-orange-600' : 'text-red-400'}`}>RM {p.price.toFixed(2)}</span>
-                      {isAvailable && <div className="bg-orange-500 text-white p-1.5 rounded-lg shrink-0"><Plus className="size-3.5" strokeWidth={4} /></div>}
+                      <span className={`text-sm font-black whitespace-nowrap ${isAvailable ? 'text-orange-600' : 'text-red-400'}`}>{fmt(p.price)}</span>
+                      {isAvailable && <div className="bg-orange-700 text-white p-1.5 rounded-lg shrink-0"><Plus className="size-3.5" strokeWidth={4} /></div>}
                     </div>
                   </div>
                 </div>
@@ -418,27 +419,27 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
         {/* Category tabs */}
         <div className="bg-white border-t px-2 py-2 flex gap-2 overflow-x-auto no-scrollbar shrink-0">
           {sortedCategories.map(cat => (
-            <button key={cat.id} dir="auto" onClick={() => setSelectedCategory(cat.id)} className={`shrink-0 min-h-11 px-5 py-3 rounded-[16px] font-bold whitespace-nowrap transition-all text-sm shadow-sm ${selectedCategory === cat.id ? 'bg-orange-500 text-white shadow-orange-200 -translate-y-0.5' : 'bg-gray-100 text-gray-500'}`}>{cat.name}</button>
+            <button key={cat.id} dir="auto" onClick={() => setSelectedCategory(cat.id)} className={`shrink-0 min-h-11 px-5 py-3 rounded-[16px] font-bold whitespace-nowrap transition-all text-sm shadow-sm ${selectedCategory === cat.id ? 'bg-orange-700 text-white shadow-orange-200 -translate-y-0.5' : 'bg-gray-100 text-gray-500'}`}>{cat.name}</button>
           ))}
         </div>
 
         {/* Floating cart FAB */}
         <button
           onClick={() => setMobileView('cart')}
-          className="absolute bottom-20 right-4 max-w-[calc(100%-2rem)] whitespace-nowrap bg-orange-500 text-white rounded-full shadow-2xl shadow-orange-300 flex items-center gap-2 px-5 py-3.5 font-black text-sm transition-all active:scale-95"
+          className="absolute bottom-20 right-4 max-w-[calc(100%-2rem)] whitespace-nowrap bg-orange-700 text-white rounded-full shadow-2xl shadow-orange-300 flex items-center gap-2 px-5 py-3.5 font-black text-sm transition-all active:scale-95"
         >
           <ShoppingCart className="size-5" />
           {newItemsOnly.length > 0 && (
             <span className="bg-white text-orange-500 rounded-full text-xs font-black px-2 py-0.5 leading-none">{newItemsOnly.reduce((s, i) => s + i.quantity, 0)}</span>
           )}
-          <span>Cart {newItemsOnly.length > 0 ? `· RM ${cartTotal.toFixed(2)}` : ''}</span>
+          <span>Cart {newItemsOnly.length > 0 ? `· ${fmt(cartTotal)}` : ''}</span>
         </button>
       </div>
 
       {/* ── MOBILE: CART PANEL ── */}
       <div className={`lg:hidden absolute inset-0 flex flex-col bg-white transition-transform duration-300 ${mobileView === 'cart' ? 'translate-x-0' : 'translate-x-full'}`}>
         {/* Orange header with order type + back button */}
-        <div className="bg-orange-500 p-3 relative shrink-0">
+        <div className="bg-orange-700 p-3 relative shrink-0">
           <div className="flex items-center gap-2 mb-2.5">
             <button onClick={() => setMobileView('menu')} aria-label="Back to menu" className="bg-white/20 text-white size-11 shrink-0 flex items-center justify-center rounded-xl hover:bg-white/30 transition-all">
               <svg xmlns="http://www.w3.org/2000/svg" className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
@@ -448,13 +449,13 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
             {selectedTableId && <button onClick={() => setSelectedTableId(null)} aria-label="Clear table" className="bg-white/20 text-white size-11 shrink-0 flex items-center justify-center rounded-xl hover:bg-white/30 transition-all"><X className="size-4" strokeWidth={3} /></button>}
           </div>
           {takeawayOnly ? (
-            <div className="flex items-center justify-center gap-2 bg-white text-orange-600 px-3 py-3.5 rounded-[18px] shadow-xl font-black text-[11px] uppercase tracking-widest">
+            <div className="flex items-center justify-center gap-2 bg-white text-orange-600 px-3 py-3.5 rounded-[18px] shadow-xl font-black text-xs uppercase tracking-widest">
               <ShoppingBag className="size-4 shrink-0" /> <span dir="auto" className="min-w-0 truncate">{takeawayTitle}</span>
             </div>
           ) : (
             <div className="flex bg-orange-600/30 p-1.5 rounded-[18px] shadow-inner">
-              <button onClick={() => { setOrderType('dine-in'); setSelectedTableId(null); }} className={`flex-1 flex items-center justify-center gap-2 py-3.5 [@media(max-height:500px)]:py-2.5 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all ${orderType === 'dine-in' ? 'bg-white text-orange-600 shadow-xl' : 'text-white/70'}`}><Utensils className="size-4" /> Dine-In</button>
-              <button onClick={() => { setOrderType('takeaway'); setSelectedTableId(null); }} className={`flex-1 flex items-center justify-center gap-2 py-3.5 [@media(max-height:500px)]:py-2.5 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all ${orderType === 'takeaway' ? 'bg-white text-orange-600 shadow-xl' : 'text-white/70'}`}><ShoppingBag className="size-4" /> Take-Away</button>
+              <button onClick={() => { setOrderType('dine-in'); setSelectedTableId(null); }} className={`flex-1 flex items-center justify-center gap-2 py-3.5 [@media(max-height:500px)]:py-2.5 rounded-2xl font-black text-sm uppercase tracking-widest transition-all ${orderType === 'dine-in' ? 'bg-white text-orange-600 shadow-xl' : 'text-white/70'}`}><Utensils className="size-4" /> Dine-In</button>
+              <button onClick={() => { setOrderType('takeaway'); setSelectedTableId(null); }} className={`flex-1 flex items-center justify-center gap-2 py-3.5 [@media(max-height:500px)]:py-2.5 rounded-2xl font-black text-sm uppercase tracking-widest transition-all ${orderType === 'takeaway' ? 'bg-white text-orange-600 shadow-xl' : 'text-white/70'}`}><ShoppingBag className="size-4" /> Take-Away</button>
             </div>
           )}
         </div>
@@ -463,26 +464,26 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
         <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-5 custom-scrollbar">
           {existingItemsOnly.length > 0 && (
             <div className="space-y-2.5">
-              <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] px-1 italic">Bill History</p>
+              <p className="field-label uppercase px-1 italic">Bill History</p>
               {existingItemsOnly.map(item => (
                 <div key={item.id} className="bg-gray-50/80 rounded-2xl p-4 border border-dashed border-gray-200 flex items-center gap-3 opacity-60">
                   <div className="flex-1 min-w-0">
                     <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}{takeawaySuffix(item)}</h4>
-                    <p className="text-[10px] font-bold text-gray-400 mt-0.5 uppercase tracking-wider">Status: {item.status}</p>
+                    <p className="field-label mt-0.5 uppercase">Status: {item.status}</p>
                   </div>
-                  <div className="bg-gray-200 text-gray-600 px-3 py-1.5 rounded-xl text-[10px] font-black shrink-0">×{item.quantity}</div>
+                  <div className="bg-gray-200 text-gray-600 px-3 py-1.5 rounded-xl text-xs font-black shrink-0">×{item.quantity}</div>
                 </div>
               ))}
             </div>
           )}
           <div className="space-y-2.5">
-            <p className="text-[10px] font-black text-orange-500 uppercase tracking-[0.2em] px-1 italic">New Selection</p>
+            <p className="text-xs font-black text-orange-500 uppercase tracking-[0.2em] px-1 italic">New Selection</p>
             {newItemsOnly.length === 0
-              ? <div className="h-44 border-4 border-dashed border-gray-100 rounded-[32px] flex flex-col items-center justify-center text-gray-300"><ShoppingCart className="size-10 mb-2 opacity-10" /><span className="text-xs font-bold opacity-30 uppercase tracking-widest">Cart Empty</span></div>
+              ? <div className="h-44 border-4 border-dashed border-gray-100 rounded-[32px] flex flex-col items-center justify-center text-gray-500"><ShoppingCart className="size-10 mb-2 opacity-10" /><span className="text-xs font-bold uppercase tracking-widest">Cart Empty</span></div>
               : newItemsOnly.map(item => (
                   <div key={item.id} className="bg-orange-50/50 rounded-2xl p-3 min-[360px]:p-4 border border-orange-100 shadow-sm space-y-2">
                     <div className="flex items-center gap-2 min-[360px]:gap-3">
-                      <div className="flex-1 min-w-0"><h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>{!!item.modifiers?.length && <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>}{orderType === 'dine-in' && !!item.takeawayQty && <p className="text-[11px] font-bold text-orange-600">Takeaway: {Math.min(item.takeawayQty, item.quantity)} of {item.quantity}</p>}<p className="text-orange-600 font-black text-xs mt-0.5 whitespace-nowrap">RM {item.price.toFixed(2)}</p></div>
+                      <div className="flex-1 min-w-0"><h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>{!!item.modifiers?.length && <p dir="auto" className="text-xs text-gray-500 break-words">{choicesText(item.modifiers)}</p>}{orderType === 'dine-in' && !!item.takeawayQty && <p className="text-xs font-bold text-orange-600">Takeaway: {Math.min(item.takeawayQty, item.quantity)} of {item.quantity}</p>}<p className="text-orange-600 font-black text-xs mt-0.5 whitespace-nowrap">{fmt(item.price)}</p></div>
                       <button onClick={() => setCartItems(prev => prev.filter(i => i.id !== item.id))} aria-label="Remove item" title="Remove (not sent)" className="size-11 shrink-0 flex items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100"><Trash2 className="size-4" /></button>
                       <div className="flex items-center shrink-0 bg-white rounded-xl border-2 border-orange-100 p-0.5 gap-0.5 shadow-sm">
                         <button onClick={() => setCartItems(prev => prev.map(i => i.id === item.id ? {...i, quantity: Math.max(0, i.quantity - 1), takeawayQty: Math.min(i.takeawayQty ?? 0, i.quantity - 1)} : i).filter(i => i.quantity > 0))} aria-label="Decrease quantity" className="size-11 flex items-center justify-center text-orange-500 hover:bg-orange-50 rounded-lg"><Minus className="size-4" strokeWidth={3} /></button>
@@ -490,11 +491,11 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
                         <button onClick={() => setCartItems(prev => prev.map(i => i.id === item.id ? {...i, quantity: i.quantity + 1} : i))} aria-label="Increase quantity" className="size-11 flex items-center justify-center text-orange-500 hover:bg-orange-50 rounded-lg"><Plus className="size-4" strokeWidth={3} /></button>
                       </div>
                     </div>
-                    <button onClick={() => setExpandedNotes(expandedNotes === item.id ? null : item.id)} className="flex items-center gap-1 min-h-9 text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                    <button onClick={() => setExpandedNotes(expandedNotes === item.id ? null : item.id)} className="text-sm font-semibold tracking-wide text-gray-600 flex items-center gap-1 min-h-9 uppercase">
                       <ChevronDown className={`size-3 transition-transform ${expandedNotes === item.id ? 'rotate-180' : ''}`} /> {item.notes ? 'Edit note' : 'Add note'}{orderType === 'dine-in' ? ' / Takeaway' : ''}
                     </button>
                     {expandedNotes === item.id && (
-                      <textarea value={item.notes ?? ''} onChange={e => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, notes: e.target.value } : i))} placeholder="e.g. No onions, extra spicy…" rows={2} className="w-full text-xs bg-white border border-orange-200 rounded-xl p-2.5 resize-none outline-none focus:ring-2 focus:ring-orange-300" />
+                      <textarea value={item.notes ?? ''} onChange={e => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, notes: e.target.value } : i))} placeholder="e.g. No onions, extra spicy…" rows={2} className="w-full text-xs bg-white border border-orange-200 rounded-xl p-2.5 resize-none outline-none focus:ring-2 focus:ring-ring" />
                     )}
                     {expandedNotes === item.id && orderType === 'dine-in' && (
                       <TakeawayControl quantity={item.quantity} value={item.takeawayQty} onChange={t => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, takeawayQty: t } : i))} />
@@ -508,16 +509,16 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
         {/* Total + CTA */}
         <div className="p-4 border-t bg-gray-50 pb-4 shrink-0 [@media(max-height:500px)]:py-2">
           <div className="flex justify-between items-end gap-2 mb-4 [@media(max-height:500px)]:mb-2">
-            <span className="text-gray-400 font-black text-[10px] uppercase tracking-[0.2em] italic">Total Due</span>
-            <span className="text-2xl font-black text-gray-900 tracking-tighter whitespace-nowrap">RM {cartTotal.toFixed(2)}</span>
+            <span className="text-gray-600 font-black text-xs uppercase tracking-[0.2em] italic">Total Due</span>
+            <span className="text-2xl font-black text-gray-900 tracking-tighter whitespace-nowrap">{fmt(cartTotal)}</span>
           </div>
           {orderType === 'takeaway' && !addToOrderId && (
             <div className="mb-3">
-              <label htmlFor="takeaway-name-mobile" className="block text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1">Customer name (optional)</label>
-              <input id="takeaway-name-mobile" type="text" dir="auto" maxLength={40} autoComplete="off" value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full min-h-11 px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-orange-300" />
+              <label htmlFor="takeaway-name-mobile" className="field-label block uppercase mb-1">Customer name (optional)</label>
+              <input id="takeaway-name-mobile" type="text" dir="auto" maxLength={40} autoComplete="off" value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full min-h-11 px-3 py-2.5 bg-white border border-input rounded-xl text-sm outline-none focus:ring-2 focus:ring-ring" />
             </div>
           )}
-          <button onClick={() => handleSendToKitchen()} disabled={isSending || newItemsOnly.length === 0} className={`w-full font-black py-4 [@media(max-height:500px)]:py-3 rounded-[20px] shadow-xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-2 ${newItemsOnly.length > 0 ? 'bg-orange-500 text-white shadow-orange-200 active:scale-[0.98]' : 'bg-gray-200 text-gray-400'}`}>
+          <button onClick={() => handleSendToKitchen()} disabled={isSending || newItemsOnly.length === 0} className={`w-full font-black py-4 [@media(max-height:500px)]:py-3 rounded-[20px] shadow-xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-2 ${newItemsOnly.length > 0 ? 'bg-orange-700 text-white shadow-orange-200 active:scale-[0.98]' : 'bg-gray-200 text-gray-600'}`}>
             <ShoppingBag className="size-5" /> {isSending ? 'Sending...' : (orderType === 'takeaway' ? sendLabel : (selectedTableId ? 'Confirm Order' : 'Choose Table'))}
           </button>
         </div>
@@ -553,7 +554,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
               </>
             )}
             <div className="text-right ml-1 border-l pl-4 border-gray-100 min-w-0 max-w-[12rem]">
-              <p className="text-[10px] font-bold text-orange-500 uppercase tracking-widest leading-none mb-1">{takeawayOnly ? 'Takeaway' : 'Waiter'}</p>
+              <p className="text-xs font-bold text-orange-500 uppercase tracking-widest leading-none mb-1">{takeawayOnly ? 'Takeaway' : 'Waiter'}</p>
               <p dir="auto" className="text-sm font-black text-gray-900 leading-none truncate">{currentUser.name}</p>
             </div>
           </div>
@@ -576,13 +577,13 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
                   <div className="p-4 flex flex-col flex-1 justify-between gap-3 relative">
                     {!isAvailable && (
                       <div className="absolute inset-0 flex items-center justify-center z-10">
-                        <span className="bg-red-600 text-white px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest shadow-lg">Not Available</span>
+                        <span className="bg-red-600 text-white px-3 py-1 rounded-lg text-xs font-black uppercase tracking-widest shadow-lg">Not Available</span>
                       </div>
                     )}
                     <h3 dir="auto" className={`text-sm font-bold leading-snug tracking-tight break-words line-clamp-3 ${isAvailable ? 'text-gray-800' : 'text-red-400'}`}>{p.name}</h3>
                     <div className="mt-auto flex items-center justify-between gap-2">
-                      <span className={`font-black whitespace-nowrap ${isAvailable ? 'text-orange-600' : 'text-red-400'}`}>RM {p.price.toFixed(2)}</span>
-                      {isAvailable && <div className="bg-orange-500 text-white p-2 rounded-xl shrink-0"><Plus className="size-4" strokeWidth={4} /></div>}
+                      <span className={`font-black whitespace-nowrap ${isAvailable ? 'text-orange-600' : 'text-red-400'}`}>{fmt(p.price)}</span>
+                      {isAvailable && <div className="bg-orange-700 text-white p-2 rounded-xl shrink-0"><Plus className="size-4" strokeWidth={4} /></div>}
                     </div>
                   </div>
                 </div>
@@ -593,22 +594,22 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
 
         <div className="bg-white border-t p-3 flex gap-2 overflow-x-auto no-scrollbar shrink-0">
           {sortedCategories.map(cat => (
-            <button key={cat.id} dir="auto" onClick={() => setSelectedCategory(cat.id)} className={`shrink-0 px-6 xl:px-10 py-5 [@media(max-height:700px)]:py-3.5 rounded-[22px] font-bold whitespace-nowrap transition-all text-sm shadow-sm ${selectedCategory === cat.id ? 'bg-orange-500 text-white shadow-orange-200 -translate-y-1' : 'bg-gray-100 text-gray-500'}`}>{cat.name}</button>
+            <button key={cat.id} dir="auto" onClick={() => setSelectedCategory(cat.id)} className={`shrink-0 px-6 xl:px-10 py-5 [@media(max-height:700px)]:py-3.5 rounded-[22px] font-bold whitespace-nowrap transition-all text-sm shadow-sm ${selectedCategory === cat.id ? 'bg-orange-700 text-white shadow-orange-200 -translate-y-1' : 'bg-gray-100 text-gray-500'}`}>{cat.name}</button>
           ))}
         </div>
       </div>
 
       {/* ── DESKTOP: RIGHT SIDEBAR ── */}
       <aside className="hidden lg:flex w-[340px] xl:w-[400px] shrink-0 min-h-0 bg-white border-l flex-col shadow-2xl z-10">
-        <div className="p-5 bg-orange-500 relative shrink-0">
+        <div className="p-5 bg-orange-700 relative shrink-0">
           {takeawayOnly ? (
             <div className="flex items-center justify-center gap-2 bg-white text-orange-600 px-3 py-4 rounded-[22px] shadow-xl font-black text-xs uppercase tracking-widest">
               <ShoppingBag className="size-4 shrink-0" /> <span dir="auto" className="min-w-0 truncate">{takeawayTitle}</span>
             </div>
           ) : (
             <div className="flex bg-orange-600/30 p-1.5 rounded-[22px] relative shadow-inner">
-              <button onClick={() => { setOrderType('dine-in'); setSelectedTableId(null); }} className={`flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all ${orderType === 'dine-in' ? 'bg-white text-orange-600 shadow-xl' : 'text-white/70'}`}><Utensils className="size-4" /> Dine-In</button>
-              <button onClick={() => { setOrderType('takeaway'); setSelectedTableId(null); }} className={`flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all ${orderType === 'takeaway' ? 'bg-white text-orange-600 shadow-xl' : 'text-white/70'}`}><ShoppingBag className="size-4" /> Take-Away</button>
+              <button onClick={() => { setOrderType('dine-in'); setSelectedTableId(null); }} className={`flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition-all ${orderType === 'dine-in' ? 'bg-white text-orange-600 shadow-xl' : 'text-white/70'}`}><Utensils className="size-4" /> Dine-In</button>
+              <button onClick={() => { setOrderType('takeaway'); setSelectedTableId(null); }} className={`flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition-all ${orderType === 'takeaway' ? 'bg-white text-orange-600 shadow-xl' : 'text-white/70'}`}><ShoppingBag className="size-4" /> Take-Away</button>
               {selectedTableId && (
                 <button onClick={() => setSelectedTableId(null)} className="absolute -right-2 -top-2 bg-white text-orange-600 p-2 rounded-full shadow-2xl border-2 border-orange-100 hover:scale-110 transition-all"><X className="size-4" strokeWidth={4} /></button>
               )}
@@ -622,26 +623,26 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
         <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-6 custom-scrollbar">
           {existingItemsOnly.length > 0 && (
             <div className="space-y-3">
-              <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] px-2 italic">Bill History</p>
+              <p className="field-label uppercase px-2 italic">Bill History</p>
               {existingItemsOnly.map(item => (
                 <div key={item.id} className="bg-gray-50/80 rounded-3xl p-5 border border-dashed border-gray-200 flex items-center gap-4 opacity-60">
                   <div className="flex-1 min-w-0">
                     <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}{takeawaySuffix(item)}</h4>
-                    <p className="text-[10px] font-bold text-gray-400 mt-1 uppercase tracking-wider">Status: {item.status}</p>
+                    <p className="field-label mt-1 uppercase">Status: {item.status}</p>
                   </div>
-                  <div className="bg-gray-200 text-gray-600 px-3 py-1.5 rounded-xl text-[10px] font-black shrink-0">×{item.quantity}</div>
+                  <div className="bg-gray-200 text-gray-600 px-3 py-1.5 rounded-xl text-xs font-black shrink-0">×{item.quantity}</div>
                 </div>
               ))}
             </div>
           )}
           <div className="space-y-3">
-            <p className="text-[10px] font-black text-orange-500 uppercase tracking-[0.2em] px-2 italic">New Selection</p>
+            <p className="text-xs font-black text-orange-500 uppercase tracking-[0.2em] px-2 italic">New Selection</p>
             {newItemsOnly.length === 0
-              ? <div className="h-48 border-4 border-dashed border-gray-50 rounded-[40px] flex flex-col items-center justify-center text-gray-300 italic"><ShoppingCart className="size-12 mb-3 opacity-10" /><span className="text-sm font-bold opacity-30 uppercase tracking-widest tracking-tighter">Cart Empty</span></div>
+              ? <div className="h-48 border-4 border-dashed border-gray-50 rounded-[40px] flex flex-col items-center justify-center text-gray-500 italic"><ShoppingCart className="size-12 mb-3 opacity-10" /><span className="text-sm font-bold uppercase tracking-widest tracking-tighter">Cart Empty</span></div>
               : newItemsOnly.map(item => (
                   <div key={item.id} className="bg-orange-50/50 rounded-3xl p-4 xl:p-5 border border-orange-100 animate-in slide-in-from-right-4 shadow-sm space-y-2">
                     <div className="flex items-center gap-3">
-                      <div className="flex-1 min-w-0"><h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>{!!item.modifiers?.length && <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>}{orderType === 'dine-in' && !!item.takeawayQty && <p className="text-[11px] font-bold text-orange-600">Takeaway: {Math.min(item.takeawayQty, item.quantity)} of {item.quantity}</p>}<p className="text-orange-600 font-black text-xs mt-1 whitespace-nowrap">RM {item.price.toFixed(2)}</p></div>
+                      <div className="flex-1 min-w-0"><h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>{!!item.modifiers?.length && <p dir="auto" className="text-xs text-gray-500 break-words">{choicesText(item.modifiers)}</p>}{orderType === 'dine-in' && !!item.takeawayQty && <p className="text-xs font-bold text-orange-600">Takeaway: {Math.min(item.takeawayQty, item.quantity)} of {item.quantity}</p>}<p className="text-orange-600 font-black text-xs mt-1 whitespace-nowrap">{fmt(item.price)}</p></div>
                       <button onClick={() => setCartItems(prev => prev.filter(i => i.id !== item.id))} aria-label="Remove item" title="Remove (not sent)" className="size-11 shrink-0 flex items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100"><Trash2 className="size-4" /></button>
                       <div className="flex items-center shrink-0 bg-white rounded-2xl border-2 border-orange-100 p-0.5 gap-1 shadow-sm">
                         <button onClick={() => setCartItems(prev => prev.map(i => i.id === item.id ? {...i, quantity: Math.max(0, i.quantity - 1), takeawayQty: Math.min(i.takeawayQty ?? 0, i.quantity - 1)} : i).filter(i => i.quantity > 0))} aria-label="Decrease quantity" className="size-11 flex items-center justify-center text-orange-500 hover:bg-orange-50 rounded-lg"><Minus className="size-4" strokeWidth={3} /></button>
@@ -649,11 +650,11 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
                         <button onClick={() => setCartItems(prev => prev.map(i => i.id === item.id ? {...i, quantity: i.quantity + 1} : i))} aria-label="Increase quantity" className="size-11 flex items-center justify-center text-orange-500 hover:bg-orange-50 rounded-lg"><Plus className="size-4" strokeWidth={3} /></button>
                       </div>
                     </div>
-                    <button onClick={() => setExpandedNotes(expandedNotes === item.id ? null : item.id)} className="flex items-center gap-1 min-h-9 text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                    <button onClick={() => setExpandedNotes(expandedNotes === item.id ? null : item.id)} className="text-sm font-semibold tracking-wide text-gray-600 flex items-center gap-1 min-h-9 uppercase">
                       <ChevronDown className={`size-3 transition-transform ${expandedNotes === item.id ? 'rotate-180' : ''}`} /> {item.notes ? 'Edit note' : 'Add note'}{orderType === 'dine-in' ? ' / Takeaway' : ''}
                     </button>
                     {expandedNotes === item.id && (
-                      <textarea value={item.notes ?? ''} onChange={e => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, notes: e.target.value } : i))} placeholder="e.g. No onions, extra spicy…" rows={2} className="w-full text-xs bg-white border border-orange-200 rounded-xl p-2.5 resize-none outline-none focus:ring-2 focus:ring-orange-300" />
+                      <textarea value={item.notes ?? ''} onChange={e => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, notes: e.target.value } : i))} placeholder="e.g. No onions, extra spicy…" rows={2} className="w-full text-xs bg-white border border-orange-200 rounded-xl p-2.5 resize-none outline-none focus:ring-2 focus:ring-ring" />
                     )}
                     {expandedNotes === item.id && orderType === 'dine-in' && (
                       <TakeawayControl quantity={item.quantity} value={item.takeawayQty} onChange={t => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, takeawayQty: t } : i))} />
@@ -665,14 +666,14 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
         </div>
 
         <div className="p-5 xl:p-8 border-t bg-gray-50 shrink-0">
-          <div className="flex justify-between items-end gap-2 mb-6 [@media(max-height:700px)]:mb-3"><span className="text-gray-400 font-black text-[10px] uppercase tracking-[0.2em] italic leading-none">Total Due</span><span className="text-3xl font-black text-gray-900 leading-none tracking-tighter whitespace-nowrap">RM {cartTotal.toFixed(2)}</span></div>
+          <div className="flex justify-between items-end gap-2 mb-6 [@media(max-height:700px)]:mb-3"><span className="text-gray-600 font-black text-xs uppercase tracking-[0.2em] italic leading-none">Total Due</span><span className="text-3xl font-black text-gray-900 leading-none tracking-tighter whitespace-nowrap">{fmt(cartTotal)}</span></div>
           {orderType === 'takeaway' && !addToOrderId && (
             <div className="mb-3">
-              <label htmlFor="takeaway-name-desktop" className="block text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1">Customer name (optional)</label>
-              <input id="takeaway-name-desktop" type="text" dir="auto" maxLength={40} autoComplete="off" value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full min-h-11 px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-orange-300" />
+              <label htmlFor="takeaway-name-desktop" className="field-label block uppercase mb-1">Customer name (optional)</label>
+              <input id="takeaway-name-desktop" type="text" dir="auto" maxLength={40} autoComplete="off" value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full min-h-11 px-3 py-2.5 bg-white border border-input rounded-xl text-sm outline-none focus:ring-2 focus:ring-ring" />
             </div>
           )}
-          <button onClick={() => handleSendToKitchen()} disabled={isSending || newItemsOnly.length === 0} className={`w-full font-black py-5 rounded-[24px] shadow-2xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-3 ${newItemsOnly.length > 0 ? 'bg-orange-500 text-white hover:scale-[1.02] shadow-orange-200' : 'bg-gray-200 text-gray-400'}`}>
+          <button onClick={() => handleSendToKitchen()} disabled={isSending || newItemsOnly.length === 0} className={`w-full font-black py-5 rounded-[24px] shadow-2xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-3 ${newItemsOnly.length > 0 ? 'bg-orange-700 text-white hover:scale-[1.02] shadow-orange-200' : 'bg-gray-200 text-gray-600'}`}>
             <ShoppingBag className="size-5" /> {isSending ? 'Sending...' : (orderType === 'takeaway' ? sendLabel : (selectedTableId ? 'Confirm Order' : 'Choose Table'))}
           </button>
         </div>
@@ -690,7 +691,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
               {availableTables.map(t => (
                 <button key={t.id} onClick={() => { handleSendToKitchen(t.id); setShowTableModal(false); }} className="p-4 sm:p-10 min-w-0 rounded-[28px] sm:rounded-[45px] border-4 border-emerald-50 bg-emerald-50/30 text-left hover:border-emerald-500 hover:bg-white transition-all shadow-sm active:scale-95">
                   <p className="text-3xl sm:text-4xl font-black text-gray-900 italic leading-none tracking-tighter mb-1 truncate">T-{t.number}</p>
-                  <p className="text-[10px] font-black text-emerald-600 opacity-60 uppercase tracking-widest">Available</p>
+                  <p className="text-xs font-black text-emerald-600 opacity-60 uppercase tracking-widest">Available</p>
                 </button>
               ))}
             </div>
@@ -704,14 +705,14 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
             <div className="flex justify-between items-center gap-3 mb-5 sm:mb-10 shrink-0">
               <div className="min-w-0">
                 <h2 className="text-2xl min-[400px]:text-3xl sm:text-5xl font-black text-gray-900 tracking-tighter uppercase italic leading-none">Active Tables</h2>
-                <p className="text-gray-400 font-bold uppercase text-[10px] tracking-[0.3em] mt-2 ml-1">Current Open Bills</p>
+                <p className="text-gray-600 font-bold uppercase text-xs tracking-[0.3em] mt-2 ml-1">Current Open Bills</p>
               </div>
               <button onClick={() => setShowTableOverlay(false)} aria-label="Close" className="bg-gray-100 p-3 sm:p-4 rounded-full hover:bg-gray-200 shrink-0"><X className="size-7 sm:size-10 text-gray-400" /></button>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-8 min-h-0 overflow-y-auto custom-scrollbar pr-2">
               {activeTables.map(t => (
                 <button key={t.id} onClick={() => { setSelectedTableId(t.id); setOrderType('dine-in'); setShowTableOverlay(false); setMobileView('cart'); }} className="p-4 sm:p-10 min-w-0 rounded-[28px] sm:rounded-[45px] border-4 border-orange-50 bg-orange-50/50 text-left hover:border-orange-500 hover:bg-white transition-all group active:scale-95">
-                  <div className="flex items-center justify-between gap-1 mb-4 sm:mb-6"><Utensils className="size-5 sm:size-7 shrink-0 text-orange-500 opacity-40 group-hover:opacity-100" /><span className="bg-orange-500 text-white text-[9px] px-2.5 py-1 rounded-full font-black tracking-widest uppercase">Ordered</span></div>
+                  <div className="flex items-center justify-between gap-1 mb-4 sm:mb-6"><Utensils className="size-5 sm:size-7 shrink-0 text-orange-500 opacity-40 group-hover:opacity-100" /><span className="bg-orange-700 text-white text-xs px-2.5 py-1 rounded-full font-black tracking-widest uppercase">Ordered</span></div>
                   <p className="text-3xl sm:text-4xl font-black text-gray-800 italic group-hover:text-orange-600 transition-colors leading-none tracking-tighter truncate">T-{t.number}</p>
                 </button>
               ))}

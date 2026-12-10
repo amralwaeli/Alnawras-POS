@@ -2,12 +2,13 @@ import { addExpense } from '../../controllers/ExpenseController';
 import { useEffect, useState } from 'react';
 import { usePOS } from '../../context/POSContext';
 import { TrendingUp, TrendingDown, DollarSign, Download, Plus, X } from 'lucide-react';
-import { fmt } from '../../../lib/currency';
+import { fmt, CURRENCY } from '../../../lib/currency';
 import { supabase } from '../../../lib/supabase';
 import { downloadCsv } from '../../../lib/csv';
 import { toast } from 'sonner';
 import { usePeriod, PeriodPicker } from '../reports/period';
 import { ReportsController } from '../../controllers/ReportsController';
+import { formatDate } from '../../../lib/date';
 
 const expenseCategories = ['utilities', 'supplies', 'rent', 'salary', 'maintenance', 'other'];
 const catColors: Record<string, string> = {
@@ -110,9 +111,9 @@ export function AccountingView() {
     const res = await ReportsController.getCompletedOrders(currentUser.branchId, from, to, 5000);
     setExporting(false);
     if (!res.success) { toast.error(`Export failed: ${res.error}`); return; }
-    const rows: string[][] = [['Date', 'Type', 'Description', 'Category', 'Amount (RM)']];
+    const rows: string[][] = [['Date', 'Type', 'Description', 'Category', `Amount (${CURRENCY})`]];
     [...res.data!].reverse().forEach(o => rows.push([
-      o.completedAt.toLocaleDateString('en-GB'),
+      formatDate(o.completedAt),
       'Revenue',
       `Bill #${o.billNumber ?? '-'} - ${o.orderType === 'dine-in' ? `Table ${o.tableNumber}` : o.orderType}`,
       'sales',
@@ -120,7 +121,7 @@ export function AccountingView() {
     ]));
     [...periodExpenses]
       .sort((x, y) => new Date(x.date).getTime() - new Date(y.date).getTime())
-      .forEach(e => rows.push([new Date(e.date).toLocaleDateString('en-GB'), 'Expense', e.employeeName ? `${e.employeeName} — ${e.description}` : e.description, e.category, `-${e.amount.toFixed(2)}`]));
+      .forEach(e => rows.push([formatDate(e.date), 'Expense', e.employeeName ? `${e.employeeName} — ${e.description}` : e.description, e.category, `-${e.amount.toFixed(2)}`]));
     const day = (d: Date) => d.toISOString().split('T')[0];
     downloadCsv(`smartpos-${day(from)}-to-${day(new Date(to.getTime() - 1))}.csv`, rows);
     toast.success(res.data!.length >= 5000 ? 'Report downloaded (first 5000 bills)' : 'Report downloaded');
@@ -175,16 +176,16 @@ export function AccountingView() {
                     </p>
                     <div className="flex flex-wrap items-center gap-2 mt-0.5">
                       <span className={`inline-block size-2 rounded-full ${catColors[e.category] ?? 'bg-gray-400'}`} />
-                      <span className="text-xs text-gray-400 capitalize">{e.category}</span>
-                      <span className="text-xs text-gray-300">·</span>
-                      <span className="text-xs text-gray-400">{new Date(e.date).toLocaleDateString('en-GB')}</span>
+                      <span className="text-xs text-gray-500 capitalize">{e.category}</span>
+                      <span className="text-xs text-gray-500">·</span>
+                      <span className="text-xs text-gray-500">{formatDate(e.date)}</span>
                     </div>
                   </div>
                   <p className="text-sm font-bold text-red-600 shrink-0 ml-3 whitespace-nowrap">-{fmt(e.amount)}</p>
                 </div>
               ))}
               {periodExpenses.length === 0 && (
-                <div className="py-12 text-center text-gray-400 text-sm">No expenses in this period</div>
+                <div className="py-12 text-center text-gray-500 text-sm">No expenses in this period</div>
               )}
             </div>
           </div>
@@ -253,7 +254,7 @@ export function AccountingView() {
                   type="text"
                   value={form.description}
                   onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent"
+                  className="w-full px-3.5 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent"
                   placeholder="e.g. Electricity bill"
                   autoFocus
                 />
@@ -263,7 +264,7 @@ export function AccountingView() {
                 <select
                   value={form.category}
                   onChange={e => setForm(f => ({ ...f, category: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 bg-white"
+                  className="w-full px-3.5 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 bg-white"
                 >
                   {expenseCategories.map(c => (
                     <option key={c} value={c} className="capitalize">{c.charAt(0).toUpperCase() + c.slice(1)}</option>
@@ -276,7 +277,7 @@ export function AccountingView() {
                   <select
                     value={form.employeeId}
                     onChange={e => setForm(f => ({ ...f, employeeId: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 bg-white"
+                    className="w-full px-3.5 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 bg-white"
                   >
                     <option value="">Choose the employee…</option>
                     {staff.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -285,7 +286,7 @@ export function AccountingView() {
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Amount (RM) *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Amount ({CURRENCY}) *</label>
                   <input
                     type="number"
                     inputMode="decimal"
@@ -293,7 +294,7 @@ export function AccountingView() {
                     step="0.01"
                     value={form.amount}
                     onChange={e => setForm(f => ({ ...f, amount: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
+                    className="w-full px-3.5 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
                     placeholder="0.00"
                   />
                 </div>
@@ -303,7 +304,7 @@ export function AccountingView() {
                     type="date"
                     value={form.date}
                     onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
+                    className="w-full px-3.5 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
                   />
                 </div>
               </div>

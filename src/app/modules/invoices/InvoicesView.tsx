@@ -8,13 +8,15 @@ import { usePOS } from '../../context/POSContext';
 import { supabase } from '../../../lib/supabase';
 import { exportElementAsPdf, preferGeneratedPdf } from '../../../lib/documentPdf';
 import { toast } from 'sonner';
+import { fmt, CURRENCY } from '../../../lib/currency';
+import { formatDate } from '../../../lib/date';
 
 export function InvoicesView() {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   // Assigned by the server when the invoice is first printed (INV-0001…).
   const [invoiceNo, setInvoiceNo] = useState('');
-  const [date, setDate] = useState(new Date().toLocaleDateString('en-GB'));
+  const [date, setDate] = useState(formatDate(new Date()));
   const [notes, setNotes] = useState('');
   const [discount, setDiscount] = useState(0);
 
@@ -147,7 +149,7 @@ export function InvoicesView() {
         <button
           onClick={handlePrint}
           disabled={!canPrint || generating}
-          className="min-h-11 flex items-center gap-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white px-4 py-2 sm:px-5 sm:py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm text-sm shrink-0"
+          className="min-h-11 flex items-center gap-2 bg-orange-700 hover:bg-orange-800 active:bg-orange-800 text-white px-4 py-2 sm:px-5 sm:py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:bg-gray-400 disabled:cursor-not-allowed shadow-sm text-sm shrink-0"
         >
           <Printer className="size-4" />
           <span className="hidden sm:inline">{generating ? 'Generating…' : 'Download PDF'}</span>
@@ -171,7 +173,7 @@ export function InvoicesView() {
                     type="text"
                     value={customerName}
                     onChange={e => setCustomerName(e.target.value)}
-                    className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 text-sm"
+                    className="w-full px-3 py-2.5 border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring text-sm"
                     placeholder="e.g. John Doe"
                   />
                 </div>
@@ -181,7 +183,7 @@ export function InvoicesView() {
                     type="tel"
                     value={customerPhone}
                     onChange={e => setCustomerPhone(e.target.value)}
-                    className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 text-sm"
+                    className="w-full px-3 py-2.5 border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring text-sm"
                     placeholder="e.g. 012-3456789"
                   />
                 </div>
@@ -194,7 +196,7 @@ export function InvoicesView() {
                     value={unchanged ? invoiceNo : ''}
                     readOnly
                     placeholder="Next number — given when printed"
-                    className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 text-sm"
+                    className="w-full px-3 py-2.5 border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring text-sm"
                   />
                 </div>
                 <div>
@@ -203,7 +205,7 @@ export function InvoicesView() {
                     type="text"
                     value={date}
                     onChange={e => setDate(e.target.value)}
-                    className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 text-sm"
+                    className="w-full px-3 py-2.5 border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring text-sm"
                   />
                 </div>
               </div>
@@ -234,7 +236,7 @@ export function InvoicesView() {
                           onFocus={() => setActiveSuggest(item.id)}
                           onBlur={() => setTimeout(() => setActiveSuggest(null), 200)}
                           placeholder="Item description"
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-amber-500 bg-white"
+                          className="w-full px-3 py-2 border border-input rounded-lg text-sm focus:outline-none focus:border-ring bg-white"
                         />
                         {activeSuggest === item.id && item.name.trim() !== '' && (
                           <div className="absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-40 max-h-52 overflow-auto">
@@ -248,10 +250,10 @@ export function InvoicesView() {
                                   className="px-3 py-2.5 text-sm hover:bg-amber-50 active:bg-amber-100 cursor-pointer border-b border-gray-50 last:border-0"
                                 >
                                   <div className="font-medium text-gray-800 break-words" dir="auto">{p.name}</div>
-                                  <div className="text-xs text-amber-600 font-semibold mt-0.5">RM {p.price.toFixed(2)}</div>
+                                  <div className="text-xs text-amber-600 font-semibold mt-0.5">{fmt(p.price)}</div>
                                 </div>
                               )) : (
-                                <div className="px-3 py-3 text-xs text-gray-400 text-center">No products found</div>
+                                <div className="px-3 py-3 text-xs text-gray-500 text-center">No products found</div>
                               );
                             })()}
                           </div>
@@ -276,11 +278,11 @@ export function InvoicesView() {
                           min="1"
                           value={item.qty || ''}
                           onChange={e => updateItem(item.id, 'qty', parseInt(e.target.value) || 0)}
-                          className="w-16 px-2 py-1.5 border border-gray-300 rounded-lg text-sm text-center focus:outline-none focus:border-amber-500 bg-white"
+                          className="w-16 px-2 py-1.5 border border-input rounded-lg text-sm text-center focus:outline-none focus:border-ring bg-white"
                         />
                       </div>
                       <div className="flex items-center gap-1.5 flex-1 min-w-[140px]">
-                        <span className="text-xs text-gray-500 shrink-0">Price (RM)</span>
+                        <span className="text-xs text-gray-500 shrink-0">Price ({CURRENCY})</span>
                         <input
                           type="number"
                           inputMode="decimal"
@@ -288,11 +290,11 @@ export function InvoicesView() {
                           step="0.01"
                           value={item.unitPrice || ''}
                           onChange={e => updateItem(item.id, 'unitPrice', parseFloat(e.target.value) || 0)}
-                          className="flex-1 min-w-[70px] px-2 py-1.5 border border-gray-300 rounded-lg text-sm text-right focus:outline-none focus:border-amber-500 bg-white"
+                          className="flex-1 min-w-[70px] px-2 py-1.5 border border-input rounded-lg text-sm text-right focus:outline-none focus:border-ring bg-white"
                         />
                       </div>
                       <div className="text-sm font-semibold text-gray-800 ml-auto shrink-0 whitespace-nowrap">
-                        = RM {(item.qty * item.unitPrice).toFixed(2)}
+                        = {fmt(item.qty * item.unitPrice)}
                       </div>
                     </div>
                   </div>
@@ -307,17 +309,17 @@ export function InvoicesView() {
                     value={notes}
                     onChange={e => setNotes(e.target.value)}
                     rows={4}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 text-sm resize-none"
+                    className="w-full px-3 py-2 border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring text-sm resize-none"
                     placeholder="Additional notes for the customer..."
                   />
                 </div>
                 <div className="space-y-3">
                   <div className="flex justify-between items-center text-sm">
-                    <span className="text-gray-500">Sub-Total (RM)</span>
+                    <span className="text-gray-500">Sub-Total ({CURRENCY})</span>
                     <span className="font-medium whitespace-nowrap">{subTotal.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between items-center text-sm gap-3">
-                    <span className="text-gray-500 shrink-0">Discount (RM)</span>
+                    <span className="text-gray-500 shrink-0">Discount ({CURRENCY})</span>
                     <input
                       type="number"
                       inputMode="decimal"
@@ -325,11 +327,11 @@ export function InvoicesView() {
                       step="0.01"
                       value={discount || ''}
                       onChange={e => setDiscount(parseFloat(e.target.value) || 0)}
-                      className="w-28 min-w-0 px-2 py-1.5 border border-gray-300 rounded-lg text-right text-sm focus:outline-none focus:border-amber-500"
+                      className="w-28 min-w-0 px-2 py-1.5 border border-input rounded-lg text-right text-sm focus:outline-none focus:border-ring"
                     />
                   </div>
                   <div className="flex justify-between items-center gap-3 pt-3 border-t border-gray-200">
-                    <span className="font-semibold text-gray-900">Total Due (RM)</span>
+                    <span className="font-semibold text-gray-900">Total Due ({CURRENCY})</span>
                     <span className="font-bold text-lg text-amber-600 whitespace-nowrap">{total.toFixed(2)}</span>
                   </div>
                 </div>

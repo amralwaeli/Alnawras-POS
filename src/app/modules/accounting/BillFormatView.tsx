@@ -13,7 +13,7 @@ import {
   saveBillFormatSettings,
   resetBillFormatSettings,
 } from '../../../lib/billFormat';
-import { CURRENCY, orderTotal } from '../../../lib/currency';
+import { fmt, orderTotal } from '../../../lib/currency';
 import { supabase } from '../../../lib/supabase';
 
 const sampleItems = [
@@ -184,7 +184,7 @@ export function BillFormatView() {
                       className="size-12 rounded-full object-cover border border-gray-200 flex-shrink-0"
                     />
                   ) : (
-                    <div className="size-12 rounded-full bg-gray-100 border border-dashed border-gray-300 flex items-center justify-center text-xl font-bold text-gray-400 flex-shrink-0">
+                    <div className="size-12 rounded-full bg-gray-100 border border-dashed border-gray-300 flex items-center justify-center text-xl font-bold text-gray-500 flex-shrink-0">
                       S
                     </div>
                   )}
@@ -344,7 +344,7 @@ export function BillFormatView() {
               </CardHeader>
               <CardContent className="bg-[#eef1f4] p-3 sm:p-6">
                 {/* Receipt mock: 290px wide, narrows on very small phones instead of overflowing */}
-                <div className="mx-auto w-full max-w-[290px] break-words bg-[#f7f4ea] text-[#3f3a33] shadow-xl rounded-sm px-5 py-6 font-mono text-[11px] leading-relaxed">
+                <div className="mx-auto w-full max-w-[290px] break-words bg-[#f7f4ea] text-[#3f3a33] shadow-xl rounded-sm px-5 py-6 font-mono text-xs leading-relaxed">
 
                   {/* Header */}
                   <div className="text-center border-b border-dashed border-[#bcb6aa] pb-4">
@@ -366,7 +366,7 @@ export function BillFormatView() {
                   </div>
 
                   {/* Meta */}
-                  <div className="py-3 text-[11px] border-b border-dashed border-[#bcb6aa]">
+                  <div className="py-3 text-xs border-b border-dashed border-[#bcb6aa]">
                     <p>{settings.cashierLabel}</p>
                     <div className="flex items-center justify-between gap-3">
                       <p>{settings.registerLabel}</p>
@@ -376,7 +376,7 @@ export function BillFormatView() {
 
                   {/* Items */}
                   <div className="py-3 border-b border-dashed border-[#bcb6aa]">
-                    <div className="grid grid-cols-[1.6fr_.7fr_.45fr_.75fr_.8fr] gap-2 font-bold text-[10px] uppercase">
+                    <div className="grid grid-cols-[1.6fr_.7fr_.45fr_.75fr_.8fr] gap-2 font-bold text-xs uppercase">
                       <span>Item</span>
                       <span className="text-right">Price</span>
                       <span className="text-right">Qty</span>
@@ -386,7 +386,7 @@ export function BillFormatView() {
                     <div className="mt-2 space-y-3">
                       {previewItems.map(item => (
                         <div key={item.name}>
-                          <p className="font-semibold text-[11px] leading-tight" dir="auto">{item.name}</p>
+                          <p className="font-semibold text-xs leading-tight" dir="auto">{item.name}</p>
                           <div className="grid grid-cols-[1.6fr_.7fr_.45fr_.75fr_.8fr] gap-2">
                             <span />
                             <span className="text-right">{item.price.toFixed(2)}</span>
@@ -403,26 +403,26 @@ export function BillFormatView() {
                   <div className="py-3 space-y-1 border-b border-dashed border-[#bcb6aa]">
                     <div className="flex items-center justify-between gap-2">
                       <span>{settings.subtotalLabel}</span>
-                      <span>{CURRENCY} {totals.subtotal.toFixed(2)}</span>
+                      <span>{fmt(totals.subtotal)}</span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span>{settings.discountLabel}</span>
-                      <span>{CURRENCY} {totals.discount.toFixed(2)}</span>
+                      <span>{fmt(totals.discount)}</span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span>{settings.taxLabel}</span>
-                      <span>{CURRENCY} {totals.tax.toFixed(2)}</span>
+                      <span>{fmt(totals.tax)}</span>
                     </div>
                     <div className="flex items-center justify-between font-bold text-[14px] pt-1">
                       <span>{settings.totalLabel}</span>
-                      <span>{CURRENCY} {totals.total.toFixed(2)}</span>
+                      <span>{fmt(totals.total)}</span>
                     </div>
                   </div>
 
                   {/* Footer */}
                   <div className="text-center pt-4 space-y-4">
                     <p className="font-semibold">{settings.thankYouMessage}</p>
-                    <p className="text-[10px] uppercase tracking-wide">{settings.footerNote}</p>
+                    <p className="text-xs uppercase tracking-wide">{settings.footerNote}</p>
                   </div>
                 </div>
               </CardContent>

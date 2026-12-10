@@ -10,6 +10,7 @@ import { ReportsController as RC, SalesSummary, CompletedOrderRow } from '../../
 import { BillDialog } from './BillDialog';
 import { friendlyError } from '../../../lib/errors';
 import { CategoriesTab, HoursTab, StaffTab, TablesTab, DiscountsTab, CancellationsTab, Table } from './DetailReports';
+import { formatDateTime } from '../../../lib/date';
 
 type SortKey = 'unitsSold' | 'revenue';
 
@@ -94,27 +95,27 @@ function ProductPerformanceTab({ branchId }: { branchId: string }) {
           <table className="w-full min-w-[520px]">
             <thead>
               <tr className="bg-gray-50 text-left">
-                <th className="px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Product</th>
-                <th className="px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">
+                <th className="field-label px-5 py-3 uppercase">Product</th>
+                <th className="field-label px-5 py-3 uppercase">
                   <button onClick={() => toggleSort('unitsSold')} className="flex items-center gap-1 hover:text-gray-600">
                     Units Sold <ArrowUpDown className="size-3" />
                   </button>
                 </th>
-                <th className="px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">
+                <th className="field-label px-5 py-3 uppercase">
                   <button onClick={() => toggleSort('revenue')} className="flex items-center gap-1 hover:text-gray-600">
                     Revenue <ArrowUpDown className="size-3" />
                   </button>
                 </th>
-                <th className="px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Avg Price</th>
+                <th className="field-label px-5 py-3 uppercase">Avg Price</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
               {loading ? (
-                <tr><td colSpan={4} className="px-5 py-12 text-center text-gray-400 text-sm">Loading…</td></tr>
+                <tr><td colSpan={4} className="px-5 py-12 text-center text-gray-500 text-sm">Loading…</td></tr>
               ) : error ? (
                 <tr><td colSpan={4} className="px-5 py-12 text-center text-red-500 text-sm">{error}</td></tr>
               ) : sorted.length === 0 ? (
-                <tr><td colSpan={4} className="px-5 py-12 text-center text-gray-400 text-sm">No sales in this period</td></tr>
+                <tr><td colSpan={4} className="px-5 py-12 text-center text-gray-500 text-sm">No sales in this period</td></tr>
               ) : sorted.map(r => (
                 <tr key={r.productId} className="hover:bg-gray-50 transition-colors">
                   <td className="px-5 py-3.5 text-sm font-medium text-gray-900 break-words" dir="auto">{r.productName}</td>
@@ -212,7 +213,7 @@ function OverviewTab({ branchId }: { branchId: string }) {
             <thead>
               <tr className="bg-gray-50 text-left">
                 {['Bill', 'Table / Type', 'Taken by', 'Cashier', 'Payment', 'Total', 'Paid at', ''].map(h => (
-                  <th key={h} className="px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                  <th key={h} className="field-label px-5 py-3 uppercase whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
@@ -225,7 +226,7 @@ function OverviewTab({ branchId }: { branchId: string }) {
                   <td className="px-5 py-3.5 text-sm text-gray-600" dir="auto">{o.cashierName ?? '—'}</td>
                   <td className="px-5 py-3.5 text-sm text-gray-600">{o.paymentMethod ?? '—'}</td>
                   <td className="px-5 py-3.5 text-sm font-bold text-gray-900 whitespace-nowrap">{fmt(o.total)}</td>
-                  <td className="px-5 py-3.5 text-sm text-gray-500 whitespace-nowrap">{o.completedAt.toLocaleString()}</td>
+                  <td className="px-5 py-3.5 text-sm text-gray-500 whitespace-nowrap">{formatDateTime(o.completedAt)}</td>
                   <td className="px-3 py-2">
                     <button onClick={() => setOpenBill(o.id)} aria-label={`View bill ${o.billNumber ?? ''}`}
                       className="min-h-11 text-xs font-semibold px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50">

@@ -46,7 +46,7 @@ export function CustomerMonitorView() {
           <ShoppingCart className="size-20 sm:size-32 text-orange-500 opacity-20" />
         </div>
         <h1 dir="auto" className="text-3xl sm:text-5xl font-black italic tracking-tighter uppercase mb-4 break-words max-w-full">Welcome to {businessName}</h1>
-        <p className="text-base sm:text-xl text-gray-500 max-w-md">Please check your items on this screen before payment.</p>
+        <p className="text-base sm:text-xl text-gray-400 max-w-md">Please check your items on this screen before payment.</p>
       </div>
     );
   }
@@ -60,7 +60,7 @@ export function CustomerMonitorView() {
       {/* Left Side: Order Items */}
       <div className="lg:flex-1 lg:min-h-0 min-w-0 flex flex-col p-4 sm:p-6 xl:p-12 bg-gray-50">
         <div className="flex items-center gap-4 mb-6 xl:mb-12 shrink-0">
-          <div className="size-12 sm:size-16 shrink-0 bg-orange-500 rounded-2xl flex items-center justify-center text-white text-2xl sm:text-3xl font-black italic">A</div>
+          <div className="size-12 sm:size-16 shrink-0 bg-orange-700 rounded-2xl flex items-center justify-center text-white text-2xl sm:text-3xl font-black italic">A</div>
           <div className="min-w-0">
             <h2 className="text-2xl sm:text-3xl font-black tracking-tight">YOUR ORDER</h2>
             <p className="text-gray-500 font-medium uppercase tracking-widest text-sm">Table {order.tableNumber || 'Takeaway'}</p>

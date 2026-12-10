@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useBranch } from '../../context/BranchContext';
 import { supabase } from '../../../lib/supabase';
 import { friendlyError } from '../../../lib/errors';
+import { formatDate, formatTime, formatDateTime } from '../../../lib/date';
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
@@ -39,8 +40,8 @@ function buildWhatsAppMessage(order: {
   notes: string;
   branchId: string;
 }): string {
-  const date = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const date = formatDate(new Date());
+  const time = formatTime(new Date());
 
   const itemLines = order.items
     .filter(i => i.name.trim())
@@ -155,7 +156,7 @@ export function IngredientOrdersTab({ currentUser }: { currentUser: any }) {
             key={v}
             onClick={() => { setView(v); if (v === 'history') void loadHistory(); }}
             className={`min-h-11 shrink-0 whitespace-nowrap px-4 sm:px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${
-              view === v ? 'bg-orange-500 text-white shadow-lg' : 'text-gray-500 hover:text-white'
+              view === v ? 'bg-orange-700 text-white shadow-lg' : 'text-gray-500 hover:text-white'
             }`}
           >
             {v === 'form' ? 'New Request' : `History (${history.length})`}
@@ -167,12 +168,12 @@ export function IngredientOrdersTab({ currentUser }: { currentUser: any }) {
         <div className="bg-[#161B22] rounded-3xl sm:rounded-[32px] border border-white/[0.06] overflow-hidden shadow-2xl">
           <div className="p-4 sm:p-6 border-b border-white/[0.06] bg-white/[0.02]">
             <div className="flex items-center gap-3">
-              <div className="size-10 shrink-0 bg-orange-500 rounded-xl flex items-center justify-center">
+              <div className="size-10 shrink-0 bg-orange-700 rounded-xl flex items-center justify-center">
                 <ShoppingCart className="size-5 text-white" />
               </div>
               <div className="min-w-0">
                 <h2 className="text-lg font-black uppercase tracking-tight">Request Ingredients</h2>
-                <p className="text-xs text-gray-500">Owner will be notified via WhatsApp</p>
+                <p className="text-xs text-gray-400">Owner will be notified via WhatsApp</p>
               </div>
             </div>
           </div>
@@ -181,7 +182,7 @@ export function IngredientOrdersTab({ currentUser }: { currentUser: any }) {
             {/* Items */}
             <div>
               <div className="flex items-center justify-between gap-2 mb-3">
-                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Items Needed</p>
+                <p className="text-xs font-black text-gray-400 uppercase tracking-widest">Items Needed</p>
                 <button
                   onClick={addRow}
                   className="min-h-10 shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-500/20 text-orange-400 text-xs font-bold hover:bg-orange-500/30 transition-colors"
@@ -228,7 +229,7 @@ export function IngredientOrdersTab({ currentUser }: { currentUser: any }) {
 
             {/* Notes */}
             <div>
-              <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Notes (optional)</p>
+              <p className="text-xs font-black text-gray-400 uppercase tracking-widest mb-2">Notes (optional)</p>
               <textarea
                 rows={3}
                 placeholder="Any special requirements, urgency, brand preferences…"
@@ -242,7 +243,7 @@ export function IngredientOrdersTab({ currentUser }: { currentUser: any }) {
             <button
               onClick={handleSubmit}
               disabled={submitting}
-              className="w-full py-4 px-3 text-center text-sm sm:text-base bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-black uppercase tracking-wider sm:tracking-widest rounded-2xl transition-all active:scale-95 flex items-center justify-center gap-2 shadow-lg shadow-orange-500/20"
+              className="w-full py-4 px-3 text-center text-sm sm:text-base bg-orange-700 hover:bg-orange-800 disabled:opacity-50 disabled:bg-gray-400 text-white font-black uppercase tracking-wider sm:tracking-widest rounded-2xl transition-all active:scale-95 flex items-center justify-center gap-2 shadow-lg shadow-orange-500/20"
             >
               <Send className="size-4 shrink-0" />
               {submitting ? 'Sending…' : 'Submit & Notify Owner via WhatsApp'}
@@ -253,22 +254,22 @@ export function IngredientOrdersTab({ currentUser }: { currentUser: any }) {
         /* History */
         <div className="bg-[#161B22] rounded-3xl sm:rounded-[32px] border border-white/[0.06] overflow-hidden shadow-2xl">
           <div className="p-4 sm:p-6 border-b border-white/[0.06] bg-white/[0.02] flex items-center justify-between">
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Your Requests</p>
+            <p className="text-xs font-black text-gray-400 uppercase tracking-widest">Your Requests</p>
             <button onClick={loadHistory} aria-label="Refresh" className="p-3 rounded-xl text-gray-500 hover:text-white hover:bg-white/[0.05] transition-colors">
               <RefreshCw className="size-4" />
             </button>
           </div>
 
           {loadingHistory ? (
-            <div className="py-16 text-center text-gray-600">
+            <div className="py-16 text-center text-gray-400">
               <div className="size-8 border-2 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
               Loading…
             </div>
           ) : history.length === 0 ? (
             <div className="py-16 text-center">
               <CheckCircle2 className="size-10 text-gray-700 mx-auto mb-3" />
-              <p className="text-gray-600 font-bold">No requests yet</p>
-              <p className="text-gray-700 text-xs mt-1">Your submitted orders will appear here</p>
+              <p className="text-gray-400 font-bold">No requests yet</p>
+              <p className="text-gray-400 text-xs mt-1">Your submitted orders will appear here</p>
             </div>
           ) : (
             <div className="divide-y divide-white/[0.04] max-h-[60dvh] overflow-y-auto kitchen-scroll">
@@ -279,11 +280,11 @@ export function IngredientOrdersTab({ currentUser }: { currentUser: any }) {
                     <div className="flex items-start justify-between gap-3 mb-3">
                       <div className="flex items-center gap-2">
                         <Clock className="size-3.5 text-gray-600 shrink-0" />
-                        <span className="text-xs text-gray-500">
-                          {new Date(order.created_at).toLocaleDateString('en-GB')} {new Date(order.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                        <span className="text-xs text-gray-400">
+                          {formatDateTime(order.created_at)}
                         </span>
                       </div>
-                      <span className={`shrink-0 text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full border ${st.cls}`}>
+                      <span className={`shrink-0 text-xs font-black uppercase tracking-widest px-2.5 py-1 rounded-full border ${st.cls}`}>
                         {st.label}
                       </span>
                     </div>

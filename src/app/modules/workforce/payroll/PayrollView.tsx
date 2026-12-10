@@ -75,17 +75,17 @@ export function PayrollView() {
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <select value={month} onChange={e => setMonth(Number(e.target.value))}
-            className="min-h-11 min-w-0 px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white">
+            className="min-h-11 min-w-0 px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring bg-white">
             {Array.from({ length: 12 }, (_, i) => (
               <option key={i + 1} value={i + 1}>{new Date(2000, i).toLocaleString('en-US', { month: 'long' })}</option>
             ))}
           </select>
           <input type="number" value={year} min={2020} max={2099}
             onChange={e => setYear(Number(e.target.value))}
-            className="w-24 min-h-11 px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            className="w-24 min-h-11 px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
           {canManage && (
             <button onClick={computeAll} disabled={!!computing || loading}
-              className="flex items-center gap-2 px-4 py-2.5 min-h-11 bg-amber-500 text-white rounded-xl text-sm font-medium hover:bg-amber-600 disabled:opacity-50 transition-colors">
+              className="flex items-center gap-2 px-4 py-2.5 min-h-11 bg-orange-700 text-white rounded-xl text-sm font-medium hover:bg-orange-800 disabled:opacity-50 disabled:bg-gray-400 transition-colors">
               {computing ? <RefreshCw className="size-4 animate-spin" /> : <TrendingUp className="size-4" />}
               Compute All
             </button>
@@ -119,7 +119,7 @@ export function PayrollView() {
           ].map(card => (
             <div key={card.label} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 min-w-0">
               <div className="flex items-center justify-between gap-2 mb-3">
-                <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">{card.label}</p>
+                <p className="field-label uppercase">{card.label}</p>
                 <div className={`size-9 shrink-0 rounded-xl flex items-center justify-center ${card.color}`}>
                   <card.icon className="size-4" />
                 </div>
@@ -150,7 +150,7 @@ export function PayrollView() {
               <thead>
                 <tr className="border-b border-gray-100">
                   {['Employee', 'Base', 'Present', 'Absent', 'Late (m)', 'OT (m)', 'Deduction', 'Days off', 'Advances', 'OT Bonus', 'Net Pay', 'Status', ''].map(h => (
-                    <th key={h} className="text-left px-4 py-3.5 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">{h}</th>
+                    <th key={h} className="field-label text-left px-4 py-3.5 uppercase whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>

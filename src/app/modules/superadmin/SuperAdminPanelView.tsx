@@ -65,39 +65,39 @@ function BranchCard({ branch, onChanged }: { branch: Branch; onChanged: () => vo
             className="w-full pointer-coarse:min-h-11 font-semibold text-gray-900 text-sm bg-transparent border-b border-transparent hover:border-gray-200 focus:border-indigo-400 focus:outline-none min-w-0"
           />
         </div>
-        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${statusBadge}`}>{statusLabel}</span>
+        <span className={`text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${statusBadge}`}>{statusLabel}</span>
       </div>
 
-      <p className="text-[11px] text-gray-400 font-mono mb-3 break-all">branch_id: {branch.id}</p>
+      <p className="text-xs text-gray-500 font-mono mb-3 break-all">branch_id: {branch.id}</p>
 
       <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 mb-3">
         <div>
-          <label className="block text-[11px] font-semibold text-gray-500 mb-1">Contract Start</label>
+          <label className="block text-xs font-semibold text-gray-500 mb-1">Contract Start</label>
           <input type="date" value={contractStart} onChange={e => setContractStart(e.target.value)}
-            className="w-full min-w-0 pointer-coarse:min-h-11 px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs focus:outline-none focus:border-indigo-400" />
+            className="w-full min-w-0 pointer-coarse:min-h-11 px-2.5 py-1.5 border border-input rounded-lg text-xs focus:outline-none focus:border-indigo-400" />
         </div>
         <div>
-          <label className="block text-[11px] font-semibold text-gray-500 mb-1">Contract End</label>
+          <label className="block text-xs font-semibold text-gray-500 mb-1">Contract End</label>
           <input type="date" value={contractEnd} onChange={e => setContractEnd(e.target.value)}
-            className="w-full min-w-0 pointer-coarse:min-h-11 px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs focus:outline-none focus:border-indigo-400" />
+            className="w-full min-w-0 pointer-coarse:min-h-11 px-2.5 py-1.5 border border-input rounded-lg text-xs focus:outline-none focus:border-indigo-400" />
         </div>
       </div>
 
       {expired && branch.status === 'active' && (
-        <div className="flex items-start gap-1.5 text-[11px] text-red-600 mb-3">
+        <div className="flex items-start gap-1.5 text-xs text-red-600 mb-3">
           <AlertTriangle className="size-3.5 shrink-0 mt-px" /> Contract end has passed — staff login is auto-blocked for this branch.
         </div>
       )}
 
       <div className="mb-3">
-        <label className="block text-[11px] font-semibold text-gray-500 mb-1.5">Enabled Modules</label>
+        <label className="block text-xs font-semibold text-gray-500 mb-1.5">Enabled Modules</label>
         <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-1.5">
           {FEATURE_KEYS.map(key => (
             <label key={key} className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer pointer-coarse:min-h-11">
               <input
                 type="checkbox" checked={features[key] !== false}
                 onChange={e => setFeatures(f => ({ ...f, [key]: e.target.checked }))}
-                className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                className="rounded border-input text-indigo-600 focus:ring-indigo-500"
               />
               {FEATURE_LABELS[key]}
             </label>
@@ -133,7 +133,7 @@ function BranchCard({ branch, onChanged }: { branch: Branch; onChanged: () => vo
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel className="min-h-11">Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={toggleStatus} className="min-h-11 bg-amber-600 text-white hover:bg-amber-700">Suspend branch</AlertDialogAction>
+                <AlertDialogAction onClick={toggleStatus} className="min-h-11 bg-amber-700 text-white hover:bg-amber-800">Suspend branch</AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
@@ -167,13 +167,13 @@ function AddBranchForm({ orgId, onDone }: { orgId: string; onDone: () => void })
       <p className="text-xs font-semibold text-indigo-700">New Branch</p>
       <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5">
         <input value={name} dir="auto" onChange={e => setName(e.target.value)} placeholder="Branch name"
-          className="min-w-0 pointer-coarse:min-h-11 px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs focus:outline-none focus:border-indigo-400" />
+          className="min-w-0 pointer-coarse:min-h-11 px-2.5 py-1.5 border border-input rounded-lg text-xs focus:outline-none focus:border-indigo-400" />
         <input value={id} onChange={e => setId(e.target.value)} placeholder="branch_id (optional)"
-          className="min-w-0 pointer-coarse:min-h-11 px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs font-mono focus:outline-none focus:border-indigo-400" />
+          className="min-w-0 pointer-coarse:min-h-11 px-2.5 py-1.5 border border-input rounded-lg text-xs font-mono focus:outline-none focus:border-indigo-400" />
         <input type="date" value={contractStart} onChange={e => setContractStart(e.target.value)}
-          className="min-w-0 pointer-coarse:min-h-11 px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs focus:outline-none focus:border-indigo-400" />
+          className="min-w-0 pointer-coarse:min-h-11 px-2.5 py-1.5 border border-input rounded-lg text-xs focus:outline-none focus:border-indigo-400" />
         <input type="date" value={contractEnd} onChange={e => setContractEnd(e.target.value)}
-          className="min-w-0 pointer-coarse:min-h-11 px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs focus:outline-none focus:border-indigo-400" />
+          className="min-w-0 pointer-coarse:min-h-11 px-2.5 py-1.5 border border-input rounded-lg text-xs focus:outline-none focus:border-indigo-400" />
       </div>
       <div className="flex flex-wrap gap-2">
         <button onClick={create} disabled={saving} className="min-h-11 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-700 disabled:opacity-40">
@@ -181,7 +181,7 @@ function AddBranchForm({ orgId, onDone }: { orgId: string; onDone: () => void })
         </button>
         <button onClick={onDone} className="min-h-11 px-3 py-1.5 text-gray-500 rounded-lg text-xs font-semibold hover:bg-gray-100">Cancel</button>
       </div>
-      <p className="text-[10px] text-gray-400">Leave branch_id blank for a new branch. To register an existing restaurant already using a branch_id, enter that exact id.</p>
+      <p className="text-xs text-gray-500">Leave branch_id blank for a new branch. To register an existing restaurant already using a branch_id, enter that exact id.</p>
     </div>
   );
 }
@@ -190,10 +190,10 @@ function AddBranchForm({ orgId, onDone }: { orgId: string; onDone: () => void })
 function FieldCopy({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div>
-      <label className="block text-[11px] font-semibold text-gray-500 mb-1">{label}</label>
+      <label className="block text-xs font-semibold text-gray-500 mb-1">{label}</label>
       <div className="flex items-center gap-2">
         <input readOnly value={value} onFocus={e => e.currentTarget.select()}
-          className={`flex-1 min-w-0 min-h-11 px-3 py-2 border border-gray-200 rounded-lg text-xs bg-gray-50 ${mono ? 'font-mono' : ''}`} />
+          className={`flex-1 min-w-0 min-h-11 px-3 py-2 border border-input rounded-lg text-xs bg-gray-50 ${mono ? 'font-mono' : ''}`} />
         <button onClick={() => { navigator.clipboard?.writeText(value); toast.success('Copied'); }}
           className="shrink-0 flex items-center justify-center min-h-11 min-w-11 px-2.5 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600" title="Copy" aria-label={`Copy ${label}`}>
           <Copy className="size-3.5" />
@@ -256,9 +256,9 @@ function AddTenantModal({ onClose, onDone }: { onClose: () => void; onDone: () =
           <>
             <div className="p-5 space-y-3">
               <input value={name} onChange={e => setName(e.target.value)} placeholder="Restaurant / business name *" autoFocus dir="auto"
-                className="w-full min-h-11 px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-indigo-400" />
+                className="w-full min-h-11 px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:border-indigo-400" />
               <input value={email} onChange={e => setEmail(e.target.value)} type="email" placeholder="Tenant admin email *"
-                className="w-full min-h-11 px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-indigo-400" />
+                className="w-full min-h-11 px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:border-indigo-400" />
               <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Plan">
                 {(['subscription', 'one-time'] as const).map(p => (
                   <button key={p} type="button" role="radio" aria-checked={plan === p} onClick={() => setPlan(p)}
@@ -270,10 +270,10 @@ function AddTenantModal({ onClose, onDone }: { onClose: () => void; onDone: () =
               {plan === 'one-time' && (
                 <div className="space-y-2 rounded-xl bg-gray-50 p-3">
                   <input value={projectUrl} onChange={e => setProjectUrl(e.target.value)} placeholder="Customer project URL  https://….supabase.co *" inputMode="url"
-                    className="w-full min-h-11 px-3 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:border-indigo-400" />
+                    className="w-full min-h-11 px-3 py-2.5 border border-input rounded-xl text-sm bg-white focus:outline-none focus:border-indigo-400" />
                   <input value={accessToken} onChange={e => setAccessToken(e.target.value)} type="password" autoComplete="off" placeholder="Supabase access token *"
-                    className="w-full min-h-11 px-3 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:border-indigo-400" />
-                  <p className="text-[11px] text-gray-500">
+                    className="w-full min-h-11 px-3 py-2.5 border border-input rounded-xl text-sm bg-white focus:outline-none focus:border-indigo-400" />
+                  <p className="text-xs text-gray-500">
                     The customer creates a free Supabase project and invites you to it. Create an access token at
                     supabase.com → Account → Access Tokens. It is used once to set up their database and is not saved.
                     Their system is licensed to that project only.
@@ -281,11 +281,11 @@ function AddTenantModal({ onClose, onDone }: { onClose: () => void; onDone: () =
                 </div>
               )}
               {plan === 'subscription' && <div>
-                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Contract end (optional)</label>
+                <label className="block text-xs font-semibold text-gray-500 mb-1">Contract end (optional)</label>
                 <input type="date" value={contractEnd} onChange={e => setContractEnd(e.target.value)}
-                  className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-indigo-400" />
+                  className="w-full px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:border-indigo-400" />
               </div>}
-              {plan === 'subscription' && <p className="text-[11px] text-gray-400">Creates the organization, one branch, and the admin's login, then emails them a link to set their password.</p>}
+              {plan === 'subscription' && <p className="text-xs text-gray-500">Creates the organization, one branch, and the admin's login, then emails them a link to set their password.</p>}
             </div>
             <div className="flex flex-wrap justify-end gap-2 px-5 py-4 border-t">
               <button onClick={onClose} className="min-h-11 px-4 py-2 text-sm rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50">Cancel</button>
@@ -301,7 +301,7 @@ function AddTenantModal({ onClose, onDone }: { onClose: () => void; onDone: () =
             <FieldCopy label="Branch email" value={result.email} />
             {result.tempPassword && <FieldCopy label="Temporary password" value={result.tempPassword} mono />}
             {result.warnings?.map((w, i) => <p key={i} className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 break-words">{w}</p>)}
-            <p className="text-[11px] text-gray-400">On every device they sign in with this email and password; the app finds their server by itself.</p>
+            <p className="text-xs text-gray-500">On every device they sign in with this email and password; the app finds their server by itself.</p>
             <button onClick={onClose} className="w-full min-h-11 px-4 py-2.5 text-sm rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700">Done</button>
           </div>
           ) : (
@@ -312,7 +312,7 @@ function AddTenantModal({ onClose, onDone }: { onClose: () => void; onDone: () =
             <FieldCopy label="Email" value={result.email} />
             <FieldCopy label="Temporary password" value={result.tempPassword ?? ''} mono />
             <FieldCopy label="Set-password link" value={result.setPasswordUrl ?? ''} mono />
-            <p className="text-[11px] text-gray-400">The tenant can click the link to set their own password, or sign in with the temporary password and change it later.</p>
+            <p className="text-xs text-gray-500">The tenant can click the link to set their own password, or sign in with the temporary password and change it later.</p>
             <button onClick={onClose} className="w-full min-h-11 px-4 py-2.5 text-sm rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700">Done</button>
           </div>
           )
@@ -372,7 +372,7 @@ export function SuperAdminPanelView() {
             <div className="size-9 shrink-0 rounded-xl bg-indigo-500 flex items-center justify-center"><ShieldCheck className="size-5" /></div>
             <div>
               <h1 className="font-black tracking-tight leading-none">Super Admin</h1>
-              <p className="text-[11px] text-slate-400 mt-0.5">Tenant &amp; contract management</p>
+              <p className="text-xs text-slate-400 mt-0.5">Tenant &amp; contract management</p>
             </div>
           </div>
           <button onClick={handleLogout} className="flex shrink-0 items-center gap-1.5 min-h-11 px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-white/10">
@@ -404,13 +404,13 @@ export function SuperAdminPanelView() {
                 <div className="size-9 rounded-xl bg-indigo-50 flex items-center justify-center shrink-0"><Building2 className="size-4 text-indigo-600" /></div>
                 <div className="min-w-0">
                   <p dir="auto" className="font-semibold text-gray-900 truncate">{org.name}</p>
-                  <p className="text-xs text-gray-400 truncate">
+                  <p className="text-xs text-gray-500 truncate">
                     {org.ownerName || '—'}{org.ownerEmail ? ` · ${org.ownerEmail}` : ''} · {org.branches.length} branch{org.branches.length !== 1 ? 'es' : ''}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0 ml-auto">
-                <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${org.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                <span className={`text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${org.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
                   {org.status === 'active' ? 'Active' : 'Suspended'}
                 </span>
                 {org.status === 'suspended' ? (
@@ -431,7 +431,7 @@ export function SuperAdminPanelView() {
                       </AlertDialogHeader>
                       <AlertDialogFooter>
                         <AlertDialogCancel className="min-h-11">Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => toggleOrgStatus(org)} className="min-h-11 bg-amber-600 text-white hover:bg-amber-700">Suspend organization</AlertDialogAction>
+                        <AlertDialogAction onClick={() => toggleOrgStatus(org)} className="min-h-11 bg-amber-700 text-white hover:bg-amber-800">Suspend organization</AlertDialogAction>
                       </AlertDialogFooter>
                     </AlertDialogContent>
                   </AlertDialog>
@@ -464,7 +464,7 @@ export function SuperAdminPanelView() {
                 <li key={t.project_ref} className="px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p dir="auto" className="font-semibold text-gray-900 truncate">{t.name}</p>
-                    <p className="text-xs text-gray-400 truncate">{t.email} · project {t.project_ref}</p>
+                    <p className="text-xs text-gray-500 truncate">{t.email} · project {t.project_ref}</p>
                   </div>
                   <span className="text-xs text-gray-500 whitespace-nowrap">Licensed {t.created_at.slice(0, 10)}</span>
                 </li>

@@ -101,7 +101,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
                 value={form.fullName}
                 onChange={e => set('fullName', e.target.value)}
                 placeholder="e.g. Ahmed Al-Salem"
-                className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
 
@@ -113,7 +113,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
                 value={form.email}
                 onChange={e => set('email', e.target.value)}
                 placeholder="ahmed@restaurant.com"
-                className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
 
@@ -125,7 +125,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
                 value={form.phone ?? ''}
                 onChange={e => set('phone', e.target.value)}
                 placeholder="+966 50 000 0000"
-                className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
 
@@ -135,7 +135,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
               <select
                 value={form.role}
                 onChange={e => set('role', e.target.value as Exclude<UserRole, 'admin'>)}
-                className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white"
+                className="w-full px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring bg-white"
               >
                 {ASSIGNABLE_ROLES.filter(r => !r.extraOnly).map(r => (
                   <option key={r.value} value={r.value}>{r.label}</option>
@@ -173,7 +173,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
                   value={form.pin}
                   onChange={e => set('pin', e.target.value.replace(/\D/g, ''))}
                   placeholder="••••"
-                  className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
             )}
@@ -186,7 +186,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
                 min={0}
                 value={form.monthlySalary}
                 onChange={e => set('monthlySalary', Number(e.target.value))}
-                className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
 
@@ -197,7 +197,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
                 type="date"
                 value={form.hireDate}
                 onChange={e => set('hireDate', e.target.value)}
-                className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
 
@@ -208,7 +208,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
                 type="time"
                 value={form.shiftStart}
                 onChange={e => set('shiftStart', e.target.value)}
-                className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
 
@@ -219,7 +219,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
                 type="time"
                 value={form.shiftEnd}
                 onChange={e => set('shiftEnd', e.target.value)}
-                className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
 
@@ -232,7 +232,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
                 onChange={e => set('notes', e.target.value)}
                 rows={2}
                 placeholder="Optional notes about this employee"
-                className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none"
+                className="w-full px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
               />
             </div>
           </div>
@@ -249,7 +249,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
           <button
             onClick={handleSave}
             disabled={loading}
-            className="px-5 py-2 min-h-11 text-sm rounded-xl bg-amber-500 text-white font-medium hover:bg-amber-600 transition-colors disabled:opacity-60 flex items-center gap-2"
+            className="px-5 py-2 min-h-11 text-sm rounded-xl bg-orange-700 text-white font-medium hover:bg-orange-800 transition-colors disabled:opacity-60 disabled:bg-gray-400 flex items-center gap-2"
           >
             {loading && <Loader2 className="size-4 animate-spin" />}
             {isEdit ? 'Save Changes' : 'Create Employee'}

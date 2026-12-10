@@ -99,14 +99,14 @@ function KpiGrid({ s }: { s: EmployeePerformanceSummary }) {
         <div key={c.key} className="bg-gray-50 rounded-xl p-4 min-w-0">
           <p className="text-xs text-gray-500">{METRIC_LABELS[c.key]}</p>
           <p className="text-lg font-bold text-gray-900 mt-1 break-words">{c.value}</p>
-          {c.hint && <p className="text-[11px] text-gray-400 mt-0.5">{c.hint}</p>}
+          {c.hint && <p className="text-xs text-gray-500 mt-0.5">{c.hint}</p>}
         </div>
       ))}
       {o.pending > 0 && (
         <div className="bg-amber-50 rounded-xl p-4">
           <p className="text-xs text-amber-700">Awaiting review</p>
           <p className="text-lg font-bold text-amber-800 mt-1">{o.pending}</p>
-          <p className="text-[11px] text-amber-600 mt-0.5">Not counted until verified</p>
+          <p className="text-xs text-amber-600 mt-0.5">Not counted until verified</p>
         </div>
       )}
     </div>
@@ -122,7 +122,7 @@ function TrendTable({ trend, showOrders }: { trend: TrendPoint[]; showOrders: bo
         <thead>
           <tr className="border-b border-gray-100">
             {['Week of', 'Days present', 'Late', ...(showOrders ? ['Orders'] : []), 'Compliments', 'Complaints'].map(h => (
-              <th key={h} className="text-left px-3 py-2 text-xs font-medium text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+              <th key={h} className="field-label text-left px-3 py-2 uppercase whitespace-nowrap">{h}</th>
             ))}
           </tr>
         </thead>
@@ -138,10 +138,10 @@ function TrendTable({ trend, showOrders }: { trend: TrendPoint[]; showOrders: bo
                   <span className="text-sm text-gray-700">{t.daysPresent}</span>
                 </div>
               </td>
-              <td className="px-3 py-2 text-sm text-amber-600">{t.lateArrivals || <span className="text-gray-300">0</span>}</td>
+              <td className="px-3 py-2 text-sm text-amber-600">{t.lateArrivals || <span className="text-gray-500">0</span>}</td>
               {showOrders && <td className="px-3 py-2 text-sm text-gray-700">{t.ordersHandled}</td>}
-              <td className="px-3 py-2 text-sm text-emerald-600">{t.compliments || <span className="text-gray-300">0</span>}</td>
-              <td className="px-3 py-2 text-sm text-red-600">{t.complaints || <span className="text-gray-300">0</span>}</td>
+              <td className="px-3 py-2 text-sm text-emerald-600">{t.compliments || <span className="text-gray-500">0</span>}</td>
+              <td className="px-3 py-2 text-sm text-red-600">{t.complaints || <span className="text-gray-500">0</span>}</td>
             </tr>
           ))}
         </tbody>

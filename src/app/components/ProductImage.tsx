@@ -35,7 +35,7 @@ export function ProductImage({ src, name, className = '' }: ProductImageProps) {
 
   return (
     <div
-      className={`flex items-center justify-center bg-gray-100 text-gray-400 font-black ${className}`}
+      className={`flex items-center justify-center bg-gray-100 text-gray-500 font-black ${className}`}
       aria-label={name}
     >
       {(name?.trim()?.[0] || '?').toUpperCase()}

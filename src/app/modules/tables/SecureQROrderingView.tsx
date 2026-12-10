@@ -25,6 +25,7 @@ import { ProductImage } from '../../components/ProductImage';
 import { useBranchProfile } from '../../hooks/useBranchProfile';
 import { friendlyError } from '../../../lib/errors';
 import { choicesText, rpcChoices } from '../../models/modifierLines';
+import { fmt } from '../../../lib/currency';
 
 // ─── Full ordering UI (receives tableId as prop, never from URL) ──────────────
 
@@ -247,11 +248,11 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
     return (
       <div className="flex h-[100dvh] items-center justify-center bg-[#EAEEF3]">
         <div className="flex flex-col items-center gap-5">
-          <div className="bg-orange-500 rounded-[28px] p-5 shadow-2xl shadow-orange-200">
+          <div className="bg-orange-700 rounded-[28px] p-5 shadow-2xl shadow-orange-200">
             <UtensilsCrossed className="size-10 text-white" />
           </div>
           <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs font-black text-gray-400 uppercase tracking-[0.3em]">Loading menu…</p>
+          <p className="field-label uppercase">Loading menu…</p>
         </div>
       </div>
     );
@@ -265,7 +266,7 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
             <X className="size-10 text-red-500" />
           </div>
           <h2 className="text-xl font-black text-gray-900 uppercase tracking-tight mb-2">Invalid QR Code</h2>
-          <p className="text-sm text-gray-400">Please ask a team member for a valid QR code or scan the correct table.</p>
+          <p className="text-sm text-gray-500">Please ask a team member for a valid QR code or scan the correct table.</p>
         </div>
       </div>
     );
@@ -279,7 +280,7 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
             <UtensilsCrossed className="size-10 text-gray-400" />
           </div>
           <h2 className="text-xl font-black text-gray-900 uppercase tracking-tight mb-2">Temporarily Unavailable</h2>
-          <p className="text-sm text-gray-400">Online ordering is currently unavailable for this restaurant. Please ask a team member for assistance.</p>
+          <p className="text-sm text-gray-500">Online ordering is currently unavailable for this restaurant. Please ask a team member for assistance.</p>
         </div>
       </div>
     );
@@ -293,7 +294,7 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
             <Bell className="size-10 text-amber-500" />
           </div>
           <h2 className="text-xl font-black text-gray-900 uppercase tracking-tight mb-2">Ask Your Waiter</h2>
-          <p className="text-sm text-gray-400">Ordering isn't open for this table yet — a team member needs to enable it first. This page will unlock automatically once they do.</p>
+          <p className="text-sm text-gray-500">Ordering isn't open for this table yet — a team member needs to enable it first. This page will unlock automatically once they do.</p>
           <div className="mt-6 flex justify-center">{callWaiterButton}</div>
         </div>
       </div>
@@ -313,7 +314,7 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
       <div className="bg-white px-4 pt-safe pb-3 shadow-sm flex items-center justify-between gap-3 flex-shrink-0">
         <div className="min-w-0">
           <h1 className="font-black text-gray-900 text-lg leading-tight whitespace-nowrap">Table {table?.number}</h1>
-          <p dir="auto" className="text-[11px] text-gray-500 font-medium truncate">{businessName}</p>
+          <p dir="auto" className="text-xs text-gray-500 font-medium truncate">{businessName}</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {callWaiterButton}
@@ -321,11 +322,11 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
           <button
             onClick={() => setMobileView(mobileView === 'menu' ? 'cart' : 'menu')}
             aria-label={mobileView === 'menu' ? 'Your Order' : 'Menu'}
-            className="lg:hidden relative bg-orange-500 text-white size-11 flex items-center justify-center rounded-xl shadow-lg shadow-orange-200 active:scale-95"
+            className="lg:hidden relative bg-orange-700 text-white size-11 flex items-center justify-center rounded-xl shadow-lg shadow-orange-200 active:scale-95"
           >
             <ShoppingCart className="size-5" />
             {totalItems > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] font-black rounded-full size-5 flex items-center justify-center">
+              <span className="absolute -top-1.5 -right-1.5 bg-red-600 text-white text-xs font-black rounded-full size-5 flex items-center justify-center">
                 {totalItems}
               </span>
             )}
@@ -335,7 +336,7 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
 
       {/* Lives outside the cart bar, which unmounts in the same update that empties the cart. */}
       {success && (
-        <div role="status" className="flex items-center justify-center gap-2 py-3 px-4 bg-emerald-500 text-white text-sm font-black flex-shrink-0 animate-in fade-in">
+        <div role="status" className="flex items-center justify-center gap-2 py-3 px-4 bg-emerald-700 text-white text-sm font-black flex-shrink-0 animate-in fade-in">
           <CheckCircle2 className="size-5" /> Order sent! The kitchen has your order.
         </div>
       )}
@@ -351,7 +352,7 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 placeholder="Search menu…"
-                className="w-full pl-9 pr-4 py-2.5 bg-white rounded-xl text-base sm:text-sm border-0 shadow-sm outline-none focus:ring-2 focus:ring-orange-300"
+                className="w-full pl-9 pr-4 py-2.5 bg-white rounded-xl text-base sm:text-sm border-0 shadow-sm outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
           </div>
@@ -366,7 +367,7 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
                   onClick={() => setSelectedCategory(cat.id)}
                   className={`flex-shrink-0 min-h-11 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
                     selectedCategory === cat.id
-                      ? 'bg-orange-500 text-white shadow-lg shadow-orange-200'
+                      ? 'bg-orange-700 text-white shadow-lg shadow-orange-200'
                       : 'bg-white text-gray-600 hover:bg-orange-50'
                   }`}
                 >
@@ -381,7 +382,7 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
             {filteredProducts.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <UtensilsCrossed className="size-10 text-gray-200 mb-3" />
-                <p className="text-sm text-gray-400 font-medium">No items found</p>
+                <p className="text-sm text-gray-500 font-medium">No items found</p>
               </div>
             ) : (
               <div className={`grid ${MENU_GRID} gap-3`}>
@@ -404,13 +405,13 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
                       <div className="p-3 flex flex-col flex-1 justify-between gap-2 relative">
                         {!isAvailable && (
                           <div className="absolute inset-0 flex items-center justify-center z-10 rounded-[20px] bg-red-50/80">
-                            <span className="bg-red-600 text-white px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest shadow-lg">N/A</span>
+                            <span className="bg-red-600 text-white px-2 py-1 rounded-lg text-xs font-black uppercase tracking-widest shadow-lg">N/A</span>
                           </div>
                         )}
                         <h3 dir="auto" className={`font-bold leading-snug break-words line-clamp-3 text-xs sm:text-sm ${isAvailable ? 'text-gray-800' : 'text-red-400'}`}>{p.name}</h3>
                         <div className="mt-auto flex items-center justify-between gap-1">
-                          <span className={`font-black text-sm whitespace-nowrap ${isAvailable ? 'text-orange-600' : 'text-red-400'}`}>RM {p.price.toFixed(2)}</span>
-                          {isAvailable && <div className="bg-orange-500 text-white rounded-xl p-1.5 shrink-0"><Plus className="size-3.5" strokeWidth={4} /></div>}
+                          <span className={`font-black text-sm whitespace-nowrap ${isAvailable ? 'text-orange-600' : 'text-red-400'}`}>{fmt(p.price)}</span>
+                          {isAvailable && <div className="bg-orange-700 text-white rounded-xl p-1.5 shrink-0"><Plus className="size-3.5" strokeWidth={4} /></div>}
                         </div>
                       </div>
                     </div>
@@ -425,9 +426,9 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
             <div className="lg:hidden px-4 pt-2 pb-safe bg-white border-t flex-shrink-0">
               <button
                 onClick={() => setMobileView('cart')}
-                className="w-full min-h-12 bg-orange-500 text-white py-3 rounded-2xl font-black text-sm shadow-lg shadow-orange-200 active:scale-95 transition-all flex items-center justify-center gap-2 whitespace-nowrap"
+                className="w-full min-h-12 bg-orange-700 text-white py-3 rounded-2xl font-black text-sm shadow-lg shadow-orange-200 active:scale-95 transition-all flex items-center justify-center gap-2 whitespace-nowrap"
               >
-                <ShoppingCart className="size-5 shrink-0" /> Your Order · {totalItems} · RM {cartTotal.toFixed(2)}
+                <ShoppingCart className="size-5 shrink-0" /> Your Order · {totalItems} · {fmt(cartTotal)}
               </button>
             </div>
           )}
@@ -440,20 +441,20 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
 
           {existingItems.length > 0 && (
             <div className="bg-white lg:bg-gray-50 rounded-2xl p-4 space-y-2">
-              <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Table Order · everyone</p>
+              <p className="field-label uppercase">Table Order · everyone</p>
               {existingItems.map(item => (
                 <div key={item.id} className="flex items-center justify-between text-sm gap-2">
                   <span dir="auto" className="text-gray-700 flex-1 min-w-0 break-words">
                     {item.quantity}× {item.productName}
-                    {item.addedByName && <em className="text-gray-400 not-italic"> · {item.addedByName}</em>}
+                    {item.addedByName && <em className="text-gray-500 not-italic"> · {item.addedByName}</em>}
                   </span>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${statusColors[item.status] ?? 'bg-gray-100 text-gray-600'}`}>
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded-full shrink-0 ${statusColors[item.status] ?? 'bg-gray-100 text-gray-600'}`}>
                     {item.status}
                   </span>
                 </div>
               ))}
               <div className="border-t pt-2 flex justify-between gap-2 text-xs font-bold text-gray-500">
-                <span>Table Total</span><span className="whitespace-nowrap">RM {existingTotal.toFixed(2)}</span>
+                <span>Table Total</span><span className="whitespace-nowrap">{fmt(existingTotal)}</span>
               </div>
             </div>
           )}
@@ -461,7 +462,7 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
           {cartItems.length === 0 && existingItems.length === 0 && (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <ShoppingCart className="size-10 text-gray-200 mb-3" />
-              <p className="text-sm text-gray-400 font-medium">Your cart is empty</p>
+              <p className="text-sm text-gray-500 font-medium">Your cart is empty</p>
               <button onClick={() => setMobileView('menu')} className="lg:hidden mt-3 min-h-11 px-3 text-orange-500 text-sm font-bold">Browse Menu →</button>
             </div>
           )}
@@ -472,9 +473,9 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
                 <div className="flex-1 min-w-0">
                   <h4 dir="auto" className="font-bold text-gray-800 text-sm break-words">{item.productName}</h4>
                   {!!item.modifiers?.length && (
-                    <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>
+                    <p dir="auto" className="text-xs text-gray-500 break-words">{choicesText(item.modifiers)}</p>
                   )}
-                  <p className="text-orange-600 font-black text-xs mt-0.5 whitespace-nowrap">RM {item.price.toFixed(2)}</p>
+                  <p className="text-orange-600 font-black text-xs mt-0.5 whitespace-nowrap">{fmt(item.price)}</p>
                 </div>
                 <div className="flex items-center shrink-0 bg-white border-2 border-orange-100 shadow-sm rounded-xl p-0.5 gap-0.5">
                   <button
@@ -495,7 +496,7 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
               </div>
               <button
                 onClick={() => setExpandedNotes(expandedNotes === item.id ? null : item.id)}
-                className="flex items-center gap-1 min-h-9 text-[10px] font-black text-gray-400 uppercase tracking-widest"
+                className="text-sm font-semibold tracking-wide text-gray-600 flex items-center gap-1 min-h-9 uppercase"
               >
                 <ChevronDown className={`size-3 transition-transform ${expandedNotes === item.id ? 'rotate-180' : ''}`} />
                 {item.notes ? 'Edit note' : 'Add note'}
@@ -506,7 +507,7 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
                   value={item.notes}
                   onChange={e => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, notes: e.target.value } : i))}
                   placeholder="e.g. No onions, extra spicy…"
-                  className="w-full text-base sm:text-xs bg-white border border-orange-200 rounded-xl p-2.5 resize-none outline-none focus:ring-2 focus:ring-orange-300"
+                  className="w-full text-base sm:text-xs bg-white border border-orange-200 rounded-xl p-2.5 resize-none outline-none focus:ring-2 focus:ring-ring"
                   rows={2}
                 />
               )}
@@ -520,12 +521,12 @@ export function SecureOrderingUI({ sessionToken }: { sessionToken: string }) {
             <button
               onClick={handleSubmitOrder}
               disabled={submitting}
-              className="w-full min-h-12 bg-orange-500 text-white py-4 [@media(max-height:500px)]:py-3 rounded-2xl font-black text-base shadow-xl shadow-orange-200 active:scale-95 transition-all disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap"
+              className="w-full min-h-12 bg-orange-700 text-white py-4 [@media(max-height:500px)]:py-3 rounded-2xl font-black text-base shadow-xl shadow-orange-200 active:scale-95 transition-all disabled:opacity-60 disabled:bg-gray-400 flex items-center justify-center gap-2 whitespace-nowrap"
             >
               {submitting ? (
                 <><div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" /> Sending…</>
               ) : (
-                <><ShoppingBag className="size-5 shrink-0" /> Place Order · RM {cartTotal.toFixed(2)}</>
+                <><ShoppingBag className="size-5 shrink-0" /> Place Order · {fmt(cartTotal)}</>
               )}
             </button>
           </div>

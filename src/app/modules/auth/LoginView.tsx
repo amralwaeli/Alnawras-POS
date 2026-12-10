@@ -77,7 +77,7 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
           <img src={`${import.meta.env.BASE_URL}smartpos-icon.svg`} alt="" className="size-12 rounded-2xl shadow-lg shadow-orange-500/20" />
           <div>
             <p className="font-black text-white text-2xl tracking-tight leading-none">Smart<span className="text-orange-500">Pos</span></p>
-            <p className="text-[10px] text-orange-500 font-bold uppercase tracking-[0.2em] mt-1">Restaurant POS System</p>
+            <p className="text-xs text-orange-500 font-bold uppercase tracking-[0.2em] mt-1">Restaurant POS System</p>
           </div>
         </div>
         
@@ -85,10 +85,10 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
           <h1 className="text-5xl xl:text-6xl font-black text-white leading-none tracking-tighter uppercase italic mb-6">
             Ready for<br />the shift?
           </h1>
-          <p className="text-gray-500 text-xl font-medium">Enter your credentials to access the dashboard.</p>
+          <p className="text-gray-400 text-xl font-medium">Enter your credentials to access the dashboard.</p>
         </div>
         
-        <p className="text-gray-600 text-xs font-bold uppercase tracking-widest">SmartPos</p>
+        <p className="text-gray-400 text-xs font-bold uppercase tracking-widest">SmartPos</p>
       </div>
 
       {/* Right panel - Keypad */}
@@ -102,7 +102,7 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
 
           <div className="text-center lg:text-left mb-6 sm:mb-10">
             <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight uppercase italic">Staff Check-in</h2>
-            <p className="text-gray-500 font-bold text-xs uppercase tracking-widest mt-2">Enter your 4-digit security PIN</p>
+            <p className="text-gray-400 font-bold text-xs uppercase tracking-widest mt-2">Enter your 4-digit security PIN</p>
           </div>
 
           {/* PIN Display (Dots) */}
@@ -111,7 +111,7 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
               <div key={i} className={`size-5 rounded-full border-2 transition-all duration-200 ${
                 pin.length > i
                   ? 'bg-orange-500 border-orange-500 scale-125 shadow-lg shadow-orange-500/40'
-                  : 'bg-transparent border-gray-700'
+                  : 'bg-transparent border-gray-500'
               }`} />
             ))}
           </div>
@@ -137,7 +137,7 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
             <button
               onClick={() => { setPin(p => p.slice(0, -1)); setError(''); }}
               disabled={loading || pin.length === 0}
-              className="h-16 sm:h-20 rounded-[24px] bg-gray-800/20 text-gray-500 text-xl flex items-center justify-center hover:text-white transition-colors"
+              className="h-16 sm:h-20 rounded-[24px] bg-gray-800/20 text-gray-400 text-xl flex items-center justify-center hover:text-white transition-colors"
             >
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"></path><line x1="18" y1="9" x2="12" y2="15"></line><line x1="12" y1="9" x2="18" y2="15"></line></svg>
             </button>
@@ -151,7 +151,7 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
             <button
               onClick={handleSubmit}
               disabled={loading || pin.length !== 4}
-              className="h-16 sm:h-20 rounded-[24px] bg-orange-500 text-white shadow-xl shadow-orange-500/20 hover:bg-orange-600 active:scale-95 transition-all flex items-center justify-center"
+              className="h-16 sm:h-20 rounded-[24px] bg-orange-700 text-white shadow-xl shadow-orange-500/20 hover:bg-orange-800 active:scale-95 transition-all flex items-center justify-center"
             >
               {loading
                 ? <div className="w-6 h-6 border-4 border-white border-t-transparent rounded-full animate-spin" />

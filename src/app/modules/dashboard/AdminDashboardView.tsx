@@ -14,6 +14,7 @@ import { fetchAll } from '../../../lib/fetchAll';
 import { ReportsController } from '../../controllers/ReportsController';
 import { toast } from 'sonner';
 import { FreePlanUsage } from './FreePlanUsage';
+import { formatTime, formatDateTime } from '../../../lib/date';
 
 // ─── Sparkline ────────────────────────────────────────────────────────────────
 function Sparkline({ data, color = '#10b981' }: { data: number[]; color?: string }) {
@@ -63,7 +64,7 @@ function KpiCard({
       </div>
       <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-1 tracking-tight break-words">{value}</p>
       <p className="text-xs text-gray-500 font-medium mt-0.5">{label}</p>
-      {sub && <p className="text-[11px] text-gray-400 mt-1">{sub}</p>}
+      {sub && <p className="text-xs text-gray-500 mt-1">{sub}</p>}
       {sparkData && <div className="mt-3 -mx-1"><Sparkline data={sparkData} color={accent} /></div>}
     </div>
   );
@@ -110,7 +111,7 @@ function RevenueChart({ days }: { days: { label: string; value: number }[] }) {
       <div className="relative h-4 mt-1">
         {days.map((d, i) => (
           <span key={i}
-            className={`absolute -translate-x-1/2 whitespace-nowrap text-[10px] font-medium ${i % 3 ? 'hidden md:inline lg:hidden xl:inline' : ''} ${hovered === i ? 'text-emerald-600' : 'text-gray-400'}`}
+            className={`absolute -translate-x-1/2 whitespace-nowrap text-xs font-medium ${i % 3 ? 'hidden md:inline lg:hidden xl:inline' : ''} ${hovered === i ? 'text-emerald-600' : 'text-gray-500'}`}
             style={{ left: `${days.length > 1 ? (i / (days.length - 1)) * 100 : 0}%` }}>{d.label}</span>
         ))}
       </div>
@@ -161,8 +162,8 @@ function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void 
                   ? `Takeaway${order.billNumber ? ` #${order.billNumber}` : ''}`
                   : `Table ${order.tableNumber}${order.billNumber ? ` · #${order.billNumber}` : ''}`}
               </h2>
-              <p className="text-xs text-gray-400">
-                {new Date(order.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+              <p className="text-xs text-gray-500">
+                {formatDateTime(order.createdAt)}
                 {' · '}{items.length} item{items.length !== 1 ? 's' : ''}
               </p>
             </div>
@@ -180,7 +181,7 @@ function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void 
         {/* Body */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-5">
           {byWaiter.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-6">No items recorded for this order.</p>
+            <p className="text-sm text-gray-500 text-center py-6">No items recorded for this order.</p>
           ) : byWaiter.map((group, gi) => (
             <div key={gi}>
               <div className={`flex items-center gap-2 mb-2.5 px-3 py-2 rounded-xl ${group.isQr ? 'bg-violet-50' : 'bg-blue-50'}`}>
@@ -190,7 +191,7 @@ function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void 
                 <span dir="auto" className={`min-w-0 truncate text-xs font-bold uppercase tracking-widest ${group.isQr ? 'text-violet-700' : 'text-blue-700'}`}>
                   {group.name}
                 </span>
-                <span className={`ml-auto shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ${group.isQr ? 'bg-violet-100 text-violet-600' : 'bg-blue-100 text-blue-600'}`}>
+                <span className={`ml-auto shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full ${group.isQr ? 'bg-violet-100 text-violet-600' : 'bg-blue-100 text-blue-600'}`}>
                   {group.items.length} item{group.items.length !== 1 ? 's' : ''}
                 </span>
               </div>
@@ -206,17 +207,17 @@ function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void 
                           {item.productName || item.product_name || 'Item'}
                         </p>
                         {addedAt && (
-                          <p className="text-[10px] text-gray-400 mt-0.5">
-                            Added {addedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            Added {formatTime(addedAt)}
                           </p>
                         )}
-                        {item.notes && <p dir="auto" className="text-[10px] text-amber-600 mt-0.5 italic break-words">Note: {item.notes}</p>}
+                        {item.notes && <p dir="auto" className="text-xs text-amber-600 mt-0.5 italic break-words">Note: {item.notes}</p>}
                       </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
-                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${statusColors[item.status] ?? 'bg-gray-100 text-gray-600'}`}>
+                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${statusColors[item.status] ?? 'bg-gray-100 text-gray-600'}`}>
                           {item.status ?? 'pending'}
                         </span>
-                        <span className="text-xs text-gray-400">×{item.quantity ?? 1}</span>
+                        <span className="text-xs text-gray-500">×{item.quantity ?? 1}</span>
                         <span className="text-sm font-bold text-gray-900 min-w-16 text-right whitespace-nowrap">
                           {fmt((item.price ?? item.unit_price ?? 0) * (item.quantity ?? 1))}
                         </span>
@@ -269,23 +270,23 @@ function OrderRow({ order, onClick }: { order: any; onClick: () => void }) {
             : `Table ${order.tableNumber}${order.billNumber ? ` · #${order.billNumber}` : ''}`}
         </p>
         <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-          <span className="text-[11px] text-gray-400">
-            {items.length} items · {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          <span className="text-xs text-gray-500">
+            {items.length} items · {formatTime(order.createdAt)}
           </span>
           {waiterNames.slice(0, 2).map(name => (
-            <span key={name} className="text-[10px] bg-blue-50 text-blue-600 font-semibold px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
+            <span key={name} className="text-xs bg-blue-50 text-blue-600 font-semibold px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
               <UserCheck className="size-2.5 shrink-0" /><span dir="auto" className="truncate max-w-[8rem]">{name}</span>
             </span>
           ))}
           {hasQrItems && (
-            <span className="text-[10px] bg-violet-50 text-violet-600 font-semibold px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
+            <span className="text-xs bg-violet-50 text-violet-600 font-semibold px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
               <QrCode className="size-2.5" />QR
             </span>
           )}
         </div>
       </div>
       <div className="flex items-center gap-2 flex-shrink-0">
-        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${statusStyle[order.status] ?? 'bg-gray-100 text-gray-600'}`}>
+        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${statusStyle[order.status] ?? 'bg-gray-100 text-gray-600'}`}>
           {order.status}
         </span>
         <span className="text-sm font-bold text-gray-900 min-w-20 text-right whitespace-nowrap">{fmt(orderTotal(order))}</span>
@@ -309,7 +310,7 @@ function WaiterLeaderboard({ orders, users }: { orders: any[]; users: any[] }) {
     };
   }).sort((a, b) => b.total - a.total).slice(0, 5);
 
-  if (performance.length === 0) return <p className="text-xs text-gray-400 py-4 text-center">No waiter activity yet today.</p>;
+  if (performance.length === 0) return <p className="text-xs text-gray-500 py-4 text-center">No waiter activity yet today.</p>;
 
   const maxTotal = Math.max(...performance.map(p => p.total), 1);
 
@@ -319,7 +320,7 @@ function WaiterLeaderboard({ orders, users }: { orders: any[]; users: any[] }) {
         <div key={p.id} className="group">
           <div className="flex items-center justify-between gap-2 mb-1.5">
             <div className="flex items-center gap-2 min-w-0">
-              <div className={`size-6 shrink-0 rounded-lg flex items-center justify-center text-[10px] font-bold ${i === 0 ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-500'}`}>
+              <div className={`size-6 shrink-0 rounded-lg flex items-center justify-center text-xs font-bold ${i === 0 ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-500'}`}>
                 {i === 0 ? <Trophy className="size-3" /> : i + 1}
               </div>
               <span className="text-xs font-bold text-gray-700 truncate" dir="auto">{p.name}</span>
@@ -330,8 +331,8 @@ function WaiterLeaderboard({ orders, users }: { orders: any[]; users: any[] }) {
             <div className="h-full bg-blue-500 rounded-full transition-all duration-1000" style={{ width: `${(p.total / maxTotal) * 100}%` }} />
           </div>
           <div className="flex justify-between mt-1">
-            <span className="text-[10px] text-gray-400">{p.count} orders</span>
-            <span className="text-[10px] text-gray-400">{Math.round((p.total / maxTotal) * 100)}% of top</span>
+            <span className="text-xs text-gray-500">{p.count} orders</span>
+            <span className="text-xs text-gray-500">{Math.round((p.total / maxTotal) * 100)}% of top</span>
           </div>
         </div>
       ))}
@@ -454,7 +455,7 @@ export function AdminDashboardView() {
             <Download className={`size-4 ${isBackingUp ? 'animate-bounce' : ''}`} />
             {isBackingUp ? 'Exporting...' : 'Export Sales Data'}
           </button>
-          <Link to="/inventory" className="min-h-11 flex items-center gap-2 px-4 py-2.5 whitespace-nowrap bg-orange-500 text-white rounded-xl font-bold text-sm hover:bg-orange-600 transition-all shadow-lg shadow-orange-200">
+          <Link to="/inventory" className="min-h-11 flex items-center gap-2 px-4 py-2.5 whitespace-nowrap bg-orange-700 text-white rounded-xl font-bold text-sm hover:bg-orange-800 transition-all shadow-lg shadow-orange-200">
             <Package className="size-4" /> Manage Inventory
           </Link>
         </div>
@@ -518,11 +519,11 @@ export function AdminDashboardView() {
             <div className="flex items-center justify-between mb-6">
               <div>
                 <h3 className="font-bold text-gray-900">Revenue Flow</h3>
-                <p className="text-xs text-gray-400">Hourly order volume today</p>
+                <p className="text-xs text-gray-500">Hourly order volume today</p>
               </div>
               <div className="flex items-center gap-2">
                 <span className="size-2 rounded-full bg-emerald-500"></span>
-                <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Live</span>
+                <span className="field-label uppercase">Live</span>
               </div>
             </div>
             <RevenueChart days={stats.hourMap.map((v, i) => ({ label: `${i}h`, value: v }))} />
@@ -538,7 +539,7 @@ export function AdminDashboardView() {
               {todayOrders.length === 0 ? (
                 <div className="py-12 text-center">
                   <Activity className="size-8 text-gray-200 mx-auto mb-3" />
-                  <p className="text-sm text-gray-400 font-medium">No orders yet today</p>
+                  <p className="text-sm text-gray-500 font-medium">No orders yet today</p>
                 </div>
               ) : (
                 todayOrders.slice(0, 8).map(order => (

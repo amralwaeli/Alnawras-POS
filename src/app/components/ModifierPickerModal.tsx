@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
+import { fmt } from '../../lib/currency';
 import type { ModifierGroup, ModifierOption, SelectedModifier } from '../models/types';
 
 /** Per chosen option with follow-ups: the option id picked in each follow-up group. */
@@ -47,13 +48,11 @@ export function buildChoices(groups: ModifierGroup[], selected: Record<string, S
 export function ModifierPickerModal({
   productName,
   groups,
-  currency = 'RM',
   onConfirm,
   onClose,
 }: {
   productName: string;
   groups: ModifierGroup[];
-  currency?: string;
   onConfirm: (selected: SelectedModifier[], extraPrice: number) => void;
   onClose: () => void;
 }) {
@@ -142,7 +141,7 @@ export function ModifierPickerModal({
                           onClick={() => setFollow(prev => ({ ...prev, [asking.id]: { ...prev[asking.id], [g.id]: o.id } }))}
                           className={`min-h-11 px-4 rounded-xl border text-sm font-semibold ${isOn ? 'border-orange-500 bg-orange-50 text-orange-700' : 'border-gray-200 text-gray-700'}`}>
                           <span dir="auto">{o.name}</span>
-                          {o.addOnPrice > 0 && <span className="ml-1 text-xs text-gray-500 whitespace-nowrap">+{currency} {o.addOnPrice.toFixed(2)}</span>}
+                          {o.addOnPrice > 0 && <span className="ml-1 text-xs text-gray-500 whitespace-nowrap">+{fmt(o.addOnPrice)}</span>}
                         </button>
                       );
                     })}
@@ -150,15 +149,15 @@ export function ModifierPickerModal({
                 </div>
               ))}
               <label className="block">
-                <span className="block font-bold text-gray-800 mb-2">Note for the drink <span className="text-xs font-semibold text-gray-400">(optional)</span></span>
+                <span className="block font-bold text-gray-800 mb-2">Note for the drink <span className="text-xs font-semibold text-gray-500">(optional)</span></span>
                 <input dir="auto" value={notes[asking.id] ?? ''} maxLength={60}
                   onChange={e => setNotes(prev => ({ ...prev, [asking.id]: e.target.value }))}
-                  className="w-full min-h-11 rounded-xl border border-gray-200 px-3 text-sm" />
+                  className="w-full min-h-11 rounded-xl border border-input px-3 text-sm" />
               </label>
             </div>
             <div className="px-5 pt-4 pb-safe border-t shrink-0">
               <button onClick={() => setAsking(null)}
-                className="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl min-h-12 py-3">Done</button>
+                className="w-full bg-orange-700 hover:bg-orange-800 text-white font-bold rounded-xl min-h-12 py-3">Done</button>
             </div>
           </>
         ) : (
@@ -168,7 +167,7 @@ export function ModifierPickerModal({
                 <div key={g.id}>
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <span dir="auto" className="font-bold text-gray-800 min-w-0 break-words">{g.name}</span>
-                    <span className="text-xs font-semibold text-gray-400 whitespace-nowrap shrink-0">
+                    <span className="text-xs font-semibold text-gray-500 whitespace-nowrap shrink-0">
                       {g.type === 'single' ? 'Pick one' : 'Pick any'}
                     </span>
                   </div>
@@ -188,7 +187,7 @@ export function ModifierPickerModal({
                             />
                             <span dir="auto" className="flex-1 min-w-0 break-words text-sm text-gray-800">{o.name}</span>
                             {o.addOnPrice > 0 && (
-                              <span className="text-sm font-semibold text-gray-600 whitespace-nowrap shrink-0">+{currency} {o.addOnPrice.toFixed(2)}</span>
+                              <span className="text-sm font-semibold text-gray-600 whitespace-nowrap shrink-0">+{fmt(o.addOnPrice)}</span>
                             )}
                           </label>
                           {isOn && asksMore(o) && (
@@ -212,9 +211,9 @@ export function ModifierPickerModal({
               <button
                 disabled={!canConfirm}
                 onClick={() => onConfirm(chosen, extra)}
-                className="w-full bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-bold rounded-xl min-h-12 py-3"
+                className="w-full bg-orange-700 hover:bg-orange-800 disabled:opacity-50 disabled:bg-gray-400 text-white font-bold rounded-xl min-h-12 py-3"
               >
-                Add{extra > 0 ? ` · +${currency} ${extra.toFixed(2)}` : ''}
+                Add{extra > 0 ? ` · +${fmt(extra)}` : ''}
               </button>
             </div>
           </>

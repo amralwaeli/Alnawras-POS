@@ -62,7 +62,7 @@ export function PerformanceView() {
       <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-6">
         <h2 className="text-sm font-bold text-gray-900 mb-4 flex items-center gap-2">
           <ClipboardCheck className="size-4 text-amber-500" />
-          Awaiting review <span className="text-gray-400 font-medium">({queue.length})</span>
+          Awaiting review <span className="text-gray-500 font-medium">({queue.length})</span>
         </h2>
         <ObservationList
           observations={queue}
@@ -80,13 +80,13 @@ export function PerformanceView() {
             <thead>
               <tr className="border-b border-gray-100 bg-gray-50/50">
                 {['Employee', 'Days present', 'Punctuality', 'Orders / tables', 'Payments', 'Feedback', 'Evaluation', 'Pending'].map(h => (
-                  <th key={h} className="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                  <th key={h} className="field-label text-left px-4 py-3 uppercase whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
               {!loading && team.length === 0 && (
-                <tr><td colSpan={8} className="px-4 py-10 text-center text-sm text-gray-400">No active employees in this branch.</td></tr>
+                <tr><td colSpan={8} className="px-4 py-10 text-center text-sm text-gray-500">No active employees in this branch.</td></tr>
               )}
               {team.map(s => <TeamRow key={s.employee.employeeId} s={s} onOpen={() => navigate(`/workforce/employees/${s.employee.employeeId}`)} />)}
             </tbody>
@@ -99,8 +99,8 @@ export function PerformanceView() {
 
 function TeamRow({ s, onOpen }: { s: EmployeePerformanceSummary; onOpen: () => void }) {
   const has = (m: MetricKey) => s.metrics.includes(m);
-  const na = <span className="text-gray-300">n/a</span>;
-  const notLinked = <span className="text-xs text-gray-400" title="No POS login is linked to this employee">not linked</span>;
+  const na = <span className="text-gray-500">n/a</span>;
+  const notLinked = <span className="text-xs text-gray-500" title="No POS login is linked to this employee">not linked</span>;
   const o = s.observations;
   return (
     <tr className="hover:bg-gray-50 cursor-pointer" onClick={onOpen}>
@@ -123,7 +123,7 @@ function TeamRow({ s, onOpen }: { s: EmployeePerformanceSummary; onOpen: () => v
         {!has('customerFeedback') ? na : (
           <>
             <span className="text-emerald-600">+{o.compliments}</span>
-            <span className="text-gray-300 mx-1">/</span>
+            <span className="text-gray-500 mx-1">/</span>
             <span className="text-red-600">−{o.complaints}</span>
           </>
         )}
@@ -132,7 +132,7 @@ function TeamRow({ s, onOpen }: { s: EmployeePerformanceSummary; onOpen: () => v
         {o.avgEvaluation === null ? '—' : `${o.avgEvaluation}/5`}
       </td>
       <td className="px-4 py-3 text-sm">
-        {o.pending > 0 ? <span className="px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-700">{o.pending}</span> : <span className="text-gray-300">0</span>}
+        {o.pending > 0 ? <span className="px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-700">{o.pending}</span> : <span className="text-gray-500">0</span>}
       </td>
     </tr>
   );

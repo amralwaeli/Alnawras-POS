@@ -12,6 +12,7 @@ import { Checkbox } from '../../components/ui/checkbox';
 import { toast } from 'sonner';
 import { friendlyError } from '../../../lib/errors';
 import { MenuLayoutEditor } from './MenuLayoutEditor';
+import { fmt } from '../../../lib/currency';
 
 export function CategoryManagementView() {
   const { categories, products, addCategory, updateCategory, deleteCategory, updateProduct } = usePOS();
@@ -359,7 +360,7 @@ export function CategoryManagementView() {
                       <div className="flex items-center gap-3 min-w-0">
                         <button
                           type="button"
-                          className="rounded-xl border border-gray-200 bg-gray-50 p-2 text-gray-400 cursor-grab active:cursor-grabbing"
+                          className="rounded-xl border border-gray-200 bg-gray-50 p-2 text-gray-500 cursor-grab active:cursor-grabbing"
                           aria-label={`Drag ${category.name}`}
                         >
                           <GripVertical className="size-4" />
@@ -448,7 +449,7 @@ export function CategoryManagementView() {
               <div className="flex rounded-xl border border-gray-200 p-1 text-sm font-semibold">
                 {(['products', 'arrange'] as const).map(m => (
                   <button key={m} type="button" onClick={() => setMode(m)}
-                    className={`min-h-9 px-3 rounded-lg ${mode === m ? 'bg-orange-500 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
+                    className={`min-h-9 px-3 rounded-lg ${mode === m ? 'bg-orange-700 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
                     {m === 'products' ? 'Choose products' : 'Arrange layout'}
                   </button>
                 ))}
@@ -478,7 +479,7 @@ export function CategoryManagementView() {
                     placeholder="Search products..."
                     value={productSearch}
                     onChange={e => setProductSearch(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-200 focus:border-orange-300"
+                    className="w-full pl-9 pr-4 py-2 text-sm border border-input rounded-xl focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring"
                   />
                 </div>
                 <button
@@ -494,7 +495,7 @@ export function CategoryManagementView() {
                 </button>
               </div>
 
-              <p className="text-xs text-gray-400 mb-3">
+              <p className="text-xs text-gray-500 mb-3">
                 {categoryProducts.size} selected · {filteredProducts.length} shown{productSearch ? ` for "${productSearch}"` : ''}
               </p>
 
@@ -513,7 +514,7 @@ export function CategoryManagementView() {
                     <div className="min-w-0 flex-1">
                       <p className="font-medium text-gray-900 truncate" dir="auto">{product.name}</p>
                       <p className="text-sm text-gray-500 truncate">
-                        RM {product.price.toFixed(2)} | Current: {product.category || 'Uncategorized'}
+                        {fmt(product.price)} | Current: {product.category || 'Uncategorized'}
                       </p>
                     </div>
                   </label>
@@ -529,7 +530,7 @@ export function CategoryManagementView() {
                 {products.length === 0 && (
                   <div className="col-span-full py-10 text-center text-gray-500">
                     <p>No products available.</p>
-                    <p className="text-sm text-gray-400">Add products first in Product Management.</p>
+                    <p className="text-sm text-gray-500">Add products first in Product Management.</p>
                   </div>
                 )}
               </div>

@@ -8,7 +8,7 @@ export function TakeawayControl({ quantity, value, onChange }: { quantity: numbe
     return (
       <button type="button" role="switch" aria-checked={t > 0} onClick={() => onChange(t ? 0 : 1)}
         className="flex items-center gap-2 min-h-11 text-xs font-bold text-gray-700">
-        <span className={`relative inline-flex h-6 w-10 shrink-0 rounded-full transition-colors ${t ? 'bg-orange-500' : 'bg-gray-300'}`}>
+        <span className={`relative inline-flex h-6 w-10 shrink-0 rounded-full transition-colors ${t ? 'bg-orange-700' : 'bg-gray-300'}`}>
           <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform ${t ? 'translate-x-[18px]' : 'translate-x-0.5'}`} />
         </span>
         <ShoppingBag className="size-3.5 text-orange-500" /> Takeaway

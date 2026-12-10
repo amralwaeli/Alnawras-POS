@@ -22,11 +22,10 @@ import {
 } from '../../../components/ui/alert-dialog';
 import { friendlyError } from '../../../../lib/errors';
 import { currentPayPeriod } from '../../../../lib/payPeriod';
-import { CURRENCY } from '../../../../lib/currency';
+import { fmt } from '../../../../lib/currency';
+import { formatDate, formatTime, formatShift } from '../../../../lib/date';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-const fmt  = (d?: Date | string) => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
-const fmtT = (d?: Date) => d ? new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
 const cur  = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const ROLE_COLORS: Record<string, string> = {
@@ -260,7 +259,7 @@ export function EmployeeProfileView() {
               )}
               <div className="flex items-center gap-2 text-sm text-gray-600 min-w-0">
                 <Calendar className="size-4 text-gray-400 shrink-0" />
-                <span>Hired {fmt(employee.hireDate)}</span>
+                <span>Hired {formatDate(employee.hireDate)}</span>
               </div>
               <div className="flex items-center gap-2 text-sm text-gray-600 min-w-0">
                 <DollarSign className="size-4 text-gray-400 shrink-0" />
@@ -268,7 +267,7 @@ export function EmployeeProfileView() {
               </div>
               <div className="flex items-center gap-2 text-sm text-gray-600 min-w-0">
                 <Clock className="size-4 text-gray-400 shrink-0" />
-                <span>{employee.shiftStart} – {employee.shiftEnd}</span>
+                <span>{formatShift(employee.shiftStart, employee.shiftEnd)}</span>
               </div>
               <div className="flex items-center gap-2 text-sm text-gray-600 min-w-0">
                 <Building2 className="size-4 text-gray-400 shrink-0" />
@@ -320,23 +319,23 @@ export function EmployeeProfileView() {
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-6">
             <h2 className="text-base font-semibold text-gray-900">Salary advances</h2>
             <p className="mt-1 text-sm text-gray-600">
-              Salary {CURRENCY} {cur(employee.monthlySalary)} · Taken {CURRENCY} {cur(taken)} ·{' '}
+              Salary {fmt(employee.monthlySalary)} · Taken {fmt(taken)} ·{' '}
               {left < 0
-                ? <span className="font-medium text-red-600">Owes {CURRENCY} {cur(-left)}</span>
-                : <span className="font-medium text-gray-900">Left {CURRENCY} {cur(left)}</span>}
-              {' '}(paid on {payPeriod.payday.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})
+                ? <span className="font-medium text-red-600">Owes {fmt(-left)}</span>
+                : <span className="font-medium text-gray-900">Left {fmt(left)}</span>}
+              {' '}(paid on {formatDate(payPeriod.payday)})
             </p>
             {advances.length === 0 ? (
-              <p className="mt-3 text-sm text-gray-400">No advances this pay period.</p>
+              <p className="mt-3 text-sm text-gray-500">No advances this pay period.</p>
             ) : (
               <ul className="mt-3 divide-y divide-gray-50">
                 {advances.map((a, i) => (
                   <li key={i} className="flex items-start justify-between gap-3 py-2.5 text-sm">
                     <div className="min-w-0">
-                      <p className="text-gray-900">{fmt(`${a.date}T00:00:00`)}{a.createdByName && <span className="text-gray-500"> · by {a.createdByName}</span>}</p>
+                      <p className="text-gray-900">{formatDate(a.date)}{a.createdByName && <span className="text-gray-500"> · by {a.createdByName}</span>}</p>
                       {a.description && <p dir="auto" className="text-gray-500 break-words">{a.description}</p>}
                     </div>
-                    <span className="font-medium text-gray-900 whitespace-nowrap">{CURRENCY} {cur(a.amount)}</span>
+                    <span className="font-medium text-gray-900 whitespace-nowrap">{fmt(a.amount)}</span>
                   </li>
                 ))}
               </ul>
@@ -471,7 +470,7 @@ function AttendanceTab({ logs }: { logs: AttendanceLog[] }) {
           <thead>
             <tr className="border-b border-gray-100">
               {['Date', 'Check In', 'Check Out', 'Late (min)', 'OT (min)', 'Status'].map(h => (
-                <th key={h} className="text-left px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                <th key={h} className="field-label text-left px-3 py-3 uppercase whitespace-nowrap">{h}</th>
               ))}
             </tr>
           </thead>
@@ -479,13 +478,13 @@ function AttendanceTab({ logs }: { logs: AttendanceLog[] }) {
             {logs.map(log => (
               <tr key={log.id}>
                 <td className="px-3 py-3 text-sm text-gray-900 whitespace-nowrap">{log.logDate}</td>
-                <td className="px-3 py-3 text-sm text-gray-700">{fmtT(log.checkInTime)}</td>
-                <td className="px-3 py-3 text-sm text-gray-700">{fmtT(log.checkOutTime)}</td>
+                <td className="px-3 py-3 text-sm text-gray-700">{formatTime(log.checkInTime)}</td>
+                <td className="px-3 py-3 text-sm text-gray-700">{formatTime(log.checkOutTime)}</td>
                 <td className="px-3 py-3 text-sm">
-                  {log.lateMinutes > 0 ? <span className="text-amber-600 font-medium">{log.lateMinutes}</span> : <span className="text-gray-400">0</span>}
+                  {log.lateMinutes > 0 ? <span className="text-amber-600 font-medium">{log.lateMinutes}</span> : <span className="text-gray-500">0</span>}
                 </td>
                 <td className="px-3 py-3 text-sm">
-                  {log.overtimeMinutes > 0 ? <span className="text-blue-600 font-medium">{log.overtimeMinutes}</span> : <span className="text-gray-400">0</span>}
+                  {log.overtimeMinutes > 0 ? <span className="text-blue-600 font-medium">{log.overtimeMinutes}</span> : <span className="text-gray-500">0</span>}
                 </td>
                 <td className="px-3 py-3">
                   <StatusBadge status={log.status} />
@@ -511,7 +510,7 @@ function PayrollTab({ payrolls }: { payrolls: PayrollSummary[] }) {
         <thead>
           <tr className="border-b border-gray-100">
             {['Period', 'Base Salary', 'Present Days', 'Late Deduction', 'OT Bonus', 'Net Pay', 'Status'].map(h => (
-              <th key={h} className="text-left px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+              <th key={h} className="field-label text-left px-3 py-3 uppercase whitespace-nowrap">{h}</th>
             ))}
           </tr>
         </thead>
@@ -589,7 +588,7 @@ function BiometricsTab({ employee, onRefresh }: { employee: EmployeeWithUser; on
             href="#/fingerprint-checkin"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-2 px-4 py-2 min-h-11 text-sm bg-amber-500 text-white rounded-xl hover:bg-amber-600 transition-colors"
+            className="flex items-center gap-2 px-4 py-2 min-h-11 text-sm bg-orange-700 text-white rounded-xl hover:bg-orange-800 transition-colors"
           >
             <Fingerprint className="size-4" />
             {employee.hasFingerprint ? 'Re-enroll' : 'Enroll Now'} (Kiosk)
@@ -605,7 +604,7 @@ function EmptyState({ icon: Icon, message }: { icon: any; message: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center">
       <div className="size-12 rounded-2xl bg-gray-50 flex items-center justify-center mb-3">
-        <Icon className="size-6 text-gray-300" />
+        <Icon className="size-6 text-gray-500" />
       </div>
       <p className="text-sm text-gray-500">{message}</p>
     </div>

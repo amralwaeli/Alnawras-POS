@@ -134,7 +134,7 @@ function RouteError() {
       <div className="max-w-sm">
         <p className="text-lg font-bold text-gray-900 mb-2">Something went wrong</p>
         <p className="text-sm text-gray-500 mb-4">This screen failed to load. If the app was just updated, a refresh usually fixes it.</p>
-        <button onClick={() => window.location.reload()} className="px-4 py-2 rounded-xl bg-orange-500 text-white text-sm font-semibold">Reload</button>
+        <button onClick={() => window.location.reload()} className="px-4 py-2 rounded-xl bg-orange-700 text-white text-sm font-semibold">Reload</button>
       </div>
     </div>
   );

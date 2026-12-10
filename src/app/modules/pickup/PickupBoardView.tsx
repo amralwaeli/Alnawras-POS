@@ -132,7 +132,7 @@ export function PickupBoardView() {
       {loading ? (
         <div className="flex justify-center py-16"><RefreshCw className="size-6 text-orange-500 animate-spin" /></div>
       ) : active.length === 0 ? (
-        <div className="text-center py-16 text-gray-400">
+        <div className="text-center py-16 text-gray-500">
           <Package className="size-12 mx-auto mb-3 opacity-30" />
           <p className="font-medium">No active pickup orders</p>
         </div>
@@ -148,7 +148,7 @@ export function PickupBoardView() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p dir="auto" className="font-bold text-gray-900 break-words">{o.customerName || 'Customer'}</p>
-                    <p className="text-xs text-gray-400 break-words">{o.customerPhone} · #{o.billNumber ?? '—'}</p>
+                    <p className="text-xs text-gray-500 break-words">{o.customerPhone} · #{o.billNumber ?? '—'}</p>
                   </div>
                   <span className="flex items-center gap-1 shrink-0 whitespace-nowrap text-xs font-bold text-gray-600"><MIcon className="size-3.5" /> {methodLabel[o.pickupMethod ?? 'self']}</span>
                 </div>
@@ -156,7 +156,7 @@ export function PickupBoardView() {
                 <div className="bg-gray-50 rounded-xl p-2.5 space-y-1 max-h-32 overflow-y-auto">
                   {(o.items ?? []).map(it => (
                     <div key={it.id} className="flex justify-between gap-2 text-xs">
-                      <span dir="auto" className="text-gray-700 min-w-0 break-words">{it.quantity}× {it.productName}{it.notes ? <em className="text-gray-400"> — {it.notes}</em> : ''}</span>
+                      <span dir="auto" className="text-gray-700 min-w-0 break-words">{it.quantity}× {it.productName}{it.notes ? <em className="text-gray-500"> — {it.notes}</em> : ''}</span>
                       <span className="text-gray-500 whitespace-nowrap shrink-0">{fmt((it.price ?? 0) * (it.quantity ?? 1))}</span>
                     </div>
                   ))}
@@ -165,10 +165,10 @@ export function PickupBoardView() {
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="font-bold text-gray-900 whitespace-nowrap">{fmt(o.total || 0)}</span>
                   <div className="flex flex-wrap gap-1.5">
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${payBadge[o.paymentStatus ?? 'unpaid']}`}>
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${payBadge[o.paymentStatus ?? 'unpaid']}`}>
                       {o.pickupPayType === 'cash' ? 'CASH' : (o.paymentStatus ?? 'unpaid').replace('_', ' ').toUpperCase()}
                     </span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusBadge[o.pickupStatus ?? 'preparing']}`}>{(o.pickupStatus ?? 'preparing').toUpperCase()}</span>
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${statusBadge[o.pickupStatus ?? 'preparing']}`}>{(o.pickupStatus ?? 'preparing').toUpperCase()}</span>
                   </div>
                 </div>
 
@@ -181,8 +181,8 @@ export function PickupBoardView() {
                       </button>
                     )}
                     <div className="grid grid-cols-2 gap-2">
-                      <button disabled={busy === o.id} onClick={() => run(o.id, () => PickupController.approvePayment(o.id, actor), 'Payment approved')} className="flex items-center justify-center gap-1.5 min-h-11 py-2 rounded-xl bg-emerald-500 text-white text-xs font-bold disabled:opacity-50"><BadgeCheck className="size-4" /> Approve</button>
-                      <button disabled={busy === o.id} onClick={() => askConfirm('reject', o)} className="flex items-center justify-center gap-1.5 min-h-11 py-2 rounded-xl bg-red-500 text-white text-xs font-bold disabled:opacity-50"><XCircle className="size-4" /> Reject</button>
+                      <button disabled={busy === o.id} onClick={() => run(o.id, () => PickupController.approvePayment(o.id, actor), 'Payment approved')} className="flex items-center justify-center gap-1.5 min-h-11 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"><BadgeCheck className="size-4" /> Approve</button>
+                      <button disabled={busy === o.id} onClick={() => askConfirm('reject', o)} className="flex items-center justify-center gap-1.5 min-h-11 py-2 rounded-xl bg-red-600 text-white text-xs font-bold disabled:opacity-50"><XCircle className="size-4" /> Reject</button>
                     </div>
                   </div>
                 )}
@@ -191,17 +191,17 @@ export function PickupBoardView() {
                 {canAdvance && (
                   <div className="border-t pt-3">
                     {o.pickupStatus === 'preparing' && (
-                      <button disabled={busy === o.id} onClick={() => run(o.id, () => PickupController.setPickupStatus(o.id, 'ready', actor), 'Marked Ready')} className="w-full flex items-center justify-center gap-2 min-h-11 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold disabled:opacity-50"><ChefHat className="size-4" /> Mark Ready</button>
+                      <button disabled={busy === o.id} onClick={() => run(o.id, () => PickupController.setPickupStatus(o.id, 'ready', actor), 'Marked Ready')} className="w-full flex items-center justify-center gap-2 min-h-11 py-2.5 rounded-xl bg-emerald-700 text-white text-sm font-bold disabled:opacity-50"><ChefHat className="size-4" /> Mark Ready</button>
                     )}
                     {o.pickupStatus === 'ready' && paid && (
                       <button disabled={busy === o.id} onClick={() => run(o.id, () => PickupController.markPicked(o.id, actor), 'Marked Picked')} className="w-full flex items-center justify-center gap-2 min-h-11 py-2.5 rounded-xl bg-gray-900 text-white text-sm font-bold disabled:opacity-50"><CheckCircle2 className="size-4" /> Mark Picked</button>
                     )}
                     {/* Unpaid (cash) orders complete through the Tables payment flow, never by Mark Picked. */}
                     {o.pickupStatus === 'ready' && !paid && canPay && (
-                      <button onClick={() => navigate('/tables')} className="w-full flex items-center justify-center gap-2 min-h-11 py-2.5 rounded-xl bg-orange-600 text-white text-sm font-bold"><Wallet className="size-4" /> Collect cash</button>
+                      <button onClick={() => navigate('/tables')} className="w-full flex items-center justify-center gap-2 min-h-11 py-2.5 rounded-xl bg-orange-700 text-white text-sm font-bold"><Wallet className="size-4" /> Collect cash</button>
                     )}
                     {!paid && (
-                      <p className="text-[11px] text-amber-600 mt-2 flex items-center gap-1"><Clock className="size-3" /> Not paid yet. The cashier collects payment at the counter.</p>
+                      <p className="text-xs text-amber-600 mt-2 flex items-center gap-1"><Clock className="size-3" /> Not paid yet. The cashier collects payment at the counter.</p>
                     )}
                   </div>
                 )}

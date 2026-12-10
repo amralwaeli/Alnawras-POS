@@ -167,7 +167,7 @@ function TableQRCard({
       {token && !loading && (
         <div className="flex items-center justify-center gap-1.5 mb-3">
           <Clock className="size-3 text-gray-400" />
-          <p className="text-[10px] text-gray-400 font-mono break-all">
+          <p className="text-xs text-gray-500 font-mono break-all">
             Token: {token.slice(0, 16)}… · Reusable · Multi-device
           </p>
         </div>

@@ -12,8 +12,9 @@ import { billCopyReceipt, COPY_HEADING } from './billCopy';
 import { printReceipt, sendToReceiptPrinters } from '../shared/PaymentModal';
 import { useBranch } from '../../context/BranchContext';
 import { isNativeApp } from '../../../lib/platform';
+import { formatTime } from '../../../lib/date';
 
-const time = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const time = formatTime;
 const METHODS: [RefundMethod, string][] = [['cash', 'Cash'], ['card', 'Card'], ['qr', 'QR'], ['account', 'Account']];
 
 /** Full bill (items, who added / cancelled them, payments, refunds), fetched only when opened.
@@ -93,7 +94,7 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
         {error ? <p className="text-sm text-red-600" role="alert">{error}</p> : !b ? <p className="text-sm text-gray-500">Loading…</p> : refunding ? (
           <div className="space-y-4 text-sm min-w-0">
             <fieldset className="space-y-2">
-              <legend className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Refund</legend>
+              <legend className="field-label uppercase mb-1">Refund</legend>
               {([[true, 'Whole bill'], [false, 'Chosen items']] as const).map(([v, label]) => (
                 <label key={label} className="flex items-center gap-2 min-h-11 cursor-pointer">
                   <input type="radio" name="refund-scope" checked={whole === v} onChange={() => setWhole(v)} className="size-4" />
@@ -142,7 +143,7 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
               {b.items.map(i => {
                 const off = i.cancelled || !!i.refundId;
                 return (
-                  <li key={i.id} className={`py-2 flex justify-between gap-3 ${off ? 'text-gray-400' : 'text-gray-900'}`}>
+                  <li key={i.id} className={`py-2 flex justify-between gap-3 ${off ? 'text-gray-500' : 'text-gray-900'}`}>
                     <div className="min-w-0">
                       <p className={`font-medium break-words ${off ? 'line-through' : ''}`} dir="auto">{i.quantity} x {i.productName}</p>
                       {i.modifiers && <p className="text-xs text-gray-500 break-words" dir="auto">{i.modifiers}</p>}
@@ -163,7 +164,7 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
             </dl>
             {b.payments.length > 0 && (
               <div className="border-t border-gray-100 pt-3">
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Payments</p>
+                <p className="field-label uppercase mb-1">Payments</p>
                 <ul className="space-y-1">
                   {b.payments.map((p, n) => (
                     <li key={n} className="flex justify-between gap-3 text-gray-600">

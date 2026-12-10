@@ -2,13 +2,13 @@ import { isNativeApp } from '../../../lib/platform';
 import { useState, useEffect } from 'react';
 import { usePOS } from '../../context/POSContext';
 import { ShiftController, Shift } from '../../controllers/ShiftController';
-import { fmt } from '../../../lib/currency';
+import { fmt, CURRENCY } from '../../../lib/currency';
 import { toast } from 'sonner';
 import { ReportsController } from '../../controllers/ReportsController';
 import { Clock, Banknote, CheckCircle, AlertCircle, FileText, ArrowRight } from 'lucide-react';
 import { friendlyError } from '../../../lib/errors';
 import { supabase } from '../../../lib/supabase';
-import { localDateStr } from '../../../lib/date';
+import { localDateStr, formatTime } from '../../../lib/date';
 import { addExpense } from '../../controllers/ExpenseController';
 import { useBranch } from '../../context/BranchContext';
 import { cachedPrinters } from '../../controllers/PrinterController';
@@ -190,7 +190,7 @@ export function ShiftManagementView() {
     }
   };
 
-  if (loading) return <div className="p-8 text-center text-gray-400">Loading shift data...</div>;
+  if (loading) return <div className="p-8 text-center text-gray-500">Loading shift data...</div>;
 
   return (
     <div className="max-w-2xl mx-auto p-4 sm:p-6 space-y-6 sm:space-y-8">
@@ -216,18 +216,18 @@ export function ShiftManagementView() {
           
           <div className="space-y-4">
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold">$</span>
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-bold">{CURRENCY}</span>
               <input 
                 type="number" 
                 placeholder="0.00" 
                 value={cashInput}
                 onChange={e => setCashInput(e.target.value)}
-                className="w-full pl-10 pr-4 py-4 bg-gray-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl text-xl font-bold transition-all outline-none"
+                className={`w-full ${CURRENCY.length > 1 ? 'pl-16' : 'pl-10'} pr-4 py-4 bg-gray-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl text-xl font-bold transition-all outline-none`}
               />
             </div>
             <button 
               onClick={handleOpenShift}
-              className="w-full py-4 px-4 bg-emerald-600 text-white rounded-2xl font-black uppercase tracking-wider sm:tracking-widest hover:bg-emerald-700 transition-all flex items-center justify-center gap-2"
+              className="w-full py-4 px-4 bg-emerald-700 text-white rounded-2xl font-black uppercase tracking-wider sm:tracking-widest hover:bg-emerald-800 transition-all flex items-center justify-center gap-2"
             >
               Start Shift <ArrowRight className="size-5" />
             </button>
@@ -235,7 +235,7 @@ export function ShiftManagementView() {
         </div>
       ) : (
         <div className="space-y-6">
-          <div className="bg-emerald-600 rounded-[32px] p-5 sm:p-8 text-white shadow-lg relative overflow-hidden">
+          <div className="bg-emerald-700 rounded-[32px] p-5 sm:p-8 text-white shadow-lg relative overflow-hidden">
             <div className="absolute top-0 right-0 p-8 opacity-10">
               <CheckCircle className="size-32" />
             </div>
@@ -247,7 +247,7 @@ export function ShiftManagementView() {
               <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-4 sm:gap-8">
                 <div>
                   <p className="text-emerald-100 text-xs font-medium uppercase mb-1">Opened At</p>
-                  <p className="text-xl font-bold">{new Date(currentShift.opened_at).toLocaleTimeString()}</p>
+                  <p className="text-xl font-bold">{formatTime(currentShift.opened_at)}</p>
                 </div>
                 <div>
                   <p className="text-emerald-100 text-xs font-medium uppercase mb-1">Opening Cash</p>
@@ -268,13 +268,13 @@ export function ShiftManagementView() {
             
             <div className="space-y-4">
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold">$</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-bold">{CURRENCY}</span>
                 <input 
                   type="number" 
                   placeholder="Total Closing Cash" 
                   value={cashInput}
                   onChange={e => setCashInput(e.target.value)}
-                  className="w-full pl-10 pr-4 py-4 bg-gray-50 border-2 border-transparent focus:border-red-500 rounded-2xl text-xl font-bold transition-all outline-none"
+                  className={`w-full ${CURRENCY.length > 1 ? 'pl-16' : 'pl-10'} pr-4 py-4 bg-gray-50 border-2 border-transparent focus:border-red-500 rounded-2xl text-xl font-bold transition-all outline-none`}
                 />
               </div>
               <button 
@@ -352,7 +352,7 @@ function PayOutCard({ shift }: { shift: Shift }) {
               {staff.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           )}
-          <input type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="Amount (RM)" value={form.amount}
+          <input type="number" inputMode="decimal" min="0.01" step="0.01" placeholder={`Amount (${CURRENCY})`} value={form.amount}
             onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} className={input} />
           <input type="text" placeholder={form.category === 'salary' ? 'Note (optional)' : 'What was it for?'} value={form.note}
             onChange={e => setForm(f => ({ ...f, note: e.target.value }))} className={input} />
@@ -364,12 +364,12 @@ function PayOutCard({ shift }: { shift: Shift }) {
               </button>
             ))}
           </div>
-          <button onClick={save} disabled={saving} className="w-full min-h-11 rounded-xl bg-emerald-600 text-white font-bold disabled:opacity-50">
+          <button onClick={save} disabled={saving} className="w-full min-h-11 rounded-xl bg-emerald-700 text-white font-bold disabled:opacity-50">
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
       )}
-      {list.length === 0 ? <p className="text-sm text-gray-400">Nothing paid out this shift.</p> : (
+      {list.length === 0 ? <p className="text-sm text-gray-500">Nothing paid out this shift.</p> : (
         <div className="divide-y divide-gray-100">
           {list.map(e => (
             <div key={e.id} className="py-2 flex justify-between gap-3 text-sm">

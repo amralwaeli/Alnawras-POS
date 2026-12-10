@@ -1,3 +1,5 @@
+import { round2 } from './money';
+
 /** Shown before every amount. Per branch (branch_settings.currency), set on load. */
 export let CURRENCY = 'RM';
 export function setCurrency(c: string | null | undefined) { if (c && c.trim()) CURRENCY = c.trim(); }
@@ -19,6 +21,10 @@ export function orderSubtotal(order: any): number {
   return orderTotal(order);
 }
 
+const GROUPED = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** "RM 48,031.50"; a negative is "-RM 50.00" (plain hyphen, so thermal printers print it as text). */
 export function fmt(amount: number): string {
-  return `${CURRENCY} ${amount.toFixed(2)}`;
+  const n = round2(Number(amount) || 0);
+  return `${n < 0 ? '-' : ''}${CURRENCY} ${GROUPED.format(Math.abs(n))}`;
 }

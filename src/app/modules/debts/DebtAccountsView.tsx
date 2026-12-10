@@ -13,6 +13,7 @@ import { usePOS } from '../../context/POSContext';
 import { DebtController, DebtAccount, DebtEntry, DebtTerms, DebtKind, DebtPayMethod, DEBT_KIND_LABEL, DEBT_KIND_PCT } from '../../controllers/DebtController';
 import { fmt } from '../../../lib/currency';
 import { friendlyError } from '../../../lib/errors';
+import { formatDate, formatDateTime } from '../../../lib/date';
 
 const TERMS: Record<DebtTerms, string> = { weekly: 'Weekly', monthly: 'Monthly', flexible: 'Flexible' };
 const kindText = (k: DebtKind) => DEBT_KIND_PCT[k] ? `${DEBT_KIND_LABEL[k]} (${DEBT_KIND_PCT[k]}% off)` : DEBT_KIND_LABEL[k];
@@ -21,11 +22,11 @@ const KindTag = ({ kind }: { kind: DebtKind }) =>
   kind === 'normal' ? null : <Badge className="ml-2 bg-violet-100 text-violet-700">{DEBT_KIND_LABEL[kind]} {DEBT_KIND_PCT[kind]}%</Badge>;
 const METHODS: Record<DebtPayMethod, string> = { cash: 'Cash', card: 'Card', qr: 'QR', transfer: 'Bank transfer' };
 const KINDS: Record<DebtEntry['kind'], string> = { charge: 'Bill on account', payment: 'Payment', adjustment: 'Correction' };
-const selectCls = 'w-full h-9 px-3 border border-gray-200 rounded-md text-sm bg-white focus:outline-none focus:ring-2 focus:ring-orange-300';
-const textareaCls = 'w-full text-sm border border-gray-200 rounded-md p-2.5 resize-none outline-none focus:ring-2 focus:ring-orange-300';
+const selectCls = 'w-full h-9 px-3 border border-gray-200 rounded-md text-sm bg-white focus:outline-none focus:ring-2 focus:ring-ring';
+const textareaCls = 'w-full text-sm border border-gray-200 rounded-md p-2.5 resize-none outline-none focus:ring-2 focus:ring-ring';
 
 // due_date is a plain DATE ('YYYY-MM-DD'); parse as local midnight so it never shifts a day.
-const fmtDate = (d: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString() : '—');
+const fmtDate = formatDate;
 
 // ── New / Edit Account Dialog ─────────────────────────────────────────────────
 function AccountDialog({
@@ -264,11 +265,11 @@ function AccountDetail({
         )}
 
         <div>
-          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">History</p>
+          <p className="field-label uppercase mb-2">History</p>
           {loading ? (
-            <p className="text-sm text-gray-400 text-center py-4">Loading…</p>
+            <p className="text-sm text-gray-500 text-center py-4">Loading…</p>
           ) : entries.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-4">No history yet</p>
+            <p className="text-sm text-gray-500 text-center py-4">No history yet</p>
           ) : (
             <div className="rounded-xl border overflow-x-auto">
               <table className="w-full min-w-[600px] text-sm">
@@ -288,7 +289,7 @@ function AccountDetail({
                     const signed = en.kind === 'payment' ? -en.amount : en.amount;
                     return (
                       <tr key={en.id} className="border-b last:border-0">
-                        <td className="px-3 py-2 whitespace-nowrap text-gray-600">{new Date(en.createdAt).toLocaleString()}</td>
+                        <td className="px-3 py-2 whitespace-nowrap text-gray-600">{formatDateTime(en.createdAt)}</td>
                         <td className="px-3 py-2 whitespace-nowrap">{KINDS[en.kind]}</td>
                         <td className={`px-3 py-2 text-right font-semibold whitespace-nowrap ${signed < 0 ? 'text-emerald-600' : 'text-red-600'}`}>
                           {signed < 0 ? '−' : '+'}{fmt(Math.abs(signed))}
@@ -399,7 +400,7 @@ export function DebtAccountsView() {
 
         {/* Account list */}
         {loading ? (
-          <div className="text-center py-12 text-gray-400">Loading accounts…</div>
+          <div className="text-center py-12 text-gray-500">Loading accounts…</div>
         ) : filtered.length === 0 ? (
           <div className="text-center py-16">
             <Wallet className="size-12 text-gray-300 mx-auto mb-3" />
@@ -417,7 +418,7 @@ export function DebtAccountsView() {
                     <p className="font-medium min-w-0 break-words" dir="auto">{a.name}<KindTag kind={a.kind} />{!a.isActive && <span className="ml-2 text-xs font-normal text-gray-500">(closed)</span>}</p>
                     <span className={`font-bold whitespace-nowrap ${owing(a) ? 'text-red-600' : 'text-gray-500'}`}>{fmt(a.balance)}</span>
                   </div>
-                  <p className="text-xs text-gray-400 break-words">{a.phone || '—'}</p>
+                  <p className="text-xs text-gray-500 break-words">{a.phone || '—'}</p>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
                     <span>{TERMS[a.terms]}</span>
                     <span className="whitespace-nowrap">Limit: {a.creditLimit == null ? 'No limit' : fmt(a.creditLimit)}</span>
@@ -428,7 +429,7 @@ export function DebtAccountsView() {
                 <button
                   type="button"
                   onClick={() => setEditing(a)}
-                  className="shrink-0 w-11 flex items-center justify-center border-l text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-r-xl"
+                  className="shrink-0 w-11 flex items-center justify-center border-l text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-r-xl"
                   title="Edit" aria-label={`Edit ${a.name}`}
                 >
                   <Edit2 className="size-4" />
@@ -453,7 +454,7 @@ export function DebtAccountsView() {
                   <tr key={a.id} className={`border-b last:border-0 hover:bg-gray-50 cursor-pointer ${a.isActive ? '' : 'opacity-50'}`} onClick={() => setDetailId(a.id)}>
                     <td className="px-4 py-3">
                       <p className="font-medium break-words" dir="auto">{a.name}<KindTag kind={a.kind} />{!a.isActive && <span className="ml-2 text-xs font-normal text-gray-500">(closed)</span>}</p>
-                      <p className="text-xs text-gray-400">{a.phone || '—'}</p>
+                      <p className="text-xs text-gray-500">{a.phone || '—'}</p>
                     </td>
                     <td className="px-4 py-3 text-gray-600">{TERMS[a.terms]}</td>
                     <td className={`px-4 py-3 text-right font-bold whitespace-nowrap ${owing(a) ? 'text-red-600' : 'text-gray-500'}`}>{fmt(a.balance)}</td>
@@ -466,14 +467,14 @@ export function DebtAccountsView() {
                       <div className="flex items-center justify-end gap-1">
                         <button
                           onClick={e => { e.stopPropagation(); setEditing(a); }}
-                          className="p-2 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50"
+                          className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50"
                           title="Edit" aria-label={`Edit ${a.name}`}
                         >
                           <Edit2 className="size-4" />
                         </button>
                         <button
                           onClick={e => { e.stopPropagation(); setDetailId(a.id); }}
-                          className="p-2 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                          className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100"
                           aria-label={`Open ${a.name}`}
                         >
                           <ChevronRight className="size-4" />

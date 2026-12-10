@@ -48,10 +48,10 @@ export function InventoryView() {
             <table className="w-full min-w-[560px]">
               <thead>
                 <tr className="bg-gray-50 text-left">
-                  <th className="px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Product</th>
-                  <th className="px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Category</th>
-                  <th className="px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide text-right">Price</th>
-                  <th className="px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide text-center">Availability</th>
+                  <th className="field-label px-5 py-3 uppercase">Product</th>
+                  <th className="field-label px-5 py-3 uppercase">Category</th>
+                  <th className="field-label px-5 py-3 uppercase text-right">Price</th>
+                  <th className="field-label px-5 py-3 uppercase text-center">Availability</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
@@ -63,7 +63,7 @@ export function InventoryView() {
                         <div className="flex items-center gap-3">
                           {p.image
                             ? <img src={p.image} alt={p.name} className="size-9 shrink-0 object-cover rounded-lg bg-gray-100" />
-                            : <div className="size-9 shrink-0 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs font-bold">{p.name[0]}</div>
+                            : <div className="size-9 shrink-0 rounded-lg bg-gray-100 flex items-center justify-center text-gray-500 text-xs font-bold">{p.name[0]}</div>
                           }
                           <span className="font-medium text-sm text-gray-900 break-words" dir="auto">{p.name}</span>
                         </div>

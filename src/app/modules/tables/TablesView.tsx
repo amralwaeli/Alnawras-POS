@@ -15,6 +15,7 @@ import { friendlyError } from '../../../lib/errors';
 import { OrderController } from '../../controllers/OrderController';
 import { choicesText } from '../../models/modifierLines';
 import { takeawaySuffix } from '../../models/takeawayLines';
+import { formatTime } from '../../../lib/date';
 
 // ─── Move Table modal ───────────────────────────────────────────────────────
 // Step 1 ticks the items (all by default), step 2 picks a free table.
@@ -79,9 +80,9 @@ function MoveTableModal({ items, tables, onMove, onClose }: {
                         <div className="flex-1 min-w-0">
                           <p dir="auto" className={`text-sm font-semibold text-gray-900 break-words ${item.status === 'cancelled' ? 'line-through' : ''}`}>{`${item.quantity} x ${item.productName}${takeawaySuffix(item)}`}</p>
                           {!!item.modifiers?.length && (
-                            <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>
+                            <p dir="auto" className="text-xs text-gray-500 break-words">{choicesText(item.modifiers)}</p>
                           )}
-                          {locked && <p className="text-[11px] text-gray-500">{item.paid ? 'Paid' : 'Cancelled'}</p>}
+                          {locked && <p className="text-xs text-gray-500">{item.paid ? 'Paid' : 'Cancelled'}</p>}
                         </div>
                         <span className="text-sm font-semibold text-gray-900 whitespace-nowrap">{fmt(item.subtotal)}</span>
                       </label>
@@ -92,13 +93,13 @@ function MoveTableModal({ items, tables, onMove, onClose }: {
               <button
                 onClick={() => setPickTable(true)}
                 disabled={ticked.size === 0}
-                className="w-full min-h-11 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 transition-colors disabled:opacity-50"
+                className="w-full min-h-11 py-2 bg-emerald-700 text-white rounded-xl text-xs font-semibold hover:bg-emerald-800 transition-colors disabled:opacity-50"
               >
                 {ticked.size === 0 ? 'Tick at least one item' : 'Next'}
               </button>
             </div>
           ) : available.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-8">No available tables to move to.</p>
+            <p className="text-sm text-gray-500 text-center py-8">No available tables to move to.</p>
           ) : (
             <>
               {!wholeTable && (
@@ -170,14 +171,14 @@ function MergeBillsModal({ from, bills, currentUser, onClose }: { from: MergeBil
                   Back
                 </button>
                 {!into.hasPaid && (
-                  <button onClick={() => void handleMerge()} disabled={busy} className="flex-1 min-h-11 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 transition-colors disabled:opacity-50">
+                  <button onClick={() => void handleMerge()} disabled={busy} className="flex-1 min-h-11 py-2 bg-emerald-700 text-white rounded-xl text-xs font-semibold hover:bg-emerald-800 transition-colors disabled:opacity-50">
                     {busy ? 'Merging…' : 'Confirm'}
                   </button>
                 )}
               </div>
             </div>
           ) : others.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-8">No other open bills to merge into.</p>
+            <p className="text-sm text-gray-500 text-center py-8">No other open bills to merge into.</p>
           ) : (
             <ul className="space-y-2">
               {others.map(b => (
@@ -262,7 +263,7 @@ function CancelTakeawayItemsModal({ order, currentUser, onClose }: { order: any;
                   onChange={e => setReason(e.target.value)}
                   disabled={busy}
                   dir="auto"
-                  className="mt-1 w-full min-h-11 px-3 rounded-xl border border-gray-200 text-sm text-gray-900 focus:outline-none focus:border-red-400"
+                  className="mt-1 w-full min-h-11 px-3 rounded-xl border border-input text-sm text-gray-900 focus:outline-none focus:border-red-400"
                 />
               </label>
               <div className="flex gap-2">
@@ -275,7 +276,7 @@ function CancelTakeawayItemsModal({ order, currentUser, onClose }: { order: any;
               </div>
             </div>
           ) : items.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-8">No items to cancel.</p>
+            <p className="text-sm text-gray-500 text-center py-8">No items to cancel.</p>
           ) : (
             <ul className="space-y-2">
               {items.map(item => (
@@ -283,7 +284,7 @@ function CancelTakeawayItemsModal({ order, currentUser, onClose }: { order: any;
                   <div className="flex-1 min-w-0">
                     <p dir="auto" className="text-sm font-semibold text-gray-900 break-words">{`${item.quantity} x ${item.productName}${takeawaySuffix(item)}`}</p>
                     {!!item.modifiers?.length && (
-                      <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>
+                      <p dir="auto" className="text-xs text-gray-500 break-words">{choicesText(item.modifiers)}</p>
                     )}
                   </div>
                   <button onClick={() => { setConfirming(item); setQty(Number(item.quantity ?? 1)); }} disabled={busy} className="min-h-11 px-4 bg-red-600 text-white rounded-xl text-xs font-semibold hover:bg-red-700 transition-colors disabled:opacity-50">
@@ -690,7 +691,7 @@ export function TablesView() {
             {(currentUser.role === 'waiter' || currentUser.role === 'swaiter') && (
               <button
                 onClick={() => navigate('/dashboard')}
-                className="w-full sm:w-auto justify-center min-h-11 flex items-center gap-2 bg-orange-500 text-white rounded-xl px-4 sm:px-5 font-semibold text-sm whitespace-nowrap shadow-sm active:bg-orange-600 transition-colors"
+                className="w-full sm:w-auto justify-center min-h-11 flex items-center gap-2 bg-orange-700 text-white rounded-xl px-4 sm:px-5 font-semibold text-sm whitespace-nowrap shadow-sm active:bg-orange-800 transition-colors"
               >
                 <UtensilsCrossed className="size-4" /> Menu
               </button>
@@ -698,7 +699,7 @@ export function TablesView() {
             {(currentUser.role === 'cashier' || currentUser.role === 'admin') && (
               <button
                 onClick={() => navigate('/takeaway')}
-                className="w-full sm:w-auto justify-center min-h-11 flex items-center gap-2 bg-purple-600 text-white rounded-xl px-4 sm:px-5 font-semibold text-sm whitespace-nowrap shadow-sm hover:bg-purple-700 transition-colors"
+                className="w-full sm:w-auto justify-center min-h-11 flex items-center gap-2 bg-orange-700 text-white rounded-xl px-4 sm:px-5 font-semibold text-sm whitespace-nowrap shadow-sm hover:bg-orange-800 transition-colors"
               >
                 <ShoppingBag className="size-4" /> New Takeaway
               </button>
@@ -706,12 +707,12 @@ export function TablesView() {
             {(
               <div className="flex-1 sm:flex-none text-center bg-white rounded-xl px-4 sm:px-5 py-2 sm:py-3 border border-gray-100 shadow-sm">
                 <p className="text-2xl font-bold text-emerald-600">{available}</p>
-                <p className="text-xs text-gray-400">Available</p>
+                <p className="text-xs text-gray-500">Available</p>
               </div>
             )}
             <div className="flex-1 sm:flex-none text-center bg-white rounded-xl px-4 sm:px-5 py-2 sm:py-3 border border-gray-100 shadow-sm">
               <p className="text-2xl font-bold text-blue-600">{occupied}</p>
-              <p className="text-xs text-gray-400">{currentUser.role === 'cashier' ? 'Ready to Bill' : 'Occupied'}</p>
+              <p className="text-xs text-gray-500">{currentUser.role === 'cashier' ? 'Ready to Bill' : 'Occupied'}</p>
             </div>
           </div>
         </div>
@@ -741,7 +742,7 @@ export function TablesView() {
                           Takeaway
                         </span>
                         {pendingItems > 0 && (
-                          <span className="text-xs bg-red-500 text-white px-1.5 py-0.5 rounded-full font-bold animate-pulse">
+                          <span className="text-xs bg-red-600 text-white px-1.5 py-0.5 rounded-full font-bold animate-pulse">
                             {pendingItems} new
                           </span>
                         )}
@@ -752,9 +753,9 @@ export function TablesView() {
                         {`Takeaway #${order.billNumber ?? '—'}`}
                       </p>
                       {order.customerName && <p className="text-sm font-semibold text-gray-800 break-words" dir="auto">{order.customerName}</p>}
-                      {order.mergedLabel && <p className="mt-1 mb-1 inline-block max-w-full break-words rounded-lg bg-violet-100 px-2 py-1 text-[11px] font-bold text-violet-700">{order.mergedLabel}</p>}
-                      <p className="text-xs text-gray-400 mb-3 flex items-center gap-1">
-                        <Clock className="size-3" /> {order.createdAt ? new Date(order.createdAt).toLocaleTimeString() : '—'}
+                      {order.mergedLabel && <p className="mt-1 mb-1 inline-block max-w-full break-words rounded-lg bg-violet-100 px-2 py-1 text-xs font-bold text-violet-700">{order.mergedLabel}</p>}
+                      <p className="text-xs text-gray-500 mb-3 flex items-center gap-1">
+                        <Clock className="size-3" /> {formatTime(order.createdAt)}
                       </p>
                     </div>
                     <div className="space-y-2">
@@ -771,7 +772,7 @@ export function TablesView() {
                       {canPay && (
                         <button
                           onClick={() => openTakeawayOrderModal(order)}
-                          className="w-full min-h-11 py-2 bg-purple-600 text-white rounded-xl text-xs font-semibold hover:bg-purple-700 transition-colors"
+                          className="w-full min-h-11 py-2 bg-orange-700 text-white rounded-xl text-xs font-semibold hover:bg-orange-800 transition-colors"
                         >
                           Process Payment
                         </button>
@@ -780,7 +781,7 @@ export function TablesView() {
                       {(currentUser.role === 'cashier' || currentUser.role === 'admin') && (
                         <button
                           onClick={() => navigate(`/takeaway?order=${encodeURIComponent(order.id)}`)}
-                          className="w-full min-h-11 py-2 bg-white border border-purple-300 text-purple-700 rounded-xl text-xs font-semibold hover:bg-purple-100 transition-colors"
+                          className="w-full min-h-11 py-2 bg-white border border-orange-300 text-orange-700 rounded-xl text-xs font-semibold hover:bg-orange-50 transition-colors"
                         >
                           Add Items
                         </button>
@@ -821,10 +822,10 @@ export function TablesView() {
                   <div key={order.id} className="rounded-2xl border-2 border-orange-200 bg-orange-50 p-3 sm:p-4 min-w-0 shadow-sm flex flex-col">
                     <div className="flex items-start justify-between mb-2">
                       <div className="size-10 bg-orange-200 rounded-xl flex items-center justify-center"><Package className="size-5 text-orange-700" /></div>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${order.pickupStatus === 'ready' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}`}>{(order.pickupStatus ?? 'preparing').toUpperCase()}</span>
+                      <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${order.pickupStatus === 'ready' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}`}>{(order.pickupStatus ?? 'preparing').toUpperCase()}</span>
                     </div>
                     <p className="font-bold text-gray-900 text-base truncate" dir="auto">{order.customerName || 'Customer'}</p>
-                    <p className="text-xs text-gray-400 mb-2 flex items-center gap-1 min-w-0 break-all"><Clock className="size-3 shrink-0" /> #{order.billNumber ?? '—'} · {order.customerPhone}</p>
+                    <p className="text-xs text-gray-500 mb-2 flex items-center gap-1 min-w-0 break-all"><Clock className="size-3 shrink-0" /> #{order.billNumber ?? '—'} · {order.customerPhone}</p>
                     <div className="bg-white/80 rounded-xl p-2.5 space-y-1.5 border border-black/5 mb-2">
                       <div className="flex justify-between text-xs"><span className="text-gray-500">Items</span><span className="font-medium">{order.items?.length ?? 0}</span></div>
                       <div className="flex justify-between text-xs"><span className="text-gray-500 flex items-center gap-1"><DollarSign className="size-3" />Total</span><span className="font-bold text-gray-900 whitespace-nowrap">{fmt(total)}</span></div>
@@ -841,8 +842,8 @@ export function TablesView() {
                           <button onClick={() => setReceiptUrl(order.paymentReceiptUrl)} className="w-full min-h-11 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-xs font-bold">View Receipt</button>
                         )}
                         <div className="grid grid-cols-2 gap-1.5">
-                          <button disabled={busy} onClick={() => runPickup(order.id, () => PickupController.approvePayment(order.id, actor), 'Payment approved', prev => prev.map(o => o.id === order.id ? { ...o, paymentStatus: 'paid' } : o))} className="min-h-11 py-1.5 rounded-lg bg-emerald-500 text-white text-xs font-bold disabled:opacity-50">Approve</button>
-                          <button disabled={busy} onClick={() => confirm('Reject this payment? The order stays open until you cancel it.') && runPickup(order.id, () => PickupController.rejectPayment(order.id, actor), 'Payment rejected', prev => prev.map(o => o.id === order.id ? { ...o, paymentStatus: 'rejected' } : o))} className="min-h-11 py-1.5 rounded-lg bg-red-500 text-white text-xs font-bold disabled:opacity-50">Reject</button>
+                          <button disabled={busy} onClick={() => runPickup(order.id, () => PickupController.approvePayment(order.id, actor), 'Payment approved', prev => prev.map(o => o.id === order.id ? { ...o, paymentStatus: 'paid' } : o))} className="min-h-11 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold disabled:opacity-50">Approve</button>
+                          <button disabled={busy} onClick={() => confirm('Reject this payment? The order stays open until you cancel it.') && runPickup(order.id, () => PickupController.rejectPayment(order.id, actor), 'Payment rejected', prev => prev.map(o => o.id === order.id ? { ...o, paymentStatus: 'rejected' } : o))} className="min-h-11 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold disabled:opacity-50">Reject</button>
                         </div>
                       </div>
                     )}
@@ -853,10 +854,10 @@ export function TablesView() {
                         <button disabled={busy} onClick={() => confirm('Cancel this pickup order? It is removed from the kitchen and the customer link stops working.') && runPickup(order.id, () => PickupController.cancelOrder(order.id, actor), 'Order cancelled', prev => prev.filter(o => o.id !== order.id))} className="w-full min-h-11 py-2 bg-red-600 text-white rounded-xl text-xs font-semibold disabled:opacity-50">Cancel order</button>
                       )}
                       {canAdvance && order.pickupStatus !== 'ready' && (
-                        <button disabled={busy} onClick={() => runPickup(order.id, () => PickupController.setPickupStatus(order.id, 'ready', actor), 'Marked Ready', prev => prev.map(o => o.id === order.id ? { ...o, pickupStatus: 'ready' } : o))} className="w-full min-h-11 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold disabled:opacity-50">Mark Ready</button>
+                        <button disabled={busy} onClick={() => runPickup(order.id, () => PickupController.setPickupStatus(order.id, 'ready', actor), 'Marked Ready', prev => prev.map(o => o.id === order.id ? { ...o, pickupStatus: 'ready' } : o))} className="w-full min-h-11 py-2 bg-emerald-700 text-white rounded-xl text-xs font-semibold disabled:opacity-50">Mark Ready</button>
                       )}
                       {canAdvance && order.pickupStatus === 'ready' && !isOnline && (
-                        <button onClick={() => setSelectedOrder({ ...order, tableId: null, tableNumber: 'Pickup' })} className="w-full min-h-11 py-2 bg-orange-600 text-white rounded-xl text-xs font-semibold">Collect Cash</button>
+                        <button onClick={() => setSelectedOrder({ ...order, tableId: null, tableNumber: 'Pickup' })} className="w-full min-h-11 py-2 bg-orange-700 text-white rounded-xl text-xs font-semibold">Collect Cash</button>
                       )}
                       {canAdvance && order.pickupStatus === 'ready' && isOnline && (
                         <button disabled={busy} onClick={() => runPickup(order.id, () => PickupController.markPicked(order.id, actor), 'Order collected', prev => prev.filter(o => o.id !== order.id))} className="w-full min-h-11 py-2 bg-gray-900 text-white rounded-xl text-xs font-semibold disabled:opacity-50">Mark Picked</button>
@@ -898,7 +899,7 @@ export function TablesView() {
                       {cfg.label}
                     </span>
                     {pendingItems > 0 && (
-                      <span className="text-xs bg-red-500 text-white px-1.5 py-0.5 rounded-full font-bold animate-pulse">
+                      <span className="text-xs bg-red-600 text-white px-1.5 py-0.5 rounded-full font-bold animate-pulse">
                         {pendingItems} new
                       </span>
                     )}
@@ -910,8 +911,8 @@ export function TablesView() {
                   </div>
                 </div>
                 <p className="font-bold text-gray-900 text-lg">Table {table.number}</p>
-                {order?.mergedLabel && <p className="mt-1 mb-1 inline-block max-w-full break-words rounded-lg bg-violet-100 px-2 py-1 text-[11px] font-bold text-violet-700">{order.mergedLabel}</p>}
-                <p className="text-xs text-gray-400 mb-2 flex items-center gap-1">
+                {order?.mergedLabel && <p className="mt-1 mb-1 inline-block max-w-full break-words rounded-lg bg-violet-100 px-2 py-1 text-xs font-bold text-violet-700">{order.mergedLabel}</p>}
+                <p className="text-xs text-gray-500 mb-2 flex items-center gap-1">
                   <Users className="size-3" /> {table.capacity} seats
                 </p>
                 {/* Hidden when QR ordering is switched off for this restaurant (super-admin). */}
@@ -943,7 +944,7 @@ export function TablesView() {
                     {canPay && (
                       <button 
                         onClick={() => void openOrderModal(table.id)} 
-                        className="w-full min-h-11 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 transition-colors"
+                        className="w-full min-h-11 py-2 bg-orange-700 text-white rounded-xl text-xs font-semibold hover:bg-orange-800 transition-colors"
                       >
                         {hasOrderWithItems ? 'Process Payment' : 'Open Bill'}
                       </button>
@@ -978,7 +979,7 @@ export function TablesView() {
                     {currentUser.role === 'cashier' && table.status === 'occupied' && (
                       <button
                         onClick={() => void openOrderModal(table.id)}
-                        className="w-full min-h-11 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 transition-colors mt-1"
+                        className="w-full min-h-11 py-2 bg-orange-700 text-white rounded-xl text-xs font-semibold hover:bg-orange-800 transition-colors mt-1"
                       >
                         Open Bill
                       </button>
@@ -996,7 +997,7 @@ export function TablesView() {
         </div>
 
         {filteredTables.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-64 text-gray-400 gap-3">
+          <div className="flex flex-col items-center justify-center h-64 text-gray-500 gap-3">
             <UtensilsCrossed className="size-12 opacity-30" />
             <p className="text-sm text-center">
               {currentUser.role === 'admin' ? 'No tables found — add tables in Manage Tables' : 'No tables set up yet — ask an admin'}

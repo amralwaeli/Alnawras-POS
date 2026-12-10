@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { fmt } from '../../lib/currency';
 import { friendlyError } from '../../lib/errors';
 import { usePOS } from '../context/POSContext';
+import { formatDate } from '../../lib/date';
 
 export type DocKind = 'invoice' | 'quotation';
 export interface SavedDoc { id: string; number: string; customer_name: string | null; total: number; created_at: string; data: any }
@@ -76,7 +77,7 @@ export function SavedDocumentsList({ title, docs, onOpen }: { title: string; doc
               <span className="font-mono font-semibold text-gray-900 shrink-0">{d.number}</span>
               <span className="flex-1 truncate text-gray-600">{d.customer_name || '—'}</span>
               <span className="text-gray-900 shrink-0">{fmt(Number(d.total))}</span>
-              <span className="text-gray-400 text-xs shrink-0">{new Date(d.created_at).toLocaleDateString('en-GB')}</span>
+              <span className="text-gray-500 text-xs shrink-0">{formatDate(d.created_at)}</span>
             </button>
           </li>
         ))}

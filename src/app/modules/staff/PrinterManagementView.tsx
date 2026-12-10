@@ -93,7 +93,7 @@ function StationDialog({
               required
             />
             {station?.isBuiltIn && (
-              <p className="text-xs text-gray-400 mt-1">Built-in station name cannot be changed</p>
+              <p className="text-xs text-gray-500 mt-1">Built-in station name cannot be changed</p>
             )}
           </div>
 
@@ -118,7 +118,7 @@ function StationDialog({
                 type="color"
                 value={color}
                 onChange={e => setColor(e.target.value)}
-                className="size-7 rounded-full border border-gray-300 cursor-pointer"
+                className="size-7 rounded-full border border-input cursor-pointer"
                 title="Custom color"
               />
             </div>
@@ -477,7 +477,7 @@ export function PrinterManagementView() {
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           onClick={() => { setEditingStation(s); setStationDialogOpen(true); }}
-                          className="p-2 rounded text-gray-400 hover:text-blue-500 hover:bg-blue-50 transition-colors"
+                          className="p-2 rounded text-gray-500 hover:text-blue-500 hover:bg-blue-50 transition-colors"
                           title="Edit station"
                           aria-label="Edit station"
                         >
@@ -486,7 +486,7 @@ export function PrinterManagementView() {
                         {!s.isBuiltIn && (
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
-                              <button className="p-2 rounded text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors" title="Delete station" aria-label="Delete station">
+                              <button className="p-2 rounded text-gray-500 hover:text-red-500 hover:bg-red-50 transition-colors" title="Delete station" aria-label="Delete station">
                                 <Trash2 className="size-3.5" />
                               </button>
                             </AlertDialogTrigger>
@@ -513,7 +513,7 @@ export function PrinterManagementView() {
                       : <p className="text-xs text-amber-500">No printer assigned</p>
                     }
                     {s.isBuiltIn && (
-                      <p className="text-xs text-gray-300 mt-1">Built-in</p>
+                      <p className="text-xs text-gray-500 mt-1">Built-in</p>
                     )}
                   </CardContent>
                 </Card>
@@ -590,7 +590,7 @@ export function PrinterManagementView() {
           <div className="text-center py-12 border-2 border-dashed rounded-xl">
             <Printer className="size-10 text-gray-300 mx-auto mb-3" />
             <p className="font-medium text-gray-500 mb-1">No printers configured</p>
-            <p className="text-sm text-gray-400 mb-4">Add a printer and assign it to a station</p>
+            <p className="text-sm text-gray-500 mb-4">Add a printer and assign it to a station</p>
             <Button size="sm" onClick={() => { setEditingPrinter(null); setPrefillIp(undefined); setPrinterDialogOpen(true); }}>
               <Plus className="size-4 mr-1" /> Add Printer
             </Button>
@@ -625,10 +625,10 @@ export function PrinterManagementView() {
                   </p>
 
                   <div>
-                    <p className="text-xs text-gray-400 uppercase tracking-wide mb-1.5">Stations</p>
+                    <p className="field-label uppercase mb-1.5">Stations</p>
                     <div className="flex flex-wrap gap-1.5">
                       {printer.stations.length === 0
-                        ? <span className="text-xs text-gray-400 italic">None assigned</span>
+                        ? <span className="text-xs text-gray-500 italic">None assigned</span>
                         : printer.stations.map(sid => {
                             const st = stationById(sid);
                             return (

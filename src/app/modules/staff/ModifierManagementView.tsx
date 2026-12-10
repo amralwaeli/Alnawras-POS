@@ -173,7 +173,7 @@ export function ModifierManagementView() {
           </thead>
           <tbody>
             {loading && (
-              <tr><td colSpan={5} className="px-4 py-10 text-center text-gray-400">Loading…</td></tr>
+              <tr><td colSpan={5} className="px-4 py-10 text-center text-gray-500">Loading…</td></tr>
             )}
             {!loading && groups.length === 0 && (
               <tr><td colSpan={5} className="px-4 py-12 text-center text-gray-500">
@@ -185,7 +185,7 @@ export function ModifierManagementView() {
               <tr key={g.id} className="border-t hover:bg-gray-50">
                 <td className="px-4 py-3">
                   <div className="font-semibold text-gray-900 break-words" dir="auto">{g.name}</div>
-                  <div className="text-xs text-gray-400">{g.options.length} modifier(s)</div>
+                  <div className="text-xs text-gray-500">{g.options.length} modifier(s)</div>
                 </td>
                 <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{g.type === 'single' ? 'Single Choice' : 'Multiple Choice'}</td>
                 <td className="px-4 py-3 text-gray-600 break-words" dir="auto">{g.options.map(o => o.name).join(', ')}</td>
@@ -283,7 +283,7 @@ export function ModifierManagementView() {
                       {/* e.g. the free juice of a family meal prints on the drinks ticket */}
                       <select value={o.station} onChange={e => setOption(i, { station: e.target.value })}
                         aria-label="Where this choice prints"
-                        className="col-span-full -mt-1 mb-1 min-h-9 rounded-md border border-gray-200 bg-white px-2 text-xs text-gray-600">
+                        className="col-span-full -mt-1 mb-1 min-h-9 rounded-md border border-input bg-white px-2 text-xs text-gray-600">
                         <option value="">Prints with the item</option>
                         <option value="kitchen">Also prints at: Kitchen</option>
                         <option value="juice">Also prints at: Drinks</option>
@@ -332,7 +332,7 @@ export function ModifierManagementView() {
               <Input value={productSearch} onChange={e => setProductSearch(e.target.value)} placeholder="Search products…" />
               <div className="border rounded-lg max-h-72 overflow-y-auto divide-y">
                 {filteredProducts.length === 0 && (
-                  <div className="p-4 text-sm text-gray-400 text-center">No products found.</div>
+                  <div className="p-4 text-sm text-gray-500 text-center">No products found.</div>
                 )}
                 {filteredProducts.map(p => (
                   <label key={p.id} className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-gray-50">

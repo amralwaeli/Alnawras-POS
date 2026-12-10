@@ -59,7 +59,7 @@ export function PickupOrderingView() {
         <div className="bg-white rounded-[40px] shadow-2xl p-7 sm:p-10 max-w-sm w-full text-center">
           <div className="bg-red-100 rounded-full p-4 w-fit mx-auto mb-5"><ShieldAlert className="size-10 text-red-500" /></div>
           <h2 className="text-xl font-black text-gray-900 uppercase tracking-tight mb-2">Link Unavailable</h2>
-          <p className="text-sm text-gray-400">This pickup link is invalid, expired, or has already been used to place an order. Please ask the restaurant for a new link.</p>
+          <p className="text-sm text-gray-500">This pickup link is invalid, expired, or has already been used to place an order. Please ask the restaurant for a new link.</p>
         </div>
       </div>
     );
@@ -71,9 +71,9 @@ function Splash({ label }: { label: string }) {
   return (
     <div className="flex h-[100dvh] items-center justify-center bg-[#EAEEF3]">
       <div className="flex flex-col items-center gap-5">
-        <div className="bg-orange-500 rounded-[28px] p-5 shadow-2xl shadow-orange-200"><UtensilsCrossed className="size-10 text-white" /></div>
+        <div className="bg-orange-700 rounded-[28px] p-5 shadow-2xl shadow-orange-200"><UtensilsCrossed className="size-10 text-white" /></div>
         <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-black text-gray-400 uppercase tracking-[0.3em]">{label}</p>
+        <p className="field-label uppercase">{label}</p>
       </div>
     </div>
   );
@@ -244,17 +244,17 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
       {/* Header */}
       <div className="bg-white px-4 pt-safe pb-3 shadow-sm flex items-center justify-between gap-3 flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="bg-orange-500 rounded-xl p-2 shrink-0"><UtensilsCrossed className="size-5 text-white" /></div>
+          <div className="bg-orange-700 rounded-xl p-2 shrink-0"><UtensilsCrossed className="size-5 text-white" /></div>
           <div className="min-w-0">
             <h1 dir="auto" className="font-black text-gray-900 text-base leading-tight truncate">{businessName}</h1>
-            <p className="text-[11px] text-orange-500 font-bold uppercase tracking-wider">Pickup Order</p>
+            <p className="text-xs text-orange-500 font-bold uppercase tracking-wider">Pickup Order</p>
           </div>
         </div>
         {view === 'menu' ? (
           <button onClick={() => setView('checkout')} disabled={cart.length === 0} aria-label="Checkout"
-            className="relative shrink-0 bg-orange-500 text-white size-11 flex items-center justify-center rounded-xl shadow-lg shadow-orange-200 active:scale-95 disabled:opacity-40">
+            className="relative shrink-0 bg-orange-700 text-white size-11 flex items-center justify-center rounded-xl shadow-lg shadow-orange-200 active:scale-95 disabled:opacity-40 disabled:bg-gray-400">
             <ShoppingCart className="size-5" />
-            {totalItems > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] font-black rounded-full size-5 flex items-center justify-center">{totalItems}</span>}
+            {totalItems > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-600 text-white text-xs font-black rounded-full size-5 flex items-center justify-center">{totalItems}</span>}
           </button>
         ) : (
           <button onClick={() => setView('menu')} className="flex items-center gap-1.5 shrink-0 min-h-11 bg-gray-100 text-gray-700 px-3 py-2 rounded-xl text-xs font-bold"><ArrowLeft className="size-4" /> Menu</button>
@@ -267,7 +267,7 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
             <div className="relative lg:max-w-xl">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-gray-400" />
               <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search menu…"
-                className="w-full pl-9 pr-4 py-2.5 bg-white rounded-xl text-base sm:text-sm border-0 shadow-sm outline-none focus:ring-2 focus:ring-orange-300" />
+                className="w-full pl-9 pr-4 py-2.5 bg-white rounded-xl text-base sm:text-sm border-0 shadow-sm outline-none focus:ring-2 focus:ring-ring" />
             </div>
           </div>
           {/* One scrolling row on phones, wrapped and fully visible on wide screens */}
@@ -275,7 +275,7 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
             <div className="flex lg:flex-wrap gap-2 px-4 pb-3 overflow-x-auto flex-shrink-0 no-scrollbar">
               {categories.map(cat => (
                 <button key={cat.id} dir="auto" onClick={() => setSelectedCategory(cat.id)}
-                  className={`flex-shrink-0 min-h-11 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${selectedCategory === cat.id ? 'bg-orange-500 text-white shadow-lg shadow-orange-200' : 'bg-white text-gray-600'}`}>
+                  className={`flex-shrink-0 min-h-11 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${selectedCategory === cat.id ? 'bg-orange-700 text-white shadow-lg shadow-orange-200' : 'bg-white text-gray-600'}`}>
                   {cat.name}
                 </button>
               ))}
@@ -290,11 +290,11 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
                     className={`rounded-[20px] shadow-sm border-2 active:scale-95 flex flex-col min-w-0 min-h-[100px] transition-all ${ok ? 'bg-white border-transparent cursor-pointer' : 'bg-red-50 border-red-200 opacity-60'}`}>
                     {p.image && <ProductImage src={p.image} name={p.name} className="w-full aspect-[4/3] rounded-t-[18px]" />}
                     <div className="p-3 flex flex-col flex-1 justify-between gap-2 relative">
-                      {!ok && <div className="absolute inset-0 flex items-center justify-center z-10 rounded-[20px] bg-red-50/80"><span className="bg-red-600 text-white px-2 py-1 rounded-lg text-[9px] font-black uppercase">N/A</span></div>}
+                      {!ok && <div className="absolute inset-0 flex items-center justify-center z-10 rounded-[20px] bg-red-50/80"><span className="bg-red-600 text-white px-2 py-1 rounded-lg text-xs font-black uppercase">N/A</span></div>}
                       <h3 dir="auto" className={`font-bold leading-snug break-words line-clamp-3 text-xs sm:text-sm ${ok ? 'text-gray-800' : 'text-red-400'}`}>{p.name}</h3>
                       <div className="mt-auto flex items-center justify-between gap-1">
                         <span className={`font-black text-sm whitespace-nowrap ${ok ? 'text-orange-600' : 'text-red-400'}`}>{RM(p.price)}</span>
-                        {ok && <div className="bg-orange-500 text-white rounded-xl p-1.5 shrink-0"><Plus className="size-3.5" strokeWidth={4} /></div>}
+                        {ok && <div className="bg-orange-700 text-white rounded-xl p-1.5 shrink-0"><Plus className="size-3.5" strokeWidth={4} /></div>}
                       </div>
                     </div>
                   </div>
@@ -307,7 +307,7 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
           {totalItems > 0 && (
             <div className="px-4 pt-2 pb-safe bg-white border-t flex-shrink-0">
               <button onClick={() => setView('checkout')}
-                className="w-full sm:max-w-md sm:mx-auto min-h-12 bg-orange-500 text-white py-3 rounded-2xl font-black text-sm shadow-lg shadow-orange-200 active:scale-95 transition-all flex items-center justify-center gap-2 whitespace-nowrap">
+                className="w-full sm:max-w-md sm:mx-auto min-h-12 bg-orange-700 text-white py-3 rounded-2xl font-black text-sm shadow-lg shadow-orange-200 active:scale-95 transition-all flex items-center justify-center gap-2 whitespace-nowrap">
                 <ShoppingCart className="size-5 shrink-0" /> Your Items · {totalItems} · {RM(subtotal)}
               </button>
             </div>
@@ -319,13 +319,13 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
           <div className="w-full max-w-2xl mx-auto space-y-4">
           {/* Cart */}
           <Section title="Your Items">
-            {cart.length === 0 ? <p className="text-sm text-gray-400">Cart is empty.</p> : cart.map(item => (
+            {cart.length === 0 ? <p className="text-sm text-gray-500">Cart is empty.</p> : cart.map(item => (
               <div key={item.id} className="bg-orange-50/50 rounded-2xl p-3 border border-orange-100 space-y-2">
                 <div className="flex items-center gap-2 min-[360px]:gap-3">
                   <div className="flex-1 min-w-0">
                     <h4 dir="auto" className="font-bold text-gray-800 text-sm break-words">{item.productName}</h4>
                     {!!item.modifiers?.length && (
-                      <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>
+                      <p dir="auto" className="text-xs text-gray-500 break-words">{choicesText(item.modifiers)}</p>
                     )}
                     <p className="text-orange-600 font-black text-xs whitespace-nowrap">{RM(item.price)}</p>
                   </div>
@@ -335,12 +335,12 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
                     <button onClick={() => setQty(item.id, 1)} aria-label="Increase quantity" className="size-11 flex items-center justify-center text-orange-500"><Plus className="size-4" strokeWidth={3} /></button>
                   </div>
                 </div>
-                <button onClick={() => setExpandedNotes(expandedNotes === item.id ? null : item.id)} className="flex items-center gap-1 min-h-9 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                <button onClick={() => setExpandedNotes(expandedNotes === item.id ? null : item.id)} className="text-sm font-semibold tracking-wide text-gray-600 flex items-center gap-1 min-h-9 text-left uppercase">
                   <ChevronDown className={`size-3 shrink-0 transition-transform ${expandedNotes === item.id ? 'rotate-180' : ''}`} /> {item.notes ? 'Edit note' : 'Add note (e.g. less sugar, no ice)'}
                 </button>
                 {expandedNotes === item.id && (
                   <textarea dir="auto" value={item.notes} onChange={e => setNotes(item.id, e.target.value)} placeholder="e.g. Less sugar, no ice, extra spicy…" rows={2}
-                    className="w-full text-base sm:text-xs bg-white border border-orange-200 rounded-xl p-2.5 resize-none outline-none focus:ring-2 focus:ring-orange-300" />
+                    className="w-full text-base sm:text-xs bg-white border border-orange-200 rounded-xl p-2.5 resize-none outline-none focus:ring-2 focus:ring-ring" />
                 )}
               </div>
             ))}
@@ -405,7 +405,7 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
           {error && <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-700">{error}</div>}
 
           <button onClick={submit} disabled={submitting || !canSubmit}
-            className="w-full min-h-12 bg-orange-500 text-white px-3 py-4 rounded-2xl font-black text-base shadow-xl shadow-orange-200 active:scale-95 transition-all disabled:opacity-40 flex items-center justify-center gap-2">
+            className="w-full min-h-12 bg-orange-700 text-white px-3 py-4 rounded-2xl font-black text-base shadow-xl shadow-orange-200 active:scale-95 transition-all disabled:opacity-40 disabled:bg-gray-400 flex items-center justify-center gap-2">
             {submitting ? <><div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" /> Placing…</> : <><ShoppingBag className="size-5 shrink-0" /> <span>Place Pickup Order · <span className="whitespace-nowrap">{RM(total)}</span></span></>}
           </button>
           <div className="h-4" />
@@ -426,12 +426,12 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
 }
 
 // text-base on phones: iOS Safari zooms the page when a focused input is under 16px.
-const inputCls = 'w-full min-h-11 px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-base sm:text-sm outline-none focus:ring-2 focus:ring-orange-300';
+const inputCls = 'w-full min-h-11 px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-base sm:text-sm outline-none focus:ring-2 focus:ring-ring';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="bg-white rounded-2xl p-4 space-y-3">
-      <p className="text-xs font-black text-gray-400 uppercase tracking-[0.2em]">{title}</p>
+      <p className="field-label uppercase">{title}</p>
       {children}
     </div>
   );

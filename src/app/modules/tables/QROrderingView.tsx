@@ -21,6 +21,7 @@ import { choicesText } from '../../models/modifierLines';
 import { TakeawayControl } from '../../components/TakeawayControl';
 import { takeawaySuffix } from '../../models/takeawayLines';
 import { afterCancelQty, splitLineQty } from '../../../lib/money';
+import { fmt } from '../../../lib/currency';
 
 interface CartItem {
   id: string;
@@ -338,11 +339,11 @@ export function QROrderingView() {
     return (
       <div className="flex h-[100dvh] items-center justify-center bg-[#EAEEF3]">
         <div className="flex flex-col items-center gap-5">
-          <div className="bg-orange-500 rounded-[28px] p-5 shadow-2xl shadow-orange-200">
+          <div className="bg-orange-700 rounded-[28px] p-5 shadow-2xl shadow-orange-200">
             <UtensilsCrossed className="size-10 text-white" />
           </div>
           <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs font-black text-gray-400 uppercase tracking-[0.3em]">Loading menu…</p>
+          <p className="field-label uppercase">Loading menu…</p>
         </div>
       </div>
     );
@@ -357,7 +358,7 @@ export function QROrderingView() {
             <X className="size-10 text-red-500" />
           </div>
           <h2 className="text-xl font-black text-gray-900 uppercase tracking-tight mb-2">Invalid QR Code</h2>
-          <p className="text-sm text-gray-400">Please ask a team member for a valid QR code or scan the correct table.</p>
+          <p className="text-sm text-gray-500">Please ask a team member for a valid QR code or scan the correct table.</p>
         </div>
       </div>
     );
@@ -372,7 +373,7 @@ export function QROrderingView() {
             <UtensilsCrossed className="size-10 text-gray-400" />
           </div>
           <h2 className="text-xl font-black text-gray-900 uppercase tracking-tight mb-2">Temporarily Unavailable</h2>
-          <p className="text-sm text-gray-400">Online ordering is currently unavailable for this restaurant. Please ask a team member for assistance.</p>
+          <p className="text-sm text-gray-500">Online ordering is currently unavailable for this restaurant. Please ask a team member for assistance.</p>
         </div>
       </div>
     );
@@ -388,7 +389,7 @@ export function QROrderingView() {
             <Bell className="size-10 text-amber-500" />
           </div>
           <h2 className="text-xl font-black text-gray-900 uppercase tracking-tight mb-2">Ask Your Waiter</h2>
-          <p className="text-sm text-gray-400">Ordering isn't open for this table yet — a team member needs to enable it first. This page will unlock automatically once they do.</p>
+          <p className="text-sm text-gray-500">Ordering isn't open for this table yet — a team member needs to enable it first. This page will unlock automatically once they do.</p>
         </div>
       </div>
     );
@@ -412,13 +413,13 @@ export function QROrderingView() {
         <div className={`${compact ? 'p-3' : 'p-4'} flex flex-col flex-1 justify-between gap-2 relative`}>
           {!isAvailable && (
             <div className="absolute inset-0 flex items-center justify-center z-10 rounded-[20px] bg-red-50/80">
-              <span className="bg-red-600 text-white px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest shadow-lg">N/A</span>
+              <span className="bg-red-600 text-white px-2 py-1 rounded-lg text-xs font-black uppercase tracking-widest shadow-lg">N/A</span>
             </div>
           )}
           <h3 dir="auto" className={`font-bold leading-snug break-words line-clamp-3 text-sm ${isAvailable ? 'text-gray-800' : 'text-red-400'}`}>{p.name}</h3>
           <div className="mt-auto flex items-center justify-between gap-1">
-            <span className={`font-black whitespace-nowrap ${compact ? 'text-sm' : ''} ${isAvailable ? 'text-orange-600' : 'text-red-400'}`}>RM {p.price.toFixed(2)}</span>
-            {isAvailable && <div className={`bg-orange-500 text-white rounded-xl shrink-0 ${compact ? 'p-1.5' : 'p-2'}`}><Plus className={compact ? 'size-3.5' : 'size-4'} strokeWidth={4} /></div>}
+            <span className={`font-black whitespace-nowrap ${compact ? 'text-sm' : ''} ${isAvailable ? 'text-orange-600' : 'text-red-400'}`}>{fmt(p.price)}</span>
+            {isAvailable && <div className={`bg-orange-700 text-white rounded-xl shrink-0 ${compact ? 'p-1.5' : 'p-2'}`}><Plus className={compact ? 'size-3.5' : 'size-4'} strokeWidth={4} /></div>}
           </div>
         </div>
       </div>
@@ -431,9 +432,9 @@ export function QROrderingView() {
       <div className="flex items-center gap-2 min-[360px]:gap-3">
         <div className="flex-1 min-w-0">
           <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}</h4>
-          {!!item.modifiers?.length && <p dir="auto" className="text-[11px] text-gray-500 break-words">{choicesText(item.modifiers)}</p>}
-          {!!currentUser && !!item.takeawayQty && <p className="text-[11px] font-bold text-orange-600">Takeaway: {Math.min(item.takeawayQty, item.quantity)} of {item.quantity}</p>}
-          <p className="text-orange-600 font-black text-xs mt-0.5 whitespace-nowrap">RM {item.price.toFixed(2)}</p>
+          {!!item.modifiers?.length && <p dir="auto" className="text-xs text-gray-500 break-words">{choicesText(item.modifiers)}</p>}
+          {!!currentUser && !!item.takeawayQty && <p className="text-xs font-bold text-orange-600">Takeaway: {Math.min(item.takeawayQty, item.quantity)} of {item.quantity}</p>}
+          <p className="text-orange-600 font-black text-xs mt-0.5 whitespace-nowrap">{fmt(item.price)}</p>
         </div>
         <button onClick={() => setCartItems(prev => prev.filter(i => i.id !== item.id))} aria-label="Remove item" title="Remove (not sent)" className="size-11 shrink-0 flex items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100"><Trash2 className="size-4" /></button>
         <div className={`flex items-center shrink-0 bg-white border-2 border-orange-100 shadow-sm p-0.5 gap-0.5 ${compact ? 'rounded-xl' : 'rounded-2xl'}`}>
@@ -452,7 +453,7 @@ export function QROrderingView() {
       </div>
       <button
         onClick={() => setExpandedNotes(expandedNotes === item.id ? null : item.id)}
-        className="flex items-center gap-1 min-h-9 text-[10px] font-black text-gray-400 uppercase tracking-widest"
+        className="text-sm font-semibold tracking-wide text-gray-600 flex items-center gap-1 min-h-9 uppercase"
       >
         <ChevronDown className={`size-3 transition-transform ${expandedNotes === item.id ? 'rotate-180' : ''}`} />
         {item.notes ? 'Edit kitchen note' : 'Add kitchen note'}{currentUser ? ' / Takeaway' : ''}
@@ -464,7 +465,7 @@ export function QROrderingView() {
           value={item.notes}
           onChange={e => setCartItems(prev => prev.map(i => i.id === item.id ? { ...i, notes: e.target.value } : i))}
           placeholder="e.g. No onions, extra sauce…"
-          className="w-full px-3 py-2 bg-white border border-orange-100 rounded-xl text-base sm:text-xs focus:outline-none focus:border-orange-400"
+          className="w-full px-3 py-2 bg-white border border-orange-100 rounded-xl text-base sm:text-xs focus:outline-none focus:border-ring"
           autoFocus
         />
       )}
@@ -507,7 +508,7 @@ export function QROrderingView() {
             <input
               type="text" value={voidReason} onChange={e => setVoidReason(e.target.value)}
               placeholder="Reason (optional)"
-              className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-sm mb-4 focus:outline-none focus:border-red-300"
+              className="w-full px-4 py-3 bg-gray-50 border border-input rounded-2xl text-sm mb-4 focus:outline-none focus:border-red-300"
             />
             <div className="flex gap-3">
               <button onClick={() => setVoidTarget(null)} disabled={voiding} className="flex-1 min-h-11 py-3 rounded-2xl bg-gray-100 text-gray-700 font-bold text-sm">Cancel</button>
@@ -522,7 +523,7 @@ export function QROrderingView() {
       {/* ── SUCCESS OVERLAY ── */}
       {success && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-white/10 backdrop-blur-[2px] animate-in fade-in duration-300">
-          <div className="bg-orange-500 text-white px-8 py-8 sm:px-12 sm:py-10 rounded-[40px] shadow-2xl flex flex-col items-center gap-4 border-4 border-white animate-in zoom-in">
+          <div className="bg-orange-700 text-white px-8 py-8 sm:px-12 sm:py-10 rounded-[40px] shadow-2xl flex flex-col items-center gap-4 border-4 border-white animate-in zoom-in">
             <div className="bg-white rounded-full p-4"><CheckCircle2 className="size-12 sm:size-14 text-orange-500" strokeWidth={3} /></div>
             <div className="text-center font-black uppercase tracking-tighter">
               <h2 className="text-2xl sm:text-3xl leading-none">Order Sent!</h2>
@@ -541,7 +542,7 @@ export function QROrderingView() {
         {/* Top bar */}
         <div className="bg-white px-3 pt-safe pb-2.5 flex items-center gap-2 shadow-sm border-b shrink-0">
           <div className="hidden min-[360px]:flex items-center gap-1.5 shrink-0">
-            <div className="bg-orange-500 rounded-xl p-1.5 shadow-sm">
+            <div className="bg-orange-700 rounded-xl p-1.5 shadow-sm">
               <UtensilsCrossed className="size-3.5 text-white" />
             </div>
           </div>
@@ -569,7 +570,7 @@ export function QROrderingView() {
           </button>
           )}
           <div className="text-right border-l pl-2 border-gray-100 shrink-0">
-            <p className="text-[9px] font-bold text-orange-500 uppercase tracking-widest leading-none mb-0.5">Table</p>
+            <p className="text-xs font-bold text-orange-500 uppercase tracking-widest leading-none mb-0.5">Table</p>
             <p className="text-xs font-black text-gray-900 leading-none whitespace-nowrap">{table ? `T-${table.number}` : '…'}</p>
           </div>
         </div>
@@ -577,9 +578,9 @@ export function QROrderingView() {
         {/* Product grid (bottom padding keeps the last row clear of the order button) */}
         <div className="flex-1 min-h-0 overflow-y-auto p-3 pb-24 custom-scrollbar">
           {filteredProducts.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-gray-300 gap-3">
+            <div className="h-full flex flex-col items-center justify-center text-gray-500 gap-3">
               <ShoppingBag className="size-12 opacity-20" />
-              <span className="text-xs font-black uppercase tracking-widest opacity-40">No items found</span>
+              <span className="text-xs font-black uppercase tracking-widest">No items found</span>
             </div>
           ) : (
             <div className={`grid ${MENU_GRID} gap-2.5`}>
@@ -593,7 +594,7 @@ export function QROrderingView() {
           {categories.map(cat => (
             <button
               key={cat.id} dir="auto" onClick={() => setSelectedCategory(cat.id)}
-              className={`shrink-0 min-h-11 px-5 py-3 rounded-[16px] font-bold whitespace-nowrap transition-all text-sm shadow-sm ${selectedCategory === cat.id ? 'bg-orange-500 text-white shadow-orange-200 -translate-y-0.5' : 'bg-gray-100 text-gray-500'}`}
+              className={`shrink-0 min-h-11 px-5 py-3 rounded-[16px] font-bold whitespace-nowrap transition-all text-sm shadow-sm ${selectedCategory === cat.id ? 'bg-orange-700 text-white shadow-orange-200 -translate-y-0.5' : 'bg-gray-100 text-gray-500'}`}
             >{cat.name}</button>
           ))}
         </div>
@@ -601,20 +602,20 @@ export function QROrderingView() {
         {/* Floating cart FAB */}
         <button
           onClick={() => setMobileView('cart')}
-          className="absolute bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 max-w-[calc(100%-2rem)] whitespace-nowrap bg-orange-500 text-white rounded-full shadow-2xl shadow-orange-300 flex items-center gap-2 px-5 py-3.5 font-black text-sm transition-all active:scale-95"
+          className="absolute bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 max-w-[calc(100%-2rem)] whitespace-nowrap bg-orange-700 text-white rounded-full shadow-2xl shadow-orange-300 flex items-center gap-2 px-5 py-3.5 font-black text-sm transition-all active:scale-95"
         >
           <ShoppingCart className="size-5" />
           {totalItems > 0 && (
             <span className="bg-white text-orange-500 rounded-full text-xs font-black px-2 py-0.5 leading-none">{totalItems}</span>
           )}
-          <span>Order{totalItems > 0 ? ` · RM ${cartTotal.toFixed(2)}` : ''}</span>
+          <span>Order{totalItems > 0 ? ` · ${fmt(cartTotal)}` : ''}</span>
         </button>
       </div>
 
       {/* ── MOBILE: CART PANEL ── */}
       <div className={`lg:hidden absolute inset-0 flex flex-col bg-white transition-transform duration-300 ${mobileView === 'cart' ? 'translate-x-0' : 'translate-x-full'}`}>
         {/* Orange header */}
-        <div className="bg-orange-500 px-3 pt-safe pb-3 shrink-0">
+        <div className="bg-orange-700 px-3 pt-safe pb-3 shrink-0">
           <div className="flex items-center gap-2">
             <button onClick={() => setMobileView('menu')} aria-label="Back to menu" className="bg-white/20 text-white size-11 shrink-0 flex items-center justify-center rounded-xl active:bg-white/30 transition-all">
               <svg xmlns="http://www.w3.org/2000/svg" className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
@@ -630,15 +631,15 @@ export function QROrderingView() {
         <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-5 custom-scrollbar">
           {existingItems.length > 0 && (
             <div className="space-y-2.5">
-              <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] px-1 italic">Already Ordered</p>
+              <p className="field-label uppercase px-1 italic">Already Ordered</p>
               {existingItems.map(item => (
                 <div key={item.id} className="bg-gray-50/80 rounded-2xl p-3 min-[360px]:p-4 border border-dashed border-gray-200 flex items-center gap-2 min-[360px]:gap-3 opacity-70">
                   <div className="flex-1 min-w-0">
                     <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}{takeawaySuffix(item)}</h4>
-                    <p className="text-[10px] font-bold text-gray-400 mt-0.5 uppercase tracking-wider capitalize">{item.status}</p>
+                    <p className="field-label mt-0.5 uppercase capitalize">{item.status}</p>
                   </div>
-                  <div className="bg-gray-200 text-gray-600 px-2.5 py-1.5 rounded-xl text-[10px] font-black shrink-0">×{item.quantity}</div>
-                  <div className="text-sm font-bold text-gray-500 whitespace-nowrap shrink-0">RM {(item.price * item.quantity).toFixed(2)}</div>
+                  <div className="bg-gray-200 text-gray-600 px-2.5 py-1.5 rounded-xl text-xs font-black shrink-0">×{item.quantity}</div>
+                  <div className="text-sm font-bold text-gray-500 whitespace-nowrap shrink-0">{fmt(item.price * item.quantity)}</div>
                   {canVoid && (
                     <button onClick={() => openVoid(item)} aria-label="Void item" className="size-11 shrink-0 flex items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100 transition-colors" title="Void item">
                       <Ban className="size-3.5" />
@@ -649,12 +650,12 @@ export function QROrderingView() {
             </div>
           )}
           <div className="space-y-2.5">
-            <p className="text-[10px] font-black text-orange-500 uppercase tracking-[0.2em] px-1 italic">New Items</p>
+            <p className="text-xs font-black text-orange-500 uppercase tracking-[0.2em] px-1 italic">New Items</p>
             {cartItems.length === 0
               ? (
-                <div className="h-44 border-4 border-dashed border-gray-100 rounded-[32px] flex flex-col items-center justify-center text-gray-300">
+                <div className="h-44 border-4 border-dashed border-gray-100 rounded-[32px] flex flex-col items-center justify-center text-gray-500">
                   <ShoppingCart className="size-10 mb-2 opacity-10" />
-                  <span className="text-xs font-bold opacity-30 uppercase tracking-widest">Nothing added yet</span>
+                  <span className="text-xs font-bold uppercase tracking-widest">Nothing added yet</span>
                 </div>
               )
               : cartItems.map(item => cartItemRow(item, true))
@@ -665,19 +666,19 @@ export function QROrderingView() {
         {/* Total + CTA */}
         <div className="p-4 border-t bg-gray-50 pb-safe shrink-0 [@media(max-height:500px)]:pt-2">
           {existingItems.length > 0 && (
-            <div className="flex justify-between gap-2 text-xs text-gray-400 mb-1.5 px-1">
+            <div className="flex justify-between gap-2 text-xs text-gray-500 mb-1.5 px-1">
               <span className="font-bold uppercase tracking-widest">Already ordered</span>
-              <span className="font-black whitespace-nowrap">RM {existingTotal.toFixed(2)}</span>
+              <span className="font-black whitespace-nowrap">{fmt(existingTotal)}</span>
             </div>
           )}
           <div className="flex justify-between items-end gap-2 mb-4 [@media(max-height:500px)]:mb-2">
-            <span className="text-gray-400 font-black text-[10px] uppercase tracking-[0.2em] italic">New items total</span>
-            <span className="text-2xl font-black text-gray-900 tracking-tighter whitespace-nowrap">RM {cartTotal.toFixed(2)}</span>
+            <span className="text-gray-600 font-black text-xs uppercase tracking-[0.2em] italic">New items total</span>
+            <span className="text-2xl font-black text-gray-900 tracking-tighter whitespace-nowrap">{fmt(cartTotal)}</span>
           </div>
           <button
             onClick={handleSubmitOrder}
             disabled={submitting || cartItems.length === 0}
-            className={`w-full font-black py-4 [@media(max-height:500px)]:py-3 rounded-[20px] shadow-xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-2 ${cartItems.length > 0 ? 'bg-orange-500 text-white shadow-orange-200 active:scale-[0.98]' : 'bg-gray-200 text-gray-400'}`}
+            className={`w-full font-black py-4 [@media(max-height:500px)]:py-3 rounded-[20px] shadow-xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-2 ${cartItems.length > 0 ? 'bg-orange-700 text-white shadow-orange-200 active:scale-[0.98]' : 'bg-gray-200 text-gray-600'}`}
           >
             <ShoppingBag className="size-5" />
             {submitting ? 'Sending…' : cartItems.length > 0 ? 'Send to Kitchen' : 'Add items first'}
@@ -694,12 +695,12 @@ export function QROrderingView() {
         {/* Top bar */}
         <div className="bg-white p-4 flex items-center justify-between shadow-sm border-b gap-4 shrink-0">
           <div className="flex items-center gap-3 shrink-0">
-            <div className="bg-orange-500 rounded-2xl p-2.5 shadow-sm">
+            <div className="bg-orange-700 rounded-2xl p-2.5 shadow-sm">
               <UtensilsCrossed className="size-5 text-white" />
             </div>
             <div>
               <p className="font-black text-gray-900 leading-none text-sm uppercase tracking-wide truncate max-w-40" dir="auto">{BUSINESS_NAME}</p>
-              <p className="text-[10px] text-orange-500 font-bold uppercase tracking-widest leading-none mt-0.5">Restaurant</p>
+              <p className="text-xs text-orange-500 font-bold uppercase tracking-widest leading-none mt-0.5">Restaurant</p>
             </div>
           </div>
           <div className="relative flex-1 min-w-0 max-w-96">
@@ -727,7 +728,7 @@ export function QROrderingView() {
             </button>
             )}
             <div className="text-right border-l pl-4 border-gray-100">
-              <p className="text-[10px] font-bold text-orange-500 uppercase tracking-widest leading-none mb-1">Table</p>
+              <p className="text-xs font-bold text-orange-500 uppercase tracking-widest leading-none mb-1">Table</p>
               <p className="text-2xl font-black text-gray-900 leading-none italic whitespace-nowrap">{table ? `T-${table.number}` : '…'}</p>
             </div>
           </div>
@@ -736,9 +737,9 @@ export function QROrderingView() {
         {/* Product grid */}
         <div className="flex-1 min-h-0 overflow-y-auto p-4 custom-scrollbar">
           {filteredProducts.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-gray-300 gap-4">
+            <div className="h-full flex flex-col items-center justify-center text-gray-500 gap-4">
               <ShoppingBag className="size-16 opacity-20" />
-              <span className="text-sm font-black uppercase tracking-widest opacity-40">No items found</span>
+              <span className="text-sm font-black uppercase tracking-widest">No items found</span>
             </div>
           ) : (
             <div className={`grid ${MENU_GRID} gap-3`}>
@@ -752,7 +753,7 @@ export function QROrderingView() {
           {categories.map(cat => (
             <button
               key={cat.id} dir="auto" onClick={() => setSelectedCategory(cat.id)}
-              className={`shrink-0 px-6 xl:px-10 py-5 [@media(max-height:700px)]:py-3.5 rounded-[22px] font-bold whitespace-nowrap transition-all text-sm shadow-sm ${selectedCategory === cat.id ? 'bg-orange-500 text-white shadow-orange-200 -translate-y-1' : 'bg-gray-100 text-gray-500'}`}
+              className={`shrink-0 px-6 xl:px-10 py-5 [@media(max-height:700px)]:py-3.5 rounded-[22px] font-bold whitespace-nowrap transition-all text-sm shadow-sm ${selectedCategory === cat.id ? 'bg-orange-700 text-white shadow-orange-200 -translate-y-1' : 'bg-gray-100 text-gray-500'}`}
             >{cat.name}</button>
           ))}
         </div>
@@ -760,7 +761,7 @@ export function QROrderingView() {
 
       {/* ── DESKTOP: RIGHT SIDEBAR ── */}
       <aside className="hidden lg:flex w-[340px] xl:w-[400px] shrink-0 min-h-0 bg-white border-l flex-col shadow-2xl z-10">
-        <div className="p-5 bg-orange-500 shrink-0">
+        <div className="p-5 bg-orange-700 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-white font-black text-sm uppercase tracking-widest">Your Order</span>
             <span className="text-white font-black italic text-xl uppercase whitespace-nowrap">T-{table?.number}</span>
@@ -770,15 +771,15 @@ export function QROrderingView() {
         <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-6 custom-scrollbar">
           {existingItems.length > 0 && (
             <div className="space-y-3">
-              <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] px-2 italic">Already Ordered</p>
+              <p className="field-label uppercase px-2 italic">Already Ordered</p>
               {existingItems.map(item => (
                 <div key={item.id} className="bg-gray-50/80 rounded-3xl p-4 xl:p-5 border border-dashed border-gray-200 flex items-center gap-3 opacity-70">
                   <div className="flex-1 min-w-0">
                     <h4 dir="auto" className="font-bold text-gray-800 text-sm leading-tight break-words">{item.productName}{takeawaySuffix(item)}</h4>
-                    <p className="text-[10px] font-bold text-gray-400 mt-1 uppercase tracking-wider capitalize">{item.status}</p>
+                    <p className="field-label mt-1 uppercase capitalize">{item.status}</p>
                   </div>
-                  <div className="bg-gray-200 text-gray-600 px-3 py-1.5 rounded-xl text-[10px] font-black shrink-0">×{item.quantity}</div>
-                  <div className="text-sm font-bold text-gray-500 whitespace-nowrap shrink-0">RM {(item.price * item.quantity).toFixed(2)}</div>
+                  <div className="bg-gray-200 text-gray-600 px-3 py-1.5 rounded-xl text-xs font-black shrink-0">×{item.quantity}</div>
+                  <div className="text-sm font-bold text-gray-500 whitespace-nowrap shrink-0">{fmt(item.price * item.quantity)}</div>
                   {canVoid && (
                     <button onClick={() => openVoid(item)} aria-label="Void item" className="size-11 shrink-0 flex items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100 transition-colors" title="Void item">
                       <Ban className="size-4" />
@@ -789,12 +790,12 @@ export function QROrderingView() {
             </div>
           )}
           <div className="space-y-3">
-            <p className="text-[10px] font-black text-orange-500 uppercase tracking-[0.2em] px-2 italic">New Items</p>
+            <p className="text-xs font-black text-orange-500 uppercase tracking-[0.2em] px-2 italic">New Items</p>
             {cartItems.length === 0
               ? (
-                <div className="h-48 border-4 border-dashed border-gray-50 rounded-[40px] flex flex-col items-center justify-center text-gray-300 italic">
+                <div className="h-48 border-4 border-dashed border-gray-50 rounded-[40px] flex flex-col items-center justify-center text-gray-500 italic">
                   <ShoppingCart className="size-12 mb-3 opacity-10" />
-                  <span className="text-sm font-bold opacity-30 uppercase tracking-widest">Nothing added</span>
+                  <span className="text-sm font-bold uppercase tracking-widest">Nothing added</span>
                 </div>
               )
               : cartItems.map(item => cartItemRow(item))
@@ -804,19 +805,19 @@ export function QROrderingView() {
 
         <div className="p-5 xl:p-8 border-t bg-gray-50 space-y-3 shrink-0">
           {existingItems.length > 0 && (
-            <div className="flex justify-between gap-2 text-xs text-gray-400 px-1">
+            <div className="flex justify-between gap-2 text-xs text-gray-500 px-1">
               <span className="font-bold uppercase tracking-widest">Already ordered</span>
-              <span className="font-black whitespace-nowrap">RM {existingTotal.toFixed(2)}</span>
+              <span className="font-black whitespace-nowrap">{fmt(existingTotal)}</span>
             </div>
           )}
           <div className="flex justify-between items-end gap-2">
-            <span className="text-gray-400 font-black text-[10px] uppercase tracking-[0.2em] italic leading-none">New items total</span>
-            <span className="text-3xl font-black text-gray-900 leading-none tracking-tighter whitespace-nowrap">RM {cartTotal.toFixed(2)}</span>
+            <span className="text-gray-600 font-black text-xs uppercase tracking-[0.2em] italic leading-none">New items total</span>
+            <span className="text-3xl font-black text-gray-900 leading-none tracking-tighter whitespace-nowrap">{fmt(cartTotal)}</span>
           </div>
           <button
             onClick={handleSubmitOrder}
             disabled={submitting || cartItems.length === 0}
-            className={`w-full font-black py-5 rounded-[24px] shadow-2xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-3 mt-2 ${cartItems.length > 0 ? 'bg-orange-500 text-white hover:scale-[1.02] shadow-orange-200' : 'bg-gray-200 text-gray-400'}`}
+            className={`w-full font-black py-5 rounded-[24px] shadow-2xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-3 mt-2 ${cartItems.length > 0 ? 'bg-orange-700 text-white hover:scale-[1.02] shadow-orange-200' : 'bg-gray-200 text-gray-600'}`}
           >
             <ShoppingBag className="size-5" />
             {submitting ? 'Sending…' : cartItems.length > 0 ? 'Send to Kitchen' : 'Add items first'}

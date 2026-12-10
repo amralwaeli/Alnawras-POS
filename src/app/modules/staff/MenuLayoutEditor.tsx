@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/button';
 import { usePOS } from '../../context/POSContext';
 import type { Product } from '../../models/types';
 import { MENU_COLS, placeItems, dropOn, type Cell } from '../../components/MenuRows';
+import { fmt } from '../../../lib/currency';
 
 /**
  * Drag items around a category's menu grid (like the POS layout of other tills). Dropping on an
@@ -97,7 +98,7 @@ export function MenuLayoutEditor({ products }: { products: Product[] }) {
                     ${dragging ? 'relative z-50 shadow-xl ring-2 ring-orange-400 cursor-grabbing pointer-events-auto' : ''}`}
                 >
                   <p dir="auto" className="text-xs sm:text-sm font-semibold text-gray-900 leading-tight line-clamp-3 break-words">{p.name}</p>
-                  <p className="text-[11px] sm:text-xs font-bold text-orange-600">RM {p.price.toFixed(2)}</p>
+                  <p className="text-xs font-bold text-orange-600">{fmt(p.price)}</p>
                 </div>
               )}
             </div>

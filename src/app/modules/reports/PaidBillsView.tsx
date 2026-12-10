@@ -4,6 +4,7 @@ import { fmt } from '../../../lib/currency';
 import { friendlyError } from '../../../lib/errors';
 import { ReportsController, CompletedOrderRow } from '../../controllers/ReportsController';
 import { BillDialog } from './BillDialog';
+import { formatTime } from '../../../lib/date';
 
 /** Today's paid bills for cashiers (who can't open Reports), so they can view and refund them. */
 export function PaidBillsView() {
@@ -38,7 +39,7 @@ export function PaidBillsView() {
               <thead>
                 <tr className="bg-gray-50 text-left">
                   {['Bill', 'Table / Type', 'Taken by', 'Total', 'Paid at', ''].map(h => (
-                    <th key={h} className="px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                    <th key={h} className="field-label px-5 py-3 uppercase whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -49,7 +50,7 @@ export function PaidBillsView() {
                     <td className="px-5 py-3 text-sm font-medium text-gray-900">{o.mergedLabel ?? (o.orderType === 'dine-in' ? `Table ${o.tableNumber}` : o.orderType)}</td>
                     <td className="px-5 py-3 text-sm text-gray-600 break-words" dir="auto">{o.takenBy}</td>
                     <td className="px-5 py-3 text-sm font-bold text-gray-900 whitespace-nowrap">{fmt(o.total)}</td>
-                    <td className="px-5 py-3 text-sm text-gray-500 whitespace-nowrap">{o.completedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</td>
+                    <td className="px-5 py-3 text-sm text-gray-500 whitespace-nowrap">{formatTime(o.completedAt)}</td>
                     <td className="px-3 py-2">
                       <button onClick={() => setOpenBill(o.id)} aria-label={`View bill ${o.billNumber ?? ''}`}
                         className="min-h-11 text-xs font-semibold px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50">

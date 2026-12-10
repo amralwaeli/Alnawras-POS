@@ -16,7 +16,7 @@ import { RoleSwitcher } from './RoleSwitcher';
 
 export function Layout() {
   const { currentUser, logout } = usePOS();
-  const { hasFeature, businessName } = useBranch();
+  const { hasFeature, businessName, settings } = useBranch();
   const { deviceUnlocked, signOutDevice } = useDeviceAuth();
   const location = useLocation();
   const [collapsed, setCollapsed]     = useState(() => window.innerWidth < 1024);
@@ -24,6 +24,9 @@ export function Layout() {
   const [workforceOpen, setWorkforceOpen] = useState(
     () => location.pathname.startsWith('/workforce')
   );
+  // A logo URL that fails to load falls back to the generic icon.
+  const [brokenLogo, setBrokenLogo] = useState('');
+  const logoUrl = settings.logoUrl && settings.logoUrl !== brokenLogo ? settings.logoUrl : '';
 
   if (!currentUser) return <Navigate to="/" replace />;
 
@@ -189,17 +192,24 @@ export function Layout() {
       `}>
         {/* Brand */}
         <div className="flex items-center gap-3 px-3 py-4 border-b border-white/10">
-          <div className="size-9 rounded-xl bg-amber-500 flex items-center justify-center shrink-0">
-            <UtensilsCrossed className="size-5 text-white" />
-          </div>
+          {logoUrl ? (
+            <img src={logoUrl} alt="" onError={() => setBrokenLogo(logoUrl)}
+              className="size-9 rounded-xl bg-white object-contain shrink-0" />
+          ) : (
+            <div className="size-9 rounded-xl bg-amber-500 flex items-center justify-center shrink-0">
+              <UtensilsCrossed className="size-5 text-white" />
+            </div>
+          )}
           <div className={`flex-1 min-w-0 ${collapsed ? 'lg:hidden' : ''}`}>
-            <p className="font-bold text-base leading-tight truncate" dir="auto">{businessName}</p>
+            <p className="font-bold text-sm leading-tight line-clamp-2 break-words" dir="auto" title={businessName}>{businessName}</p>
             <p className="text-[11px] text-gray-400 uppercase tracking-wider">Point of Sale</p>
           </div>
           {/* Desktop: collapse toggle */}
           <button
             onClick={() => setCollapsed(!collapsed)}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
             className="hidden lg:flex p-2 rounded-md text-gray-300 hover:text-white hover:bg-white/10 transition-colors"
           >
             {collapsed ? <ChevronsRight className="size-4" /> : <ChevronsLeft className="size-4" />}
@@ -225,7 +235,7 @@ export function Layout() {
               className={({ isActive }) =>
                 `flex items-center gap-3 ${collapsed ? 'lg:justify-center' : 'px-3'} py-2.5 rounded-lg text-sm transition-all ${
                   isActive
-                    ? 'bg-amber-500 text-white font-medium'
+                    ? 'bg-amber-500 text-gray-900 font-semibold'
                     : 'text-gray-400 hover:bg-white/8 hover:text-white'
                 }`
               }
@@ -244,6 +254,7 @@ export function Layout() {
                   if (collapsed) setCollapsed(false);
                 }}
                 title="Workforce"
+                aria-expanded={workforceOpen}
                 className={`w-full flex items-center gap-3 ${collapsed ? 'lg:justify-center' : 'px-3'} py-2.5 rounded-lg text-sm transition-all ${
                   location.pathname.startsWith('/workforce')
                     ? 'text-amber-400 bg-white/5'
@@ -270,7 +281,7 @@ export function Layout() {
                       className={({ isActive }) =>
                         `flex items-center gap-3 px-2 py-2 rounded-lg text-sm transition-all ${
                           isActive
-                            ? 'bg-amber-500 text-white font-medium'
+                            ? 'bg-amber-500 text-gray-900 font-semibold'
                             : 'text-gray-400 hover:bg-white/8 hover:text-white'
                         }`
                       }
@@ -294,7 +305,7 @@ export function Layout() {
                       className={({ isActive }) =>
                         `flex items-center justify-center py-2 rounded-lg text-sm transition-all ${
                           isActive
-                            ? 'bg-amber-500 text-white'
+                            ? 'bg-amber-500 text-gray-900'
                             : 'text-gray-400 hover:bg-white/8 hover:text-white'
                         }`
                       }
@@ -323,6 +334,7 @@ export function Layout() {
             <button
               onClick={handleLogout}
               title="Logout"
+              aria-label="Logout"
               className="p-1.5 rounded-md text-gray-500 hover:text-white hover:bg-white/10 transition-colors shrink-0"
             >
               <LogOut className="size-4" />
@@ -342,6 +354,7 @@ export function Layout() {
               <span className={collapsed ? 'lg:hidden' : ''}>Sign out device</span>
             </button>
           )}
+          <p className={`mt-3 px-2 text-[11px] text-gray-400 ${collapsed ? 'lg:hidden' : ''}`}>Powered by SmartPos</p>
         </div>
       </aside>
 
@@ -352,6 +365,7 @@ export function Layout() {
           <button
             onClick={() => setMobileOpen(true)}
             aria-label="Open menu"
+            aria-expanded={mobileOpen}
             className="size-11 flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 active:bg-gray-200 transition-colors shrink-0"
           >
             <Menu className="size-5" />

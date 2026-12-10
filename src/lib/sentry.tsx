@@ -31,7 +31,7 @@ function CrashScreen({ resetError }: { resetError: () => void }) {
       <div className="flex gap-3">
         <button
           onClick={resetError}
-          className="rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-bold text-white shadow-sm active:scale-95"
+          className="rounded-xl bg-orange-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm active:scale-95"
         >
           Try again
         </button>

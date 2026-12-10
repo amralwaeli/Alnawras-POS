@@ -24,7 +24,7 @@ describe('shift report', () => {
   });
 
   it('takes money paid out of the drawer off the expected cash', () => {
-    expect(value(lines, 'Expected cash')).toBe('RM 1090.00');   // 500 + 700 + 20 - 130
+    expect(value(lines, 'Expected cash')).toBe('RM 1,090.00');   // 500 + 700 + 20 - 130
     expect(value(lines, 'Difference')).toBe('RM 10.00');
   });
 

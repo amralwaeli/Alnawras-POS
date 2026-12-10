@@ -17,6 +17,7 @@ interface OptionRow { name: string; addOnPrice: string; isDefault: boolean; stat
 
 const emptyOption = (): OptionRow => ({ name: '', addOnPrice: '0', isDefault: false, station: '', followUpGroupIds: [], askNote: false });
 
+/** Menu → Modifiers tab. */
 export function ModifierManagementView() {
   const { products, currentUser } = usePOS();
   const branchId = currentUser?.branchId || 'branch-1';
@@ -148,10 +149,9 @@ export function ModifierManagementView() {
   };
 
   return (
-    <div className="p-4 sm:p-6">
+    <div>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
-          <h1 className="text-2xl font-bold">Modifier Groups</h1>
           <p className="text-gray-600">Reusable option sets (e.g. Chicken → Leg / Chest) you can link to products</p>
         </div>
         <Button onClick={openCreate}>

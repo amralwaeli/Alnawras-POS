@@ -5,6 +5,10 @@ import { WorkforceController } from '../../../controllers/WorkforceController';
 import { HRController } from '../../../controllers/HRController';
 import { FingerprintScanner } from '../../../services/FingerprintScanner';
 import { EmployeeWithUser } from '../../../models/types';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '../../../components/ui/alert-dialog';
 
 // ─── Fingerprint Enrollment Modal ────────────────────────────────────────────
 function FingerprintEnrollModal({
@@ -158,13 +162,14 @@ function FingerprintEnrollModal({
   );
 }
 
-// ─── Main BiometricsView ──────────────────────────────────────────────────────
+// ─── Employees → Fingerprints (was the Biometrics tab) ─────────────────────────
 export function BiometricsView() {
   const { currentUser } = usePOS();
   const [employees, setEmployees]     = useState<EmployeeWithUser[]>([]);
   const [loading, setLoading]         = useState(true);
   const [search, setSearch]           = useState('');
   const [enrollTarget, setEnrollTarget] = useState<EmployeeWithUser | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<EmployeeWithUser | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -176,7 +181,6 @@ export function BiometricsView() {
   useEffect(() => { load(); }, [load]);
 
   const handleDeleteFP = async (emp: EmployeeWithUser) => {
-    if (!confirm(`Remove fingerprint for ${emp.fullName}?`)) return;
     await HRController.deleteFingerprint(emp.employeeId);
     load();
   };
@@ -190,11 +194,11 @@ export function BiometricsView() {
   const pending   = employees.length - enrolled;
 
   return (
-    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-gray-900">Biometrics</h1>
+          <h2 className="text-2xl font-bold text-gray-900">Fingerprints</h2>
           <p className="text-sm text-gray-500 mt-0.5">
             {enrolled} enrolled · {pending} pending
           </p>
@@ -270,7 +274,7 @@ export function BiometricsView() {
                         Re-enroll
                       </button>
                       <button
-                        onClick={() => handleDeleteFP(emp)}
+                        onClick={() => setRemoveTarget(emp)}
                         className="p-1.5 pointer-coarse:p-3 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
                         title="Remove fingerprint"
                       >
@@ -294,6 +298,19 @@ export function BiometricsView() {
           </div>
         )}
       </div>
+
+      <AlertDialog open={!!removeTarget} onOpenChange={open => { if (!open) setRemoveTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove fingerprint?</AlertDialogTitle>
+            <AlertDialogDescription>{removeTarget?.fullName} can no longer clock in with a fingerprint until it is enrolled again.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11">Back</AlertDialogCancel>
+            <AlertDialogAction className="min-h-11 bg-red-600 hover:bg-red-700 text-white" onClick={() => { if (removeTarget) void handleDeleteFP(removeTarget); setRemoveTarget(null); }}>Remove</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {enrollTarget && currentUser && (
         <FingerprintEnrollModal

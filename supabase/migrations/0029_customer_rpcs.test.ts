@@ -11,7 +11,8 @@ const T2 = 'b'.repeat(64);      // table 2 QR token (branch b1), ordering off
 const TX = 'c'.repeat(64);      // table in branch b2
 const PK = 'd'.repeat(64);      // pickup token (b1)
 const PK_OLD = 'e'.repeat(64);  // expired pickup token
-const RECEIPT = 'https://x.supabase.co/storage/v1/object/public/pickup-receipts/r.png';
+const RNAME = `${PK}/0123456789abcdef.png`;   // 0081: receipts live under their link's token
+const RECEIPT = `https://x.supabase.co/storage/v1/object/public/pickup-receipts/${RNAME}`;
 
 let db: PGlite;
 const anon = <R>(fn: () => Promise<R>) => as(db, 'anon', null, fn);
@@ -47,7 +48,7 @@ beforeAll(async () => {
     INSERT INTO pickup_tokens(id, token, branch_id, status, active, expires_at) VALUES
       ('pk1', '${PK}', 'b1', 'new', true, NOW() + interval '1 day'),
       ('pk2', '${PK_OLD}', 'b1', 'new', true, NOW() - interval '1 hour');
-    INSERT INTO storage.objects(bucket_id, name) VALUES ('pickup-receipts', 'r.png');
+    INSERT INTO storage.objects(bucket_id, name) VALUES ('pickup-receipts', '${RNAME}');
     INSERT INTO branch_settings(branch_id, tax_enabled, tax_rate) VALUES ('b1', true, 6);
   `);
 }, 60000);

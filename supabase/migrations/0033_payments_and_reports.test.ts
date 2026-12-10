@@ -20,6 +20,8 @@ const payErr = (order: string, payments: any[], discount = 0, customer: string |
 /** An open bill on table t1 with lines of the given prices. */
 async function bill(prices: number[], table: string | null = 't1'): Promise<string> {
   const id = `o${++n}`;
+  // One open dine-in bill per table (0080): a bill an earlier test left open is moved off the table.
+  if (table) await db.exec(`UPDATE orders SET table_id = NULL WHERE table_id = '${table}' AND status = 'open'`);
   await db.exec(`INSERT INTO orders(id, table_id, table_number, status, branch_id) VALUES ('${id}', ${table ? `'${table}'` : 'NULL'}, 1, 'open', 'A');`
     + (table ? `UPDATE tables SET status = 'occupied', current_order_id = '${id}' WHERE id = '${table}';` : ''));
   for (const [i, p] of prices.entries()) {

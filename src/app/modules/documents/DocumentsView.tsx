@@ -1,26 +1,42 @@
 import { useState, useRef, useEffect } from 'react';
 import { flushSync, createPortal } from 'react-dom';
 import { useSavedDocuments, SavedDocumentsList, SavedDoc } from '../../hooks/useSavedDocuments';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { Plus, Trash2, Printer, FileText, ArrowLeft } from 'lucide-react';
-import { QuotationTemplate, QuotationData, QuotationItem } from './QuotationTemplate';
+import { DocumentTemplate, DocumentData, DocumentItem } from './DocumentTemplate';
+import { DOC_KIND, docKindFromParam } from './docKind';
+import type { DocKind } from '../../hooks/useSavedDocuments';
 import { usePOS } from '../../context/POSContext';
 import { supabase } from '../../../lib/supabase';
 import { exportElementAsPdf, preferGeneratedPdf } from '../../../lib/documentPdf';
 import { toast } from 'sonner';
 import { fmt, CURRENCY } from '../../../lib/currency';
+import { cn } from '../../components/ui/utils';
 import { formatDate } from '../../../lib/date';
 
-export function QuotationsView() {
+/** Quotes & Invoices: one page, a Quote | Invoice switch (?kind=), same form, numbering, saving and PDF for both. */
+export function DocumentsView() {
+  const [params, setParams] = useSearchParams();
+  const kind = docKindFromParam(params.get('kind'));
+  // Remounts on switch: a fresh form, and each kind keeps its own numbering and saved list.
+  return (
+    <div className="h-full overflow-hidden bg-gray-50 flex flex-col no-print">
+      <DocumentEditor key={kind} kind={kind} onKind={k => setParams({ kind: k }, { replace: true })} />
+    </div>
+  );
+}
+
+function DocumentEditor({ kind, onKind }: { kind: DocKind; onKind: (k: DocKind) => void }) {
+  const words = DOC_KIND[kind];
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  // Assigned by the server when the quotation is first printed (INV-0001…).
-  const [quotationNo, setQuotationNo] = useState('');
+  // Assigned by the server when the document is first printed (INV-0001…, QUO-0001…).
+  const [docNo, setDocNo] = useState('');
   const [date, setDate] = useState(formatDate(new Date()));
   const [notes, setNotes] = useState('');
   const [discount, setDiscount] = useState(0);
 
-  const [items, setItems] = useState<QuotationItem[]>([
+  const [items, setItems] = useState<DocumentItem[]>([
     { id: '1', name: '', qty: 1, unitPrice: 0 }
   ]);
 
@@ -58,17 +74,17 @@ export function QuotationsView() {
     if (generating) return;
     const number = await docs.save(content);
     if (!number) return;
-    flushSync(() => setQuotationNo(number)); // the printout must show the number
+    flushSync(() => setDocNo(number)); // the printout must show the number
     // Desktop/web (admin site) keeps the print dialog that already works well.
     if (!preferGeneratedPdf()) { window.print(); return; }
-    // APK / mobile: rasterise the template (renders Arabic correctly) and hand
-    // the PDF to the native share sheet.
+    // APK / mobile: the print dialog isn't available, so rasterise the template
+    // (renders Arabic correctly) and hand the PDF to the native share sheet.
     if (!printRef.current) { window.print(); return; }
     setGenerating(true);
     try {
-      await exportElementAsPdf(printRef.current, `Quotation-${number}.pdf`);
+      await exportElementAsPdf(printRef.current, `${words.title}-${number}.pdf`);
     } catch (err) {
-      console.error('[QuotationPDF]', err);
+      console.error('[DocumentPDF]', err);
       toast.error('Could not generate the PDF. Please try again.');
     } finally {
       setGenerating(false);
@@ -83,35 +99,35 @@ export function QuotationsView() {
     setItems(items.filter(item => item.id !== id));
   };
 
-  const updateItem = (id: string, field: keyof QuotationItem, value: string | number) => {
+  const updateItem = (id: string, field: keyof DocumentItem, value: string | number) => {
     setItems(prev => prev.map(item => item.id === id ? { ...item, [field]: value } : item));
   };
 
   const subTotal = items.reduce((sum, item) => sum + (item.qty * item.unitPrice), 0);
   const total = subTotal - discount;
 
-  const docs = useSavedDocuments('quotation');
+  const docs = useSavedDocuments(kind);
   // What gets saved (everything printed except the number). Same shape on load, so a reprint isn't saved twice.
-  const contentOf = (name: string, phone: string, d: string, list: QuotationItem[], disc: number, n: string) => {
+  const contentOf = (name: string, phone: string, d: string, list: DocumentItem[], disc: number, n: string) => {
     const kept = list.filter(i => i.name.trim() !== '');
     const sub = kept.reduce((s, i) => s + i.qty * i.unitPrice, 0);
-    return { quotationTo: { name, phone }, date: d, items: kept, subTotal: sub, discount: disc, total: sub - disc, notes: n };
+    return { [words.toKey]: { name, phone }, date: d, items: kept, subTotal: sub, discount: disc, total: sub - disc, notes: n };
   };
   const content = contentOf(customerName, customerPhone, date, items, discount, notes);
   const unchanged = docs.isSaved(content);
 
   const openSaved = (d: SavedDoc) => {
-    const c = d.data ?? {}; const to = c.quotationTo ?? {};
-    const list: QuotationItem[] = Array.isArray(c.items) && c.items.length ? c.items : [{ id: '1', name: '', qty: 1, unitPrice: 0 }];
+    const c = d.data ?? {}; const to = c[words.toKey] ?? {};
+    const list: DocumentItem[] = Array.isArray(c.items) && c.items.length ? c.items : [{ id: '1', name: '', qty: 1, unitPrice: 0 }];
     setCustomerName(to.name ?? ''); setCustomerPhone(to.phone ?? ''); setDate(c.date ?? '');
     setItems(list); setDiscount(Number(c.discount) || 0); setNotes(c.notes ?? '');
-    setQuotationNo(d.number);
+    setDocNo(d.number);
     docs.markSaved(contentOf(to.name ?? '', to.phone ?? '', c.date ?? '', list, Number(c.discount) || 0, c.notes ?? ''), d.number);
   };
 
-  const quotationData: QuotationData = {
-    quotationTo: { name: customerName, phone: customerPhone },
-    quotationNo: unchanged ? quotationNo : '',
+  const docData: DocumentData = {
+    to: { name: customerName, phone: customerPhone },
+    number: unchanged ? docNo : '',
     date,
     items: items.filter(i => i.name.trim() !== ''),
     subTotal,
@@ -126,30 +142,36 @@ export function QuotationsView() {
     <>
       {/* Print: only the .print-only layer (a direct child of <body>, see the portal below) is laid out; everything else is display:none so it can't add pages. */}
       <style>{`@media screen { .print-only { display: none !important; } } @media print { @page { size: A4 portrait; margin: 0; } html, body { margin: 0 !important; padding: 0 !important; height: auto !important; } body > *:not(.print-only) { display: none !important; } .print-only { display: block !important; width: 210mm; background: #fff; } .print-only .alnawras-pdf-doc { min-height: 0 !important; } }`}</style>
-      <div className="h-full overflow-hidden bg-gray-50 flex flex-col no-print">
+      <div className="flex-1 min-h-0 flex flex-col">
       {/* Top bar (stays fixed; the content below scrolls) */}
-      <div className="shrink-0 z-10 bg-white border-b border-gray-200 px-4 py-3 sm:px-6 sm:py-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          {showBack && (
-            <button
-              onClick={() => navigate('/dashboard')}
-              className="min-h-11 flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors text-sm font-medium shrink-0"
-            >
-              <ArrowLeft className="size-4" /> Back
+      <div className="shrink-0 z-10 bg-white border-b border-gray-200 px-4 py-3 sm:px-6 sm:py-4 flex flex-wrap items-center gap-3">
+        {showBack && (
+          <button
+            onClick={() => navigate('/dashboard')}
+            className="min-h-11 flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors text-sm font-medium shrink-0"
+          >
+            <ArrowLeft className="size-4" /> Back
+          </button>
+        )}
+        <div role="tablist" aria-label="Document type" className="flex rounded-xl bg-gray-100 p-1 shrink-0">
+          {(['quotation', 'invoice'] as const).map(k => (
+            <button key={k} role="tab" aria-selected={k === kind} onClick={() => onKind(k)}
+              className={cn('min-h-11 px-4 rounded-lg text-sm font-semibold', k === kind ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900')}>
+              {k === 'quotation' ? 'Quote' : 'Invoice'}
             </button>
-          )}
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-2xl font-bold text-gray-900 flex items-center gap-2">
-              <FileText className="size-5 sm:size-6 text-amber-500 shrink-0" />
-              Create Quotation
-            </h1>
-            <p className="text-gray-500 text-xs sm:text-sm mt-0.5 hidden sm:block">Generate and print professional quotation offers</p>
-          </div>
+          ))}
+        </div>
+        <div className="min-w-0 flex-1 hidden sm:block">
+          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+            <FileText className="size-5 sm:size-6 text-amber-500 shrink-0" />
+            Create {words.title}
+          </h1>
+          <p className="text-gray-500 text-sm mt-0.5">{words.blurb}</p>
         </div>
         <button
           onClick={handlePrint}
           disabled={!canPrint || generating}
-          className="min-h-11 flex items-center gap-2 bg-orange-700 hover:bg-orange-800 active:bg-orange-800 text-white px-4 py-2 sm:px-5 sm:py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:bg-gray-400 disabled:cursor-not-allowed shadow-sm text-sm shrink-0"
+          className="ml-auto min-h-11 flex items-center gap-2 bg-orange-700 hover:bg-orange-800 active:bg-orange-800 text-white px-4 py-2 sm:px-5 sm:py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:bg-gray-400 disabled:cursor-not-allowed shadow-sm text-sm shrink-0"
         >
           <Printer className="size-4" />
           <span className="hidden sm:inline">{generating ? 'Generating…' : 'Download PDF'}</span>
@@ -190,10 +212,10 @@ export function QuotationsView() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mt-3 sm:mt-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Quotation No.</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">{words.title} No.</label>
                   <input
                     type="text"
-                    value={unchanged ? quotationNo : ''}
+                    value={unchanged ? docNo : ''}
                     readOnly
                     placeholder="Next number — given when printed"
                     className="w-full px-3 py-2.5 border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring text-sm"
@@ -214,7 +236,7 @@ export function QuotationsView() {
             {/* Items */}
             <div className="bg-white p-4 sm:p-5 rounded-xl border border-gray-200 shadow-sm">
               <div className="flex flex-wrap justify-between items-center gap-2 mb-3 sm:mb-4">
-                <h2 className="text-base sm:text-lg font-semibold text-gray-800">Quotation Items</h2>
+                <h2 className="text-base sm:text-lg font-semibold text-gray-800">{words.title} Items</h2>
                 <button
                   onClick={addItem}
                   className="min-h-11 flex items-center gap-1.5 text-sm text-amber-600 hover:text-amber-700 font-medium bg-amber-50 hover:bg-amber-100 active:bg-amber-200 px-3 py-1.5 rounded-lg transition-colors"
@@ -315,8 +337,8 @@ export function QuotationsView() {
                 </div>
                 <div className="space-y-3">
                   <div className="flex justify-between items-center text-sm">
-                    <span className="text-gray-500">Sub-Total ({CURRENCY})</span>
-                    <span className="font-medium whitespace-nowrap">{subTotal.toFixed(2)}</span>
+                    <span className="text-gray-500">Sub-Total</span>
+                    <span className="font-medium whitespace-nowrap">{fmt(subTotal)}</span>
                   </div>
                   <div className="flex justify-between items-center text-sm gap-3">
                     <span className="text-gray-500 shrink-0">Discount ({CURRENCY})</span>
@@ -331,8 +353,8 @@ export function QuotationsView() {
                     />
                   </div>
                   <div className="flex justify-between items-center gap-3 pt-3 border-t border-gray-200">
-                    <span className="font-semibold text-gray-900">Total Due ({CURRENCY})</span>
-                    <span className="font-bold text-lg text-amber-600 whitespace-nowrap">{total.toFixed(2)}</span>
+                    <span className="font-semibold text-gray-900">Total Due</span>
+                    <span className="font-bold text-lg text-amber-600 whitespace-nowrap">{fmt(total)}</span>
                   </div>
                 </div>
               </div>
@@ -348,23 +370,25 @@ export function QuotationsView() {
                   className="bg-white shadow-sm pointer-events-none origin-top shrink-0 scale-[0.25] mb-[-220mm] xl:scale-[0.35] xl:mb-[-190mm]"
                   style={{ width: '210mm', height: '297mm' }}
                 >
-                  <QuotationTemplate data={quotationData} />
+                  <DocumentTemplate kind={kind} data={docData} />
                 </div>
               </div>
             </div>
           </div>
           <div className="lg:col-span-2">
-            <SavedDocumentsList title="Saved quotations" docs={docs.recent} onOpen={openSaved} />
+            <SavedDocumentsList title={`Saved ${words.plural}`} docs={docs.recent} onOpen={openSaved} />
           </div>
         </div>
       </div>
     </div>
 
     {/* Admin print target (hidden on screen, shown by @media print). */}
-    {createPortal(<div className="print-only"><QuotationTemplate data={quotationData} /></div>, document.body)}
-    {/* Off-screen but rendered copy that html2canvas rasterises for the APK PDF. */}
+    {createPortal(<div className="print-only"><DocumentTemplate kind={kind} data={docData} /></div>, document.body)}
+    {/* Off-screen but rendered copy that html2canvas rasterises for the APK PDF.
+        It is off-screen on screen, and hidden from the admin print by the
+        body{visibility:hidden} rule, so it never affects either path. */}
     <div aria-hidden style={{ position: 'fixed', left: '-10000px', top: 0, width: '210mm', background: '#fff' }}>
-      <QuotationTemplate ref={printRef} data={quotationData} />
+      <DocumentTemplate ref={printRef} kind={kind} data={docData} />
     </div>
     </>
   );

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import {
   Users, UserCheck, UserX, Fingerprint, Plus, Search,
   Edit2, Trash2, RefreshCw, ChevronRight, Filter,
@@ -19,6 +19,11 @@ import {
 } from '../../../components/ui/alert-dialog';
 import { friendlyError } from '../../../../lib/errors';
 import { formatTime } from '../../../../lib/date';
+import { useBranch } from '../../../context/BranchContext';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../components/ui/tabs';
+import { PerformanceView } from '../performance/PerformanceView';
+import { BiometricsView } from '../biometrics/BiometricsView';
+import { visibleEmployeeViews, employeeViewFromParam } from '../workforceNav';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 // Role labels & badge colours come from the central ROLE_META registry in
@@ -51,8 +56,28 @@ function StatusDot({ status }: { status: EmployeeWithUser['todayStatus'] }) {
   return null;
 }
 
-// ─── Main component ───────────────────────────────────────────────────────────
+// ─── Main component: Team | Performance | Fingerprints ────────────────────────
 export function EmployeesView() {
+  const { hasFeature } = useBranch();
+  const [params, setParams] = useSearchParams();
+  const view = employeeViewFromParam(params.get('view'), hasFeature);
+  return (
+    <div className="p-4 sm:p-6 space-y-4">
+      <Tabs value={view} onValueChange={v => setParams({ view: v }, { replace: true })}>
+        <div className="overflow-x-auto no-scrollbar -mx-1 px-1">
+          <TabsList className="inline-flex w-max">
+            {visibleEmployeeViews(hasFeature).map(v => <TabsTrigger key={v.id} value={v.id}>{v.label}</TabsTrigger>)}
+          </TabsList>
+        </div>
+        <TabsContent value="team" className="mt-4"><EmployeeList /></TabsContent>
+        <TabsContent value="performance" className="mt-4"><PerformanceView /></TabsContent>
+        {hasFeature('biometrics') && <TabsContent value="fingerprints" className="mt-4"><BiometricsView /></TabsContent>}
+      </Tabs>
+    </div>
+  );
+}
+
+function EmployeeList() {
   const { currentUser } = usePOS();
   const navigate = useNavigate();
 
@@ -144,7 +169,7 @@ export function EmployeesView() {
   const showInactive = filters.status === 'inactive';
 
   return (
-    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-6">
 
       {/* ── Header ── */}
       <div className="flex flex-wrap items-center justify-between gap-3">

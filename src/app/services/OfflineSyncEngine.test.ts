@@ -36,18 +36,43 @@ const netErr = { message: 'TypeError: Failed to fetch' };
 beforeEach(() => {
   calls.length = 0;
   for (const k of Object.keys(store)) delete store[k];
-  server.rpc.mockImplementation(async (fn: string) => ({ data: fn === 'next_bill_number' ? '0042' : [], error: null }));
+  server.rpc.mockImplementation(async (fn: string, args: any) => ({ data: fn === 'next_bill_number' ? '0042' : fn === 'open_table_bill' ? args.p_order_id : [], error: null }));
   server.insert.mockImplementation(async () => ({ error: null }));
 });
 
 describe('OfflineSyncEngine replay', () => {
-  it('creates a dine-in bill, sends its items, then marks the table occupied', async () => {
-    OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-1', newOrder: { id: 'order-1', table_id: 't5', order_type: 'dine-in' } });
+  it('opens a dine-in bill on the server (which marks the table), then sends its items', async () => {
+    OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-1', newOrder: { id: 'order-1', table_id: 't5', order_type: 'dine-in', waiters: ['u1'] } });
     await OfflineSyncEngine.sync();
-    expect(calls.map(c => c.slice(0, 2).join(':'))).toEqual(['insert:orders', 'rpc:submit_order_items', 'update:tables']);
+    expect(calls.map(c => c.slice(0, 2).join(':'))).toEqual(['rpc:open_table_bill', 'rpc:submit_order_items']);
+    expect(calls[0][2]).toEqual({ p_branch_id: 'b1', p_table_id: 't5', p_order_id: 'order-1', p_waiters: ['u1'] });
     expect(calls[1][2].p_items[0].client_id).toBe(item.client_id);
-    expect(calls[2][2]).toEqual({ status: 'occupied', current_order_id: 'order-1' });
     expect(OfflineSyncEngine.pendingCount()).toBe(0);
+  });
+
+  it('a bill replaying onto a table opened meanwhile goes on that bill, with the entries behind it, and is never dropped', async () => {
+    OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-off', newOrder: { id: 'order-off', table_id: 't5', order_type: 'dine-in' } });
+    const second = OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-off' });
+    let seen: any = null;
+    OfflineSyncEngine.onReplayed(second, e => { seen = e.orderId; });
+    // The first entry is sent, the second is cut off: it waits, and later still goes on the joined bill.
+    let n = 0;
+    server.rpc.mockImplementation(async (fn: string) => fn === 'open_table_bill' ? { data: 'order-online', error: null }
+      : ++n === 2 ? { data: null, error: netErr } : { data: [], error: null });
+    await OfflineSyncEngine.sync();
+    expect(OfflineSyncEngine.pendingCount()).toBe(1);
+    await OfflineSyncEngine.sync();
+    expect(calls.filter(c => c[1] === 'submit_order_items').map(c => c[2].p_order_id)).toEqual(['order-online', 'order-online', 'order-online']);
+    expect(seen).toBe('order-online');                          // the print watch looks at the joined bill
+    expect(OfflineSyncEngine.pendingCount()).toBe(0);
+    expect(store['alnawras_offline_joined']).toBe('{}');        // forgotten once nothing waits for it
+
+    calls.length = 0;
+    server.rpc.mockImplementation(async (fn: string) => fn === 'open_table_bill' ? { data: 'order-online', error: null }
+      : { data: null, error: { message: 'Fish is not available right now' } });
+    OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-off2', newOrder: { id: 'order-off2', table_id: 't5', order_type: 'dine-in' } });
+    await OfflineSyncEngine.sync();
+    expect(calls.some(c => c[1] === 'drop_empty_bill')).toBe(false);   // another device's bill
   });
 
   it('gets a takeaway bill number before inserting the bill', async () => {
@@ -58,11 +83,26 @@ describe('OfflineSyncEngine replay', () => {
     expect(calls.some(c => c[0] === 'update')).toBe(false);
   });
 
-  it('carries on when the bill already exists (23505 from an earlier attempt)', async () => {
-    server.insert.mockImplementation(async () => ({ error: { code: '23505', message: 'duplicate key' } }));
-    OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-3', newOrder: { id: 'order-3', table_id: 't1', order_type: 'dine-in' } });
+  it('a retry that creates its own bill (the joined one was paid meanwhile) sends the later rounds there, not to the paid bill', async () => {
+    // 1st pass: joins order-y, then the send is cut off.
+    server.rpc.mockImplementation(async (fn: string) => fn === 'open_table_bill' ? { data: 'order-y', error: null } : { data: null, error: netErr });
+    OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-x', newOrder: { id: 'order-x', table_id: 't5', order_type: 'dine-in' } });
+    OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-x' });
     await OfflineSyncEngine.sync();
-    expect(calls.map(c => c[1])).toEqual(['orders', 'submit_order_items', 'tables']);
+    expect(JSON.parse(store['alnawras_offline_joined'])).toEqual({ 'order-x': 'order-y' });
+    // order-y is paid; the retry creates order-x itself.
+    calls.length = 0;
+    server.rpc.mockImplementation(async (fn: string, args: any) => ({ data: fn === 'open_table_bill' ? args.p_order_id : [], error: null }));
+    await OfflineSyncEngine.sync();
+    expect(calls.filter(c => c[1] === 'submit_order_items').map(c => c[2].p_order_id)).toEqual(['order-x', 'order-x']);
+    expect(OfflineSyncEngine.pendingCount()).toBe(0);
+  });
+
+  it('carries on when a takeaway bill already exists (23505 from an earlier attempt)', async () => {
+    server.insert.mockImplementation(async () => ({ error: { code: '23505', message: 'duplicate key' } }));
+    OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-3', newOrder: { id: 'order-3', table_id: null, order_type: 'takeaway', bill_number: '0007' } });
+    await OfflineSyncEngine.sync();
+    expect(calls.map(c => c[1])).toEqual(['orders', 'submit_order_items']);
     expect(OfflineSyncEngine.pendingCount()).toBe(0);
   });
 
@@ -84,7 +124,8 @@ describe('OfflineSyncEngine replay', () => {
   });
 
   it('drops a refused entry and removes the empty bill it just created', async () => {
-    server.rpc.mockImplementation(async () => ({ data: null, error: { message: 'Only 2 Mandi left' } }));
+    server.rpc.mockImplementation(async (fn: string, args: any) => fn === 'open_table_bill' ? { data: args.p_order_id, error: null }
+      : { data: null, error: { message: 'Only 2 Mandi left' } });
     OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-5', newOrder: { id: 'order-5', table_id: 't2', order_type: 'dine-in' } });
     await OfflineSyncEngine.sync();
     expect(calls[calls.length - 1]).toEqual(['rpc', 'drop_empty_bill', { p_branch_id: 'b1', p_order_id: 'order-5' }]);   // the server deletes it only if still empty (0076)
@@ -111,8 +152,8 @@ describe('OfflineSyncEngine replay', () => {
   });
 
   it('a refused replay deletes the bill this send started even if it already existed (made online, or a late insert), when empty', async () => {
-    server.insert.mockImplementation(async () => ({ error: { code: '23505', message: 'duplicate key' } }));
-    server.rpc.mockImplementation(async () => ({ data: null, error: { message: 'Fish is not available right now' } }));
+    server.rpc.mockImplementation(async (fn: string, args: any) => fn === 'open_table_bill' ? { data: args.p_order_id, error: null }
+      : { data: null, error: { message: 'Fish is not available right now' } });
     OfflineSyncEngine.addToQueue({ ...base, orderId: 'order-8', newOrder: { id: 'order-8', table_id: 't3', order_type: 'dine-in' } });
     await OfflineSyncEngine.sync();
     expect(calls[calls.length - 1]).toEqual(['rpc', 'drop_empty_bill', { p_branch_id: 'b1', p_order_id: 'order-8' }]);

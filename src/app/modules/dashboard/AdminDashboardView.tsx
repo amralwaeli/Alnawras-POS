@@ -2,74 +2,18 @@ import { usePOS } from '../../context/POSContext';
 import { useBranch } from '../../context/BranchContext';
 import { Link } from 'react-router';
 import {
-  ShoppingCart, AlertTriangle, ArrowRight, Activity,
-  TrendingUp, Package, Clock, ShoppingBag, Utensils,
-  CreditCard, BarChart2, X, QrCode, UserCheck, Trophy, Star,
-  Users, Building2, Bell, Download,
+  AlertTriangle, Activity, Package, ShoppingBag, Utensils, QrCode, UserCheck, Trophy, Star, Users, Building2, Download,
 } from 'lucide-react';
 import { orderTotal, fmt } from '../../../lib/currency';
 import { useMemo, useState, useEffect } from 'react';
-import { WorkforceController } from '../../controllers/WorkforceController';
 import { fetchAll } from '../../../lib/fetchAll';
-import { ReportsController } from '../../controllers/ReportsController';
+import { ReportsController, SalesSummary } from '../../controllers/ReportsController';
+import { OverviewNumbers } from '../reports/ReportsView';
+import { BillDialog } from '../reports/BillDialog';
 import { toast } from 'sonner';
 import { FreePlanUsage } from './FreePlanUsage';
 import { isLowStock } from '../../models/businessLogic';
-import { formatTime, formatDateTime } from '../../../lib/date';
-
-// ─── Sparkline ────────────────────────────────────────────────────────────────
-function Sparkline({ data, color = '#10b981' }: { data: number[]; color?: string }) {
-  if (data.length < 2) return null;
-  const max = Math.max(...data, 1);
-  const min = Math.min(...data, 0);
-  const range = max - min || 1;
-  const w = 100, h = 32;
-  const pts = data.map((v, i) => {
-    const x = (i / (data.length - 1)) * w;
-    const y = h - ((v - min) / range) * h;
-    return `${x},${y}`;
-  }).join(' ');
-  const area = `0,${h} ${pts} ${w},${h}`;
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-8" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id={`sg-${color.replace('#','')}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.25" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <polygon points={area} fill={`url(#sg-${color.replace('#','')})`} />
-      <polyline points={pts} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-// ─── Stat Card ────────────────────────────────────────────────────────────────
-function KpiCard({
-  label, value, sub, icon: Icon, accent, trend, sparkData,
-}: {
-  label: string; value: string | number; sub?: string;
-  icon: any; accent: string; trend?: string; sparkData?: number[];
-}) {
-  return (
-    <div className="relative min-w-0 bg-white rounded-2xl border border-gray-100 p-4 sm:p-5 shadow-sm overflow-hidden group hover:shadow-md transition-shadow">
-      <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-        style={{ background: `radial-gradient(circle at 80% 20%, ${accent}10, transparent 60%)` }} />
-      <div className="flex items-start justify-between mb-3">
-        <div className="p-2.5 rounded-xl" style={{ background: `${accent}15` }}>
-          <Icon className="size-4" style={{ color: accent }} />
-        </div>
-        {trend && (
-          <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: `${accent}15`, color: accent }}>{trend}</span>
-        )}
-      </div>
-      <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-1 tracking-tight break-words">{value}</p>
-      <p className="text-xs text-gray-500 font-medium mt-0.5">{label}</p>
-      {sub && <p className="text-xs text-gray-500 mt-1">{sub}</p>}
-      {sparkData && <div className="mt-3 -mx-1"><Sparkline data={sparkData} color={accent} /></div>}
-    </div>
-  );
-}
+import { formatTime } from '../../../lib/date';
 
 // ─── Revenue Chart ────────────────────────────────────────────────────────────
 function RevenueChart({ days }: { days: { label: string; value: number }[] }) {
@@ -115,127 +59,6 @@ function RevenueChart({ days }: { days: { label: string; value: number }[] }) {
             className={`absolute -translate-x-1/2 whitespace-nowrap text-xs font-medium ${i % 3 ? 'hidden md:inline lg:hidden xl:inline' : ''} ${hovered === i ? 'text-emerald-600' : 'text-gray-500'}`}
             style={{ left: `${days.length > 1 ? (i / (days.length - 1)) * 100 : 0}%` }}>{d.label}</span>
         ))}
-      </div>
-    </div>
-  );
-}
-
-// ─── Order Detail Modal ───────────────────────────────────────────────────────
-function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void }) {
-  const isTakeaway = order.order_type === 'takeaway' || order.orderType === 'takeaway';
-  const isPickup = order.order_type === 'pickup' || order.orderType === 'pickup';
-  const offPrem = isTakeaway || isPickup;
-  const items: any[] = order.items ?? order.order_items ?? [];
-
-  const byWaiter = useMemo(() => {
-    const map = new Map<string, { name: string; isQr: boolean; items: any[] }>();
-    items.forEach(item => {
-      const isQr = !item.addedBy || item.addedBy === 'guest';
-      const key = isQr ? '__qr__' : (item.addedBy || '__qr__');
-      const name = isQr ? 'Customer (QR Code)' : (item.addedByName || item.added_by_name || 'Unknown Waiter');
-      if (!map.has(key)) map.set(key, { name, isQr, items: [] });
-      map.get(key)!.items.push(item);
-    });
-    return [...map.values()];
-  }, [items]);
-
-  const statusColors: Record<string, string> = {
-    pending:   'bg-gray-100 text-gray-600',
-    preparing: 'bg-amber-100 text-amber-700',
-    ready:     'bg-emerald-100 text-emerald-700',
-    served:    'bg-blue-100 text-blue-700',
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[calc(100dvh-1rem)] sm:max-h-[85dvh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
-        {/* Header */}
-        <div className="shrink-0 flex items-center justify-between gap-2 p-4 sm:p-5 border-b">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className={`size-10 shrink-0 rounded-xl flex items-center justify-center ${offPrem ? 'bg-violet-100 text-violet-700' : 'bg-blue-100 text-blue-700'}`}>
-              {offPrem ? <ShoppingBag className="size-5" /> : <Utensils className="size-5" />}
-            </div>
-            <div className="min-w-0">
-              <h2 className="font-bold text-gray-900 text-base truncate">
-                {isPickup
-                  ? `Pickup${order.billNumber ? ` #${order.billNumber}` : ''}`
-                  : isTakeaway
-                  ? `Takeaway${order.billNumber ? ` #${order.billNumber}` : ''}`
-                  : `Table ${order.tableNumber}${order.billNumber ? ` · #${order.billNumber}` : ''}`}
-              </h2>
-              <p className="text-xs text-gray-500">
-                {formatDateTime(order.createdAt)}
-                {' · '}{items.length} item{items.length !== 1 ? 's' : ''}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${order.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}`}>
-              {order.status}
-            </span>
-            <button onClick={onClose} aria-label="Close" className="p-3 -mr-1 rounded-xl hover:bg-gray-100 transition-colors">
-              <X className="size-4 text-gray-500" />
-            </button>
-          </div>
-        </div>
-
-        {/* Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-5">
-          {byWaiter.length === 0 ? (
-            <p className="text-sm text-gray-500 text-center py-6">No items recorded for this order.</p>
-          ) : byWaiter.map((group, gi) => (
-            <div key={gi}>
-              <div className={`flex items-center gap-2 mb-2.5 px-3 py-2 rounded-xl ${group.isQr ? 'bg-violet-50' : 'bg-blue-50'}`}>
-                {group.isQr
-                  ? <QrCode className="size-3.5 text-violet-500 flex-shrink-0" />
-                  : <UserCheck className="size-3.5 text-blue-500 flex-shrink-0" />}
-                <span dir="auto" className={`min-w-0 truncate text-xs font-bold uppercase tracking-widest ${group.isQr ? 'text-violet-700' : 'text-blue-700'}`}>
-                  {group.name}
-                </span>
-                <span className={`ml-auto shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full ${group.isQr ? 'bg-violet-100 text-violet-600' : 'bg-blue-100 text-blue-600'}`}>
-                  {group.items.length} item{group.items.length !== 1 ? 's' : ''}
-                </span>
-              </div>
-              <div className="space-y-2 pl-2">
-                {group.items.map((item: any, ii: number) => {
-                  const addedAt = item.addedAt instanceof Date
-                    ? item.addedAt
-                    : item.created_at ? new Date(item.created_at) : null;
-                  return (
-                    <div key={ii} className="flex items-center gap-2 sm:gap-3 bg-gray-50 rounded-xl px-3 py-2.5">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold text-gray-800 truncate" dir="auto">
-                          {item.productName || item.product_name || 'Item'}
-                        </p>
-                        {addedAt && (
-                          <p className="text-xs text-gray-500 mt-0.5">
-                            Added {formatTime(addedAt)}
-                          </p>
-                        )}
-                        {item.notes && <p dir="auto" className="text-xs text-amber-600 mt-0.5 italic break-words">Note: {item.notes}</p>}
-                      </div>
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${statusColors[item.status] ?? 'bg-gray-100 text-gray-600'}`}>
-                          {item.status ?? 'pending'}
-                        </span>
-                        <span className="text-xs text-gray-500">×{item.quantity ?? 1}</span>
-                        <span className="text-sm font-bold text-gray-900 min-w-16 text-right whitespace-nowrap">
-                          {fmt((item.price ?? item.unit_price ?? 0) * (item.quantity ?? 1))}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Footer */}
-        <div className="shrink-0 border-t p-4 sm:p-5 flex items-center justify-between gap-3 bg-gray-50 rounded-b-2xl">
-          <span className="text-sm text-gray-500 font-medium">Total</span>
-          <span className="text-xl font-bold text-gray-900 whitespace-nowrap">{fmt(orderTotal(order))}</span>
-        </div>
       </div>
     </div>
   );
@@ -344,7 +167,7 @@ function WaiterLeaderboard({ orders, users }: { orders: any[]; users: any[] }) {
 export function AdminDashboardView() {
   const { orders, products, users, supabase, currentUser } = usePOS();
   const { businessName } = useBranch();
-  const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
   const [isBackingUp, setIsBackingUp] = useState(false);
 
   // Filter for today's data
@@ -365,20 +188,19 @@ export function AdminDashboardView() {
   // holds open bills, whose running totals are not revenue yet). Re-read
   // whenever another bill gets paid.
   const paidToday = todayOrders.filter(o => o.status === 'completed').length;
-  const [sales, setSales] = useState({ revenue: 0, paid: 0 });
+  const [summary, setSummary] = useState<SalesSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
   useEffect(() => {
     if (!currentUser?.branchId) return;
     const to = new Date(todayStart); to.setDate(to.getDate() + 1);
     ReportsController.getSalesSummary(currentUser.branchId, todayStart, to).then(r => {
-      if (r.success) setSales({ revenue: r.data!.revenue, paid: r.data!.orders });
+      if (r.success) setSummary(r.data!);
+      setSummaryLoading(false);
     });
   }, [currentUser?.branchId, todayStart, paidToday]);
 
   const stats = useMemo(() => {
-    const revenue = sales.revenue;
     const count = todayOrders.length;
-    const completed = sales.paid;
-    const avg = completed > 0 ? revenue / completed : 0;
 
     // Peak Hours calculation
     const hourMap = new Array(24).fill(0);
@@ -388,8 +210,8 @@ export function AdminDashboardView() {
     });
     const peakHour = hourMap.indexOf(Math.max(...hourMap));
 
-    return { revenue, count, avg, completed, peakHour, hourMap };
-  }, [todayOrders, sales]);
+    return { count, peakHour, hourMap };
+  }, [todayOrders]);
 
   const lowStockCount = useMemo(() => products.filter(isLowStock).length, [products]);
 
@@ -449,10 +271,10 @@ export function AdminDashboardView() {
             className="min-h-11 flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl font-bold text-sm whitespace-nowrap hover:bg-gray-50 transition-all shadow-sm disabled:opacity-50"
           >
             <Download className={`size-4 ${isBackingUp ? 'animate-bounce' : ''}`} />
-            {isBackingUp ? 'Exporting...' : 'Export Sales Data'}
+            {isBackingUp ? 'Exporting...' : 'Backup (JSON)'}
           </button>
-          <Link to="/inventory" className="min-h-11 flex items-center gap-2 px-4 py-2.5 whitespace-nowrap bg-orange-700 text-white rounded-xl font-bold text-sm hover:bg-orange-800 transition-all shadow-lg shadow-orange-200">
-            <Package className="size-4" /> Manage Inventory
+          <Link to="/menu" className="min-h-11 flex items-center gap-2 px-4 py-2.5 whitespace-nowrap bg-orange-700 text-white rounded-xl font-bold text-sm hover:bg-orange-800 transition-all shadow-lg shadow-orange-200">
+            <Package className="size-4" /> Products &amp; stock
           </Link>
         </div>
       </div>
@@ -461,7 +283,7 @@ export function AdminDashboardView() {
 
       {/* Low Stock Alert */}
       {lowStockCount > 0 && (
-        <div className="bg-red-50 border border-red-100 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 animate-pulse">
+        <div className="bg-red-50 border border-red-100 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="bg-red-100 p-2 rounded-xl">
               <AlertTriangle className="size-5 text-red-600" />
@@ -471,41 +293,15 @@ export function AdminDashboardView() {
               <p className="text-xs text-red-600">Restock soon to avoid service interruptions.</p>
             </div>
           </div>
-          <Link to="/inventory" className="text-xs font-bold text-red-700 hover:underline">View Items →</Link>
+          <Link to="/menu" className="text-xs font-bold text-red-700 hover:underline">View Items →</Link>
         </div>
       )}
 
-      {/* KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-6">
-        <KpiCard
-          label="Today's Revenue"
-          value={fmt(stats.revenue)}
-          sub={`${stats.completed} paid orders`}
-          icon={TrendingUp}
-          accent="#10b981"
-        />
-        <KpiCard
-          label="Total Orders"
-          value={stats.count}
-          sub="Dine-in & Takeaway"
-          icon={ShoppingBag}
-          accent="#3b82f6"
-        />
-        <KpiCard
-          label="Average Bill"
-          value={fmt(stats.avg)}
-          sub="Per customer"
-          icon={CreditCard}
-          accent="#f59e0b"
-        />
-        <KpiCard
-          label="Peak Hour"
-          value={`${stats.peakHour}:00`}
-          sub="Busiest time today"
-          icon={Clock}
-          accent="#8b5cf6"
-        />
-      </div>
+      {/* Today's numbers: the same as Reports → Overview for today */}
+      <OverviewNumbers summary={summary} loading={summaryLoading} />
+      {stats.count > 0 && (
+        <p className="text-sm text-gray-500">{stats.count} orders today, open ones included · busiest hour {stats.peakHour}:00</p>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
         {/* Left Column: Recent Activity */}
@@ -539,7 +335,7 @@ export function AdminDashboardView() {
                 </div>
               ) : (
                 todayOrders.slice(0, 8).map(order => (
-                  <OrderRow key={order.id} order={order} onClick={() => setSelectedOrder(order)} />
+                  <OrderRow key={order.id} order={order} onClick={() => setSelectedOrder(order.id)} />
                 ))
               )}
             </div>
@@ -578,18 +374,16 @@ export function AdminDashboardView() {
                 </div>
                 <span className="text-sm font-bold">{products.length}</span>
               </div>
-              <button className="w-full mt-2 py-3 bg-white text-gray-900 rounded-2xl font-black text-sm hover:bg-gray-100 transition-colors">
+              <Link to="/reports" className="w-full mt-2 min-h-11 py-3 flex items-center justify-center bg-white text-gray-900 rounded-2xl font-black text-sm hover:bg-gray-100 transition-colors">
                 View Detailed Reports
-              </button>
+              </Link>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Order Detail Modal */}
-      {selectedOrder && (
-        <OrderDetailModal order={selectedOrder} onClose={() => setSelectedOrder(null)} />
-      )}
+      {/* The shared bill view (items, payments, refunds, reprint) */}
+      <BillDialog orderId={selectedOrder} onClose={() => setSelectedOrder(null)} />
     </div>
   );
 }

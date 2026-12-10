@@ -1,6 +1,9 @@
 import { lazy, Suspense } from 'react';
 import { createHashRouter, Navigate, Link, useRouteError, useLocation } from 'react-router';
 import { homePath } from './homePath';
+import { docsPath } from './modules/documents/docKind';
+import { menuPath } from './modules/staff/menuTab';
+import { employeesPath } from './modules/workforce/workforceNav';
 import { Layout } from './components/Layout';
 import { usePOS } from './context/POSContext';
 import { useBranch } from './context/BranchContext';
@@ -33,7 +36,7 @@ function ModuleOff() {
   const { currentUser } = usePOS();
   const { pathname } = useLocation();
   // This role's home IS the turned-off page: "Go to home" would just come back here.
-  const atHome = pathname === homePath(currentUser?.role);
+  const atHome = pathname === homePath(currentUser?.role).split('?')[0];
   return (
     <div className="flex items-center justify-center h-full min-h-64 p-8 text-center">
       <div className="max-w-sm">
@@ -52,15 +55,10 @@ const TablesView             = lazy(() => import('./modules/tables').then(m => (
 const TableManagementView    = lazy(() => import('./modules/tables').then(m => ({ default: m.TableManagementView })));
 const QROrderingView         = lazy(() => import('./modules/tables').then(m => ({ default: m.QROrderingView })));
 const GroupOrderingView      = lazy(() => import('./modules/tables/GroupOrderingView').then(m => ({ default: m.GroupOrderingView })));
-const TableQRView            = lazy(() => import('./modules/tables').then(m => ({ default: m.TableQRView })));
 
 const KitchenView            = lazy(() => import('./modules/kitchen').then(m => ({ default: m.KitchenView })));
 
-const InventoryView          = lazy(() => import('./modules/inventory').then(m => ({ default: m.InventoryView })));
-
-const ProductManagementView  = lazy(() => import('./modules/staff').then(m => ({ default: m.ProductManagementView })));
-const CategoryManagementView = lazy(() => import('./modules/staff').then(m => ({ default: m.CategoryManagementView })));
-const ModifierManagementView = lazy(() => import('./modules/staff').then(m => ({ default: m.ModifierManagementView })));
+const MenuView               = lazy(() => import('./modules/staff').then(m => ({ default: m.MenuView })));
 const PrinterManagementView  = lazy(() => import('./modules/staff').then(m => ({ default: m.PrinterManagementView })));
 
 // ── Workforce module ──────────────────────────────────────────────────────────
@@ -70,8 +68,6 @@ const EmployeeProfileView    = lazy(() => import('./modules/workforce').then(m =
 const WorkforceAttendanceView = lazy(() => import('./modules/workforce').then(m => ({ default: m.WorkforceAttendanceView })));
 const PayrollView            = lazy(() => import('./modules/workforce').then(m => ({ default: m.PayrollView })));
 const LeaveManagementView    = lazy(() => import('./modules/workforce').then(m => ({ default: m.LeaveManagementView })));
-const BiometricsView         = lazy(() => import('./modules/workforce').then(m => ({ default: m.BiometricsView })));
-const PerformanceView        = lazy(() => import('./modules/workforce').then(m => ({ default: m.PerformanceView })));
 
 // ── Fingerprint kiosk (standalone, no layout) ────────────────────────────────
 const FingerprintCheckInView = lazy(() => import('./modules/hr').then(m => ({ default: m.FingerprintCheckInView })));
@@ -81,11 +77,9 @@ const PaidBillsView          = lazy(() => import('./modules/reports/PaidBillsVie
 
 const AccountingView         = lazy(() => import('./modules/accounting').then(m => ({ default: m.AccountingView })));
 const ShiftManagementView    = lazy(() => import('./modules/accounting/ShiftManagementView').then(m => ({ default: m.ShiftManagementView })));
-const QuotationsView         = lazy(() => import('./modules/quotations').then(m => ({ default: m.QuotationsView })));
-const InvoicesView           = lazy(() => import('./modules/invoices').then(m => ({ default: m.InvoicesView })));
+const DocumentsView          = lazy(() => import('./modules/documents').then(m => ({ default: m.DocumentsView })));
 
 const PickupOrderingView     = lazy(() => import('./modules/pickup/PickupOrderingView').then(m => ({ default: m.PickupOrderingView })));
-const PickupBoardView         = lazy(() => import('./modules/pickup/PickupBoardView').then(m => ({ default: m.PickupBoardView })));
 const SetPasswordView        = lazy(() => import('./modules/auth').then(m => ({ default: m.SetPasswordView })));
 const CustomerMenuView       = lazy(() => import('./modules/menu').then(m => ({ default: m.CustomerMenuView })));
 const LoyaltyManagementView  = lazy(() => import('./modules/loyalty').then(m => ({ default: m.LoyaltyManagementView })));
@@ -95,6 +89,12 @@ const CustomerMonitorView    = lazy(() => import('./modules/shared/CustomerMonit
 
 // ── Super-admin panel (signs in through the one shared email+password screen) ──
 const SuperAdminPanelView    = lazy(() => import('./modules/superadmin').then(m => ({ default: m.SuperAdminPanelView })));
+
+// Paid bills are listed on the Shift page; without the accounting module (no Shift page) they keep their own page.
+function PaidBillsRoute() {
+  const { hasFeature } = useBranch();
+  return hasFeature('accounting') ? <Navigate to="/shifts" replace /> : <PaidBillsView />;
+}
 
 // ── Loading fallback ──────────────────────────────────────────────────────────
 function PageLoader() {
@@ -155,32 +155,35 @@ export const router = createHashRouter([
       // ── Takeaway ordering (cashier-accessible, takeaway-only) ──
       { path: 'takeaway',            element: <Lazy><ProtectedRoute permission="canViewTables"><CustomerMenuView takeawayOnly /></ProtectedRoute></Lazy> },
 
-      // ── Pickup orders board (cashier / admin / super-waiter) ──
-      { path: 'pickup-orders',       element: <Lazy><ProtectedRoute permission="canViewTables" feature="pickup"><PickupBoardView /></ProtectedRoute></Lazy> },
+      // ── Pickup orders: managed on Tables now (the payment QR upload is in Business Settings) ──
+      { path: 'pickup-orders',       element: <Navigate to="/tables" replace /> },
 
       // ── Menu / Products ──
-      { path: 'product-management',  element: <Lazy><ProtectedRoute adminOnly managerToo><ProductManagementView /></ProtectedRoute></Lazy> },
-      { path: 'manage-menu',         element: <Lazy><ProtectedRoute adminOnly managerToo><CategoryManagementView /></ProtectedRoute></Lazy> },
-      { path: 'modifier-groups',     element: <Lazy><ProtectedRoute adminOnly managerToo><ModifierManagementView /></ProtectedRoute></Lazy> },
-      { path: 'category-management', element: <Navigate to="/manage-menu" replace /> },
+      // One Menu page; the old pages open their tab.
+      { path: 'menu',                element: <Lazy><ProtectedRoute adminOnly managerToo><MenuView /></ProtectedRoute></Lazy> },
+      { path: 'product-management',  element: <Navigate to={menuPath('products')} replace /> },
+      { path: 'manage-menu',         element: <Navigate to={menuPath('categories')} replace /> },
+      { path: 'modifier-groups',     element: <Navigate to={menuPath('modifiers')} replace /> },
+      { path: 'category-management', element: <Navigate to={menuPath('categories')} replace /> },
       { path: 'printers',            element: <Lazy><ProtectedRoute permission="canProcessPayments"><PrinterManagementView /></ProtectedRoute></Lazy> },
 
       // ── Kitchen ──
       { path: 'kitchen',             element: <Lazy><ProtectedRoute permission="canManageInventory"><KitchenView /></ProtectedRoute></Lazy> },
 
-      // ── Inventory ──
-      { path: 'inventory',           element: <Lazy><ProtectedRoute permission="canManageInventory"><InventoryView /></ProtectedRoute></Lazy> },
+      // ── Inventory: availability and stock are shown on Products (switched on the Kitchen screen) ──
+      { path: 'inventory',           element: <Navigate to={menuPath('products')} replace /> },
 
       // ── Reports ──
       { path: 'reports',             element: <Lazy><ProtectedRoute permission="canViewReports" feature="reports"><ReportsView /></ProtectedRoute></Lazy> },
-      { path: 'paid-bills',          element: <Lazy><ProtectedRoute permission="canProcessPayments"><PaidBillsView /></ProtectedRoute></Lazy> },
+      { path: 'paid-bills',          element: <Lazy><ProtectedRoute permission="canProcessPayments"><PaidBillsRoute /></ProtectedRoute></Lazy> },
 
       // ── Accounting ──
       { path: 'accounting',          element: <Lazy><ProtectedRoute permission="canManageAccounting" feature="accounting"><AccountingView /></ProtectedRoute></Lazy> },
       { path: 'bill-format',         element: <Navigate to="/business-settings" replace /> },   // old links: the receipt format is in Business Settings now
       { path: 'shifts',              element: <Lazy><ProtectedRoute permission={['canManageAccounting', 'canProcessPayments']} feature="accounting"><ShiftManagementView /></ProtectedRoute></Lazy> },
-      { path: 'quotations', element: <Lazy><ProtectedRoute permission="canManageInvoicesQuotations" feature="invoices"><QuotationsView /></ProtectedRoute></Lazy> },
-      { path: 'invoices',   element: <Lazy><ProtectedRoute permission="canManageInvoicesQuotations" feature="invoices"><InvoicesView /></ProtectedRoute></Lazy> },
+      { path: 'quotes-invoices', element: <Lazy><ProtectedRoute permission="canManageInvoicesQuotations" feature="invoices"><DocumentsView /></ProtectedRoute></Lazy> },
+      { path: 'quotations', element: <Navigate to={docsPath('quotation')} replace /> },   // old links: one Quotes & Invoices page now
+      { path: 'invoices',   element: <Navigate to={docsPath('invoice')} replace /> },
 
       // ── Workforce (unified module) ──
       {
@@ -199,8 +202,9 @@ export const router = createHashRouter([
           { path: 'attendance', element: <Lazy><ProtectedRoute permission="canViewAttendance"><WorkforceAttendanceView /></ProtectedRoute></Lazy> },
           { path: 'payroll',    element: <Lazy><ProtectedRoute permission="canManagePayroll"><PayrollView /></ProtectedRoute></Lazy> },
           { path: 'leave',      element: <Lazy><ProtectedRoute permission="canManageLeave"><LeaveManagementView /></ProtectedRoute></Lazy> },
-          { path: 'biometrics', element: <Lazy><ProtectedRoute permission="canManageStaff" feature="biometrics"><BiometricsView /></ProtectedRoute></Lazy> },
-          { path: 'performance', element: <Lazy><ProtectedRoute permission="canManageStaff"><PerformanceView /></ProtectedRoute></Lazy> },
+          // Folded into Employees; the biometrics module switch still shows "module off" on the old link.
+          { path: 'biometrics', element: <ProtectedRoute permission="canManageStaff" feature="biometrics"><Navigate to={employeesPath('fingerprints')} replace /></ProtectedRoute> },
+          { path: 'performance', element: <ProtectedRoute permission="canManageStaff"><Navigate to={employeesPath('performance')} replace /></ProtectedRoute> },
         ],
       },
 
@@ -218,8 +222,8 @@ export const router = createHashRouter([
       // ── Tax & Discounts (tenant admin) ──
       { path: 'business-settings',   element: <Lazy><ProtectedRoute adminOnly managerToo><BusinessSettingsView /></ProtectedRoute></Lazy> },
 
-      // ── QR ──
-      { path: 'table-qr',            element: <Lazy><ProtectedRoute adminOnly feature="groupOrdering"><TableQRView /></ProtectedRoute></Lazy> },
+      // ── QR codes: a QR button per table and "Print all QR codes" on Manage Tables ──
+      { path: 'table-qr',            element: <Navigate to="/table-management" replace /> },
     ],
   },
   { path: '/check-in',            element: <Navigate to="/" replace /> },

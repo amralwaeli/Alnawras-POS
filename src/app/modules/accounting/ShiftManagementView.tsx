@@ -1,15 +1,16 @@
 import { isNativeApp } from '../../../lib/platform';
 import { useState, useEffect } from 'react';
 import { usePOS } from '../../context/POSContext';
-import { ShiftController, Shift } from '../../controllers/ShiftController';
+import { ShiftController, Shift, openOrdersMessage } from '../../controllers/ShiftController';
 import { fmt, CURRENCY } from '../../../lib/currency';
 import { toast } from 'sonner';
-import { ReportsController } from '../../controllers/ReportsController';
+import { ReportsController, CompletedOrderRow } from '../../controllers/ReportsController';
+import { PaidBillsList } from '../reports/PaidBillsList';
 import { Clock, Banknote, CheckCircle, AlertCircle, FileText, ArrowRight } from 'lucide-react';
 import { friendlyError } from '../../../lib/errors';
 import { supabase } from '../../../lib/supabase';
-import { localDateStr, formatTime } from '../../../lib/date';
-import { addExpense } from '../../controllers/ExpenseController';
+import { formatTime } from '../../../lib/date';
+import { ExpenseForm, categoryLabel } from './ExpenseForm';
 import { useBranch } from '../../context/BranchContext';
 import { cachedPrinters } from '../../controllers/PrinterController';
 import { PrintService, cleanPrintText, type PrintLine } from '../../services/PrintService';
@@ -88,6 +89,7 @@ export function ShiftManagementView() {
   const [currentShift, setCurrentShift] = useState<Shift | null>(null);
   const [loading, setLoading] = useState(true);
   const [cashInput, setCashInput] = useState('');
+  const [openOrders, setOpenOrders] = useState<string[]>([]);
 
   useEffect(() => {
     if (currentUser) {
@@ -125,11 +127,20 @@ export function ShiftManagementView() {
     const cash = parseFloat(cashInput);
     if (isNaN(cash)) return toast.error('Enter valid closing cash');
 
+    setLoading(true);
+    // No closing while a table, takeaway or pickup bill is still open (the server refuses it too, 0078).
+    const open = await ShiftController.getOpenOrderLabels(currentUser!.branchId);
+    if (!open.success) { setLoading(false); return toast.error(`Could not check open orders: ${friendlyError(open.error)}`); }
+    setOpenOrders(open.labels!);
+    if (open.labels!.length) { setLoading(false); return toast.error(openOrdersMessage(open.labels!)); }
+
     // Sales paid during this shift, from the database (the screen's own list only
     // held today's orders). Expected cash counts CASH payments only — card and QR
     // money never enters the drawer.
-    setLoading(true);
-    const summary = await ReportsController.getSalesSummary(currentUser!.branchId, new Date(currentShift!.opened_at), new Date());
+    // Window end on the server's clock (0076), as the close itself (0078): a wrong tablet clock can't move it.
+    const { data: serverMs, error: clockErr } = await supabase.rpc('server_time_ms');
+    if (clockErr) { setLoading(false); return toast.error(`Could not total the shift: ${friendlyError(clockErr)}`); }
+    const summary = await ReportsController.getSalesSummary(currentUser!.branchId, new Date(currentShift!.opened_at), new Date(Number(serverMs)));
     if (!summary.success) { setLoading(false); return toast.error(`Could not total the shift: ${summary.error}`); }
     // Cash a customer paid towards their debt is in the drawer but is not a sale.
     const { data: debtRows, error: debtErr } = await supabase.from('debt_entries').select('amount')
@@ -163,7 +174,13 @@ export function ShiftManagementView() {
         refunds: (refundRows ?? []).map((f: any) => ({ bill: f.orders?.bill_number ?? null, method: f.method, amount: Number(f.amount), reason: f.reason ?? '' })),
       }));
     } else {
-      toast.error(friendlyError(res.error));
+      if (res.alreadyEnded) { setCurrentShift(null); setCashInput(''); }
+      // A bill opened between the check above and the close: show the fresh list.
+      if (res.error?.startsWith("Can't end the shift")) {
+        const again = await ShiftController.getOpenOrderLabels(currentUser!.branchId);
+        if (again.success) setOpenOrders(again.labels!);
+      }
+      toast.error(friendlyError({ code: res.code, message: res.error }));
     }
   };
 
@@ -193,7 +210,8 @@ export function ShiftManagementView() {
   if (loading) return <div className="p-8 text-center text-gray-500">Loading shift data...</div>;
 
   return (
-    <div className="max-w-2xl mx-auto p-4 sm:p-6 space-y-6 sm:space-y-8">
+    <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6 sm:space-y-8">
+    <div className="max-w-2xl mx-auto space-y-6 sm:space-y-8">
       <div className="flex items-center gap-3">
         <div className="size-12 shrink-0 bg-gray-900 rounded-2xl flex items-center justify-center text-white">
           <Clock className="size-6" />
@@ -265,6 +283,14 @@ export function ShiftManagementView() {
               <h3 className="font-bold text-gray-900">End Your Shift</h3>
             </div>
             <p className="text-sm text-gray-500">Count the cash in your drawer and enter the total amount to close the shift and generate a report.</p>
+
+            {openOrders.length > 0 && (
+              <div role="alert" className="bg-red-50 border border-red-200 rounded-2xl p-4 text-sm text-red-800 space-y-2">
+                <p className="font-bold">Can't end the shift: {openOrders.length === 1 ? '1 order is' : `${openOrders.length} orders are`} still open</p>
+                <ul className="list-disc pl-5" dir="auto">{openOrders.map((l, i) => <li key={i}>{l}</li>)}</ul>
+                <p>Pay or cancel them first.</p>
+              </div>
+            )}
             
             <div className="space-y-4">
               <div className="relative">
@@ -288,19 +314,41 @@ export function ShiftManagementView() {
         </div>
       )}
     </div>
+
+      <ShiftBills shift={currentShift} />
+    </div>
   );
+}
+
+/** Bills paid today and during the open shift (the cashier's Paid Bills list lives here). */
+function ShiftBills({ shift }: { shift: Shift | null }) {
+  const { currentUser } = usePOS();
+  const [orders, setOrders] = useState<CompletedOrderRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const branchId = currentUser?.branchId;
+  useEffect(() => {
+    if (!branchId) return;
+    let cancelled = false;
+    // From midnight, or from the shift's start if it opened yesterday: never less than the old Paid Bills page.
+    const from = new Date(); from.setHours(0, 0, 0, 0);
+    if (shift && new Date(shift.opened_at) < from) from.setTime(new Date(shift.opened_at).getTime());
+    setLoading(true);
+    ReportsController.getCompletedOrders(branchId, from, new Date(), 300, true).then(res => {
+      if (cancelled) return;
+      if (res.success) { setOrders(res.data!); setError(''); } else setError(friendlyError(res.error, 'Could not load the bills'));
+      setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [branchId, shift?.id]);
+  return <PaidBillsList title={shift ? 'Bills this shift and today' : 'Bills paid today'} orders={orders} loading={loading} error={error} emptyText="No bills paid yet" />;
 }
 
 /** Money paid out during the shift: salary advances (by employee) and small purchases, either
  *  cash from the drawer (the shift report subtracts it) or an online transfer (listed only). */
 function PayOutCard({ shift }: { shift: Shift }) {
-  const { currentUser, users } = usePOS();
-  const staff = users.filter(u => u.status === 'active' && u.role !== 'admin').sort((a, b) => a.name.localeCompare(b.name));
   const [list, setList] = useState<{ id: string; category: string; description: string; amount: number; employee_name?: string | null; payment_method?: string | null }[]>([]);
   const [open, setOpen] = useState(false);
-  const blank = { category: 'salary', employeeId: '', amount: '', note: '', method: 'cash' as 'cash' | 'transfer' };
-  const [form, setForm] = useState(blank);
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     supabase.from('expenses').select('id, category, description, amount, employee_name, payment_method')
@@ -308,28 +356,6 @@ function PayOutCard({ shift }: { shift: Shift }) {
       .then(({ data }) => setList((data ?? []).map((e: any) => ({ ...e, amount: Number(e.amount) }))));
   }, [shift.id]);
 
-  const save = async () => {
-    const employee = form.category === 'salary' ? staff.find(u => u.id === form.employeeId) : undefined;
-    if (form.category === 'salary' && !employee) return toast.error('Choose the employee');
-    const amount = parseFloat(form.amount);
-    if (!(amount > 0)) return toast.error('Enter a valid amount');
-    const description = form.note.trim() || (employee ? 'Salary / advance' : '');
-    if (!description) return toast.error('Write what the money was for');
-    setSaving(true);
-    const res = await addExpense({
-      category: form.category, description, amount, date: localDateStr(new Date()),
-      employee: employee && { id: employee.id, name: employee.name },
-      fromDrawer: form.method === 'cash', paymentMethod: form.method,
-    }, currentUser!);
-    setSaving(false);
-    if (!res.success) return toast.error(friendlyError(res.error));
-    setList(l => [...l, { id: res.expense!.id, category: form.category, description, amount, employee_name: employee?.name, payment_method: form.method }]);
-    setForm(blank);
-    setOpen(false);
-    toast.success('Paid out recorded');
-  };
-
-  const input = 'w-full min-h-11 px-3 border border-gray-200 rounded-xl text-sm bg-white';
   return (
     <div className="bg-white rounded-[32px] border border-gray-100 p-5 sm:p-8 shadow-sm space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -339,42 +365,22 @@ function PayOutCard({ shift }: { shift: Shift }) {
         </button>
       </div>
       {open && (
-        <div className="space-y-3">
-          <select value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} className={input} aria-label="Type">
-            <option value="salary">Salary / advance</option>
-            <option value="supplies">Supplies</option>
-            <option value="maintenance">Maintenance</option>
-            <option value="other">Other</option>
-          </select>
-          {form.category === 'salary' && (
-            <select value={form.employeeId} onChange={e => setForm(f => ({ ...f, employeeId: e.target.value }))} className={input} aria-label="Employee">
-              <option value="">Choose the employee…</option>
-              {staff.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
-          )}
-          <input type="number" inputMode="decimal" min="0.01" step="0.01" placeholder={`Amount (${CURRENCY})`} value={form.amount}
-            onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} className={input} />
-          <input type="text" placeholder={form.category === 'salary' ? 'Note (optional)' : 'What was it for?'} value={form.note}
-            onChange={e => setForm(f => ({ ...f, note: e.target.value }))} className={input} />
-          <div role="group" aria-label="Paid by" className="grid grid-cols-2 gap-2">
-            {([['cash', 'Cash from drawer'], ['transfer', 'Online transfer']] as const).map(([m, label]) => (
-              <button key={m} type="button" aria-pressed={form.method === m} onClick={() => setForm(f => ({ ...f, method: m }))}
-                className={`min-h-11 px-3 rounded-xl text-sm font-bold border ${form.method === m ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200'}`}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <button onClick={save} disabled={saving} className="w-full min-h-11 rounded-xl bg-emerald-700 text-white font-bold disabled:opacity-50">
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-        </div>
+        <ExpenseForm
+          defaultCategory="salary"
+          paidByOptions={['drawer', 'transfer']}
+          onSaved={(e, method) => {
+            setList(l => [...l, { id: e.id, category: e.category, description: e.description, amount: e.amount, employee_name: e.employeeName, payment_method: method }]);
+            setOpen(false);
+            toast.success('Paid out recorded');
+          }}
+        />
       )}
       {list.length === 0 ? <p className="text-sm text-gray-500">Nothing paid out this shift.</p> : (
         <div className="divide-y divide-gray-100">
           {list.map(e => (
             <div key={e.id} className="py-2 flex justify-between gap-3 text-sm">
               <span className="min-w-0 break-words" dir="auto">
-                <b className="capitalize">{e.category}</b>{e.employee_name ? `: ${e.employee_name}` : ''}
+                <b>{categoryLabel(e.category)}</b>{e.employee_name ? `: ${e.employee_name}` : ''}
                 {e.description !== 'Salary / advance' && <span className="text-gray-500"> — {e.description}</span>}
                 {e.payment_method === 'transfer' && <span className="ml-2 px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 text-xs font-bold">Online</span>}
               </span>

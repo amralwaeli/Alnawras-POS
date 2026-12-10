@@ -121,6 +121,8 @@ export class OrderController {
       let newOrderRow: any = null;
       // The bill this call created on the server (it then also goes in the queue entry, see below).
       let createdRow: any = null;
+      // The server opened the table's bill (0080): it marked the table, and may have joined a bill already open there.
+      let opened = false, joined = false;
       const printers = cachedPrinters(branchId).filter((p: any) => p.isActive && p.type === 'network' && p.ipAddress);
       const cut = sendCutoff(printers);
       const cutoff = cut?.at ?? null;
@@ -167,17 +169,28 @@ export class OrderController {
           if (params.orderType !== 'dine-in') {
             orderRow.bill_number = await withCutoff(this.nextBillNumber(branchId, params.orderType), cutoff);
           }
-          // A bill inserted late is harmless: the queue's insert then gets 23505 and carries on.
-          const { error: orderError } = await withCutoff(supabase.from('orders').insert(orderRow), cutoff);
-          if (orderError) throw orderError;
-          createdRow = orderRow;
+          if (params.orderType === 'dine-in') {
+            // One open bill per table (0080): under the table's lock the server joins its open bill, else creates
+            // this one, and marks the table. A late answer is harmless: the queue's replay gets the same bill.
+            const { data: billId, error: billErr } = await withCutoff(supabase.rpc('open_table_bill', {
+              p_branch_id: branchId, p_table_id: params.table!.id, p_order_id: orderId, p_waiters: orderRow.waiters,
+            }), cutoff);
+            if (billErr) throw billErr;
+            opened = true;
+            joined = billId !== orderId;
+            orderId = billId as string;
+            if (!joined) createdRow = orderRow;
+          } else {
+            // A bill inserted late is harmless: the queue's insert then gets 23505 and carries on.
+            const { error: orderError } = await withCutoff(supabase.from('orders').insert(orderRow), cutoff);
+            if (orderError) throw orderError;
+            createdRow = orderRow;
+          }
         } catch (createErr) {
           if (!isNetworkError(createErr)) throw createErr;
           // No network: the queue creates this bill (and its bill number) on replay.
           newOrderRow = orderRow;
         }
-        // The table is marked occupied AFTER items are inserted (below), so a
-        // table never shows busy until an order is actually sent.
       }
 
       // ── Re-price + insert items SERVER-SIDE (migration 0022) ────────────────
@@ -216,7 +229,8 @@ export class OrderController {
         takeaway: !!item.takeaway,
       }));
 
-      const createdNewOrder = !params.existingOrderId;
+      // Joined another device's open bill: these items are an addition to it, and it is not this send's to drop.
+      const createdNewOrder = !params.existingOrderId && !joined;
       let finalOrder: any = null;
       let printItems: any[] = rows;
       let sentOnline = false;
@@ -249,12 +263,11 @@ export class OrderController {
         printItems = (priced ?? []).map((r: any) => ({ ...r, productName: r.product_name }));
         sentOnline = true;
 
-        // A dine-in table only becomes "occupied" once real items are sent — this
-        // covers group orders, whose shared order is created empty on scan.
         // The order is saved: these two get 1.5 s, then the screen gets the order as this device knows it.
         // Only with a cutoff: a screen without one (e.g. QR ordering) waits for the real bill and its total.
         const after = cut ? Date.now() + 1500 : null;
-        if (params.table?.id) {
+        // A bill opened by open_table_bill already has its table marked, in the same transaction.
+        if (params.table?.id && !opened) {
           await withCutoff(supabase.from('tables')
             .update({ status: 'occupied', current_order_id: orderId })
             .eq('id', params.table.id), after).catch(() => {});
@@ -274,9 +287,9 @@ export class OrderController {
         if (!isNetworkError(dbErr) && !isLateError(dbErr)) {
           console.error('[OrderController] submit_order_items failed', dbErr);
           if (createdNewOrder) {
-            // Drop the empty order row we created a moment ago so a failed submit
-            // doesn't leave a phantom open order/occupied table behind.
-            await supabase.from('orders').delete().eq('id', orderId);
+            // Drop the empty order row we created a moment ago so a failed submit doesn't leave a phantom
+            // open order/occupied table behind: only if still empty, checked and deleted in one step (0076).
+            await supabase.rpc('drop_empty_bill', { p_branch_id: branchId, p_order_id: orderId });
           }
           return { success: false, error: dbErr?.message || 'Failed to submit order.' };
         }
@@ -302,13 +315,14 @@ export class OrderController {
       if (!finalOrder) return { success: false, error: 'Failed to process order.' };
 
       // Items that do not print are taken off the bill; Send again sends them again (on the same bill if it is still there).
-      const watch = (ids: string[]) => watchPrinting({
-        branchId, orderId: orderId!, ids, label: PrintService.ticketLabel(finalOrder), dropEmptyBill: createdNewOrder,
+      // `bill`: the server's bill, which a queued bill's replay may have joined (another device's open bill, 0080).
+      const watch = (ids: string[], bill = orderId!) => watchPrinting({
+        branchId, orderId: bill, ids, label: PrintService.ticketLabel(finalOrder), dropEmptyBill: createdNewOrder && bill === orderId,
         // The same line ids: a second Send again, or one for lines still on the bill, adds nothing.
         resend: (removed, billDropped) => OrderController.submitOrder({
           ...params,
           items: params.items.map((item, i) => ({ ...item, lineId: lineIds[i] })).filter(item => removed.includes(item.lineId)),
-          existingOrderId: billDropped ? null : orderId,
+          existingOrderId: billDropped ? null : bill,
         }),
       });
       if (sentOnline) {
@@ -320,7 +334,7 @@ export class OrderController {
         // shortcut: in memory, so a replay after the app restarted is not watched; upgrade by storing the watch in the entry.
         if (queuedEntry) OfflineSyncEngine.onReplayed(queuedEntry, e => {
           const ids = e.items.filter(i => !i.printed && i.client_id).map(i => i.client_id!);
-          if (ids.length) watch(ids);
+          if (ids.length) watch(ids, e.orderId);
         });
         // Offline: no station can see this order yet, so print straight to the printers when this
         // device can reach them. The replay waits for this print, so it tells the server which lines are already printed.

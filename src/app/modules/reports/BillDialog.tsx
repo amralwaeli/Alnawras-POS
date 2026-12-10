@@ -48,7 +48,8 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
   const b = bill;
   const refunded = b ? b.refunds.reduce((s, r) => s + r.amount, 0) : 0;
   const left = b ? b.items.filter(i => !i.cancelled && !i.refundId) : [];
-  const canStillRefund = canRefund && !!b && left.length > 0 && b.total - refunded > 0.005;
+  // Only a paid bill can be refunded (the dashboard also opens open bills here).
+  const canStillRefund = canRefund && !!b && !!b.completedAt && left.length > 0 && b.total - refunded > 0.005;
   const estimate = b ? refundEstimate(b.total, refunded, b.items, whole ? null : chosen, b.payments) : 0;
 
   const startRefund = () => {

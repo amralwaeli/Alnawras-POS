@@ -1,22 +1,24 @@
-import React, { forwardRef } from 'react';
+import { forwardRef } from 'react';
 import { PAY_TO, INVOICE_FROM, LOGO_URL, BUSINESS_NAME } from '../../../lib/branding';
-import { fmt, CURRENCY } from '../../../lib/currency';
+import { fmt } from '../../../lib/currency';
+import type { DocKind } from '../../hooks/useSavedDocuments';
+import { DOC_KIND } from './docKind';
 
-export interface QuotationItem {
+export interface DocumentItem {
   id: string;
   name: string;
   qty: number;
   unitPrice: number;
 }
 
-export interface QuotationData {
-  quotationTo: {
+export interface DocumentData {
+  to: {
     name: string;
     phone: string;
   };
-  quotationNo: string;
+  number: string;
   date: string;
-  items: QuotationItem[];
+  items: DocumentItem[];
   subTotal: number;
   discount: number;
   total: number;
@@ -24,11 +26,13 @@ export interface QuotationData {
 }
 
 interface Props {
-  data: QuotationData;
+  kind: DocKind;
+  data: DocumentData;
 }
 
 
-export const QuotationTemplate = forwardRef<HTMLDivElement, Props>(({ data }, ref) => (
+/** The printed A4 quotation or invoice; only the title words differ by kind. */
+export const DocumentTemplate = forwardRef<HTMLDivElement, Props>(({ kind, data }, ref) => (
   <div
     ref={ref}
     className="alnawras-pdf-doc"
@@ -68,7 +72,7 @@ export const QuotationTemplate = forwardRef<HTMLDivElement, Props>(({ data }, re
 
     {/* ── Title ── */}
     <div style={{ textAlign: 'center', marginBottom: 10 }}>
-      <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Quotation</h1>
+      <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>{DOC_KIND[kind].title}</h1>
     </div>
 
     {/* ── From + Logo ── */}
@@ -87,16 +91,16 @@ export const QuotationTemplate = forwardRef<HTMLDivElement, Props>(({ data }, re
       )}
     </div>
 
-    {/* ── Quotation To + Ref ── */}
+    {/* ── To + Ref ── */}
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: 10 }}>
       <div>
-        <p style={{ fontWeight: 700, textDecoration: 'underline', margin: '0 0 6px' }}>Quotation To</p>
-        <p style={{ fontWeight: 600, margin: '0 0 10px' }}>{data.quotationTo.name || ''}</p>
-        <p style={{ margin: 0 }}>Phone: {data.quotationTo.phone || ''}</p>
+        <p style={{ fontWeight: 700, textDecoration: 'underline', margin: '0 0 6px' }}>{DOC_KIND[kind].title} To</p>
+        <p style={{ fontWeight: 600, margin: '0 0 10px' }}>{data.to.name || ''}</p>
+        <p style={{ margin: 0 }}>Phone: {data.to.phone || ''}</p>
       </div>
       <div style={{ textAlign: 'right', paddingTop: 16 }}>
-        <p style={{ margin: '0 0 2px' }}>Quotation No {data.quotationNo}</p>
-        <p style={{ margin: 0 }}>Quotation Date {data.date}</p>
+        <p style={{ margin: '0 0 2px' }}>{DOC_KIND[kind].title} No {data.number}</p>
+        <p style={{ margin: 0 }}>{DOC_KIND[kind].title} Date {data.date}</p>
       </div>
     </div>
 
@@ -107,8 +111,8 @@ export const QuotationTemplate = forwardRef<HTMLDivElement, Props>(({ data }, re
           <td style={{ border: '1px solid #ccc', padding: '5px 6px', width: 28, textAlign: 'center', fontWeight: 700 }}>No</td>
           <td style={{ border: '1px solid #ccc', padding: '5px 6px', fontWeight: 700 }}>Items</td>
           <td style={{ border: '1px solid #ccc', padding: '5px 6px', width: 50, textAlign: 'center', fontWeight: 700 }}>Qty</td>
-          <td style={{ border: '1px solid #ccc', padding: '5px 6px', width: 100, textAlign: 'right', fontWeight: 700 }}>Unit Price ({CURRENCY})</td>
-          <td style={{ border: '1px solid #ccc', padding: '5px 6px', width: 90, textAlign: 'right', fontWeight: 700 }}>Total ({CURRENCY})</td>
+          <td style={{ border: '1px solid #ccc', padding: '5px 6px', width: 100, textAlign: 'right', fontWeight: 700 }}>Unit Price</td>
+          <td style={{ border: '1px solid #ccc', padding: '5px 6px', width: 100, textAlign: 'right', fontWeight: 700 }}>Total</td>
         </tr>
       </thead>
       <tbody>
@@ -117,8 +121,8 @@ export const QuotationTemplate = forwardRef<HTMLDivElement, Props>(({ data }, re
             <td style={{ border: '1px solid #ccc', padding: '4px 6px', textAlign: 'center' }}>{index + 1}</td>
             <td style={{ border: '1px solid #ccc', padding: '4px 6px' }}>{item.name}</td>
             <td style={{ border: '1px solid #ccc', padding: '4px 6px', textAlign: 'center' }}>{item.qty}</td>
-            <td style={{ border: '1px solid #ccc', padding: '4px 6px', textAlign: 'right' }}>{item.unitPrice.toFixed(2)}</td>
-            <td style={{ border: '1px solid #ccc', padding: '4px 6px', textAlign: 'right' }}>{(item.qty * item.unitPrice).toFixed(2)}</td>
+            <td style={{ border: '1px solid #ccc', padding: '4px 6px', textAlign: 'right' }}>{fmt(item.unitPrice)}</td>
+            <td style={{ border: '1px solid #ccc', padding: '4px 6px', textAlign: 'right' }}>{fmt(item.qty * item.unitPrice)}</td>
           </tr>
         ))}
       </tbody>
@@ -129,16 +133,16 @@ export const QuotationTemplate = forwardRef<HTMLDivElement, Props>(({ data }, re
       <table style={{ borderCollapse: 'collapse', fontSize: 11, minWidth: 220 }}>
         <tbody>
           <tr>
-            <td style={{ border: '1px solid #ccc', padding: '4px 8px', textAlign: 'right', background: '#fafafa' }}>Sub-Total ({CURRENCY})</td>
-            <td style={{ border: '1px solid #ccc', padding: '4px 8px', textAlign: 'right', minWidth: 80 }}>{data.subTotal.toFixed(2)}</td>
+            <td style={{ border: '1px solid #ccc', padding: '4px 8px', textAlign: 'right', background: '#fafafa' }}>Sub-Total</td>
+            <td style={{ border: '1px solid #ccc', padding: '4px 8px', textAlign: 'right', minWidth: 80 }}>{fmt(data.subTotal)}</td>
           </tr>
           <tr>
-            <td style={{ border: '1px solid #ccc', padding: '4px 8px', textAlign: 'right', background: '#fafafa' }}>Discount ({CURRENCY})</td>
-            <td style={{ border: '1px solid #ccc', padding: '4px 8px', textAlign: 'right' }}>{data.discount.toFixed(2)}</td>
+            <td style={{ border: '1px solid #ccc', padding: '4px 8px', textAlign: 'right', background: '#fafafa' }}>Discount</td>
+            <td style={{ border: '1px solid #ccc', padding: '4px 8px', textAlign: 'right' }}>{fmt(data.discount)}</td>
           </tr>
           <tr>
-            <td style={{ border: '1px solid #ccc', padding: '4px 8px', textAlign: 'right', fontWeight: 700, background: '#f0f0f0' }}>Total ({CURRENCY})</td>
-            <td style={{ border: '1px solid #ccc', padding: '4px 8px', textAlign: 'right', fontWeight: 700 }}>{data.total.toFixed(2)}</td>
+            <td style={{ border: '1px solid #ccc', padding: '4px 8px', textAlign: 'right', fontWeight: 700, background: '#f0f0f0' }}>Total</td>
+            <td style={{ border: '1px solid #ccc', padding: '4px 8px', textAlign: 'right', fontWeight: 700 }}>{fmt(data.total)}</td>
           </tr>
         </tbody>
       </table>
@@ -170,4 +174,4 @@ export const QuotationTemplate = forwardRef<HTMLDivElement, Props>(({ data }, re
   </div>
 ));
 
-QuotationTemplate.displayName = 'QuotationTemplate';
+DocumentTemplate.displayName = 'DocumentTemplate';

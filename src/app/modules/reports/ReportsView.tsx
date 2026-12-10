@@ -7,10 +7,9 @@ import { ReportsController, ProductSaleRow } from '../../controllers/ReportsCont
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { periodRange, usePeriod, PeriodPicker } from './period';
 import { ReportsController as RC, SalesSummary, CompletedOrderRow } from '../../controllers/ReportsController';
-import { BillDialog } from './BillDialog';
+import { PaidBillsList } from './PaidBillsList';
 import { friendlyError } from '../../../lib/errors';
 import { CategoriesTab, HoursTab, StaffTab, TablesTab, DiscountsTab, CancellationsTab, Table } from './DetailReports';
-import { formatDateTime } from '../../../lib/date';
 
 type SortKey = 'unitsSold' | 'revenue';
 
@@ -132,27 +131,8 @@ function ProductPerformanceTab({ branchId }: { branchId: string }) {
   );
 }
 
-function OverviewTab({ branchId }: { branchId: string }) {
-  const p = usePeriod('today');
-  const [summary, setSummary] = useState<SalesSummary | null>(null);
-  const [orders, setOrders] = useState<CompletedOrderRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [openBill, setOpenBill] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    const { from, to } = p.range;
-    Promise.all([RC.getSalesSummary(branchId, from, to), RC.getCompletedOrders(branchId, from, to, 300, true)]).then(([s, o]) => {
-      if (cancelled) return;
-      if (s.success) { setSummary(s.data!); setError(''); } else setError(friendlyError(s.error, 'Could not load the report'));
-      if (o.success) setOrders(o.data!);
-      setLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, [branchId, p.range]);
-
+/** The period's headline numbers: Reports overview, and today's on the admin dashboard. */
+export function OverviewNumbers({ summary, loading }: { summary: SalesSummary | null; loading: boolean }) {
   // Refunds lower sales on the day they are made; the RPC's revenue stays gross.
   const net = (summary?.revenue ?? 0) - (summary?.refunds ?? 0);
   const kpis = [
@@ -165,9 +145,7 @@ function OverviewTab({ branchId }: { branchId: string }) {
   ];
 
   return (
-    <div className="space-y-6">
-      <PeriodPicker p={p} />
-      {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
+    <>
       <div className={`grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 ${loading ? 'opacity-50' : ''}`}>
         {kpis.map(s => (
           <div key={s.label} className={`${s.bg} rounded-2xl p-4 sm:p-5 border border-black/5 min-w-0`}>
@@ -195,6 +173,35 @@ function OverviewTab({ branchId }: { branchId: string }) {
           {summary.expenses > 0 && <span className="bg-white border border-gray-100 rounded-xl px-3 py-1.5">Expenses {fmt(summary.expenses)}</span>}
         </div>
       )}
+    </>
+  );
+}
+
+function OverviewTab({ branchId }: { branchId: string }) {
+  const p = usePeriod('today');
+  const [summary, setSummary] = useState<SalesSummary | null>(null);
+  const [orders, setOrders] = useState<CompletedOrderRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const { from, to } = p.range;
+    Promise.all([RC.getSalesSummary(branchId, from, to), RC.getCompletedOrders(branchId, from, to, 300, true)]).then(([s, o]) => {
+      if (cancelled) return;
+      if (s.success) { setSummary(s.data!); setError(''); } else setError(friendlyError(s.error, 'Could not load the report'));
+      if (o.success) setOrders(o.data!);
+      setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [branchId, p.range]);
+
+  return (
+    <div className="space-y-6">
+      <PeriodPicker p={p} />
+      {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
+      <OverviewNumbers summary={summary} loading={loading} />
 
       <Table title="Sales by day" file="sales-by-day" rows={summary?.byDay ?? []} cols={[
         { label: 'Day', get: (r: any) => r.day },
@@ -203,46 +210,7 @@ function OverviewTab({ branchId }: { branchId: string }) {
         { label: 'Average bill', get: (r: any) => fmt(r.revenue / Math.max(1, r.orders)), csv: (r: any) => (r.revenue / Math.max(1, r.orders)).toFixed(2), right: true },
       ]} />
 
-      <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-100">
-          <h2 className="font-semibold text-gray-900">Paid Bills</h2>
-          {orders.length >= 300 && <p className="text-xs text-gray-500 mt-0.5">Showing the latest 300 — the totals above include all.</p>}
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px]">
-            <thead>
-              <tr className="bg-gray-50 text-left">
-                {['Bill', 'Table / Type', 'Taken by', 'Cashier', 'Payment', 'Total', 'Paid at', ''].map(h => (
-                  <th key={h} className="field-label px-5 py-3 uppercase whitespace-nowrap">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {orders.map(o => (
-                <tr key={o.id} className="hover:bg-gray-50 transition-colors">
-                  <td className="px-5 py-3.5 text-sm font-mono text-gray-600">#{o.billNumber ?? '—'}</td>
-                  <td className="px-5 py-3.5 text-sm font-medium text-gray-900">{o.mergedLabel ?? (o.orderType === 'dine-in' ? `Table ${o.tableNumber}` : o.orderType)}</td>
-                  <td className="px-5 py-3.5 text-sm text-gray-600 break-words" dir="auto">{o.takenBy}</td>
-                  <td className="px-5 py-3.5 text-sm text-gray-600" dir="auto">{o.cashierName ?? '—'}</td>
-                  <td className="px-5 py-3.5 text-sm text-gray-600">{o.paymentMethod ?? '—'}</td>
-                  <td className="px-5 py-3.5 text-sm font-bold text-gray-900 whitespace-nowrap">{fmt(o.total)}</td>
-                  <td className="px-5 py-3.5 text-sm text-gray-500 whitespace-nowrap">{formatDateTime(o.completedAt)}</td>
-                  <td className="px-3 py-2">
-                    <button onClick={() => setOpenBill(o.id)} aria-label={`View bill ${o.billNumber ?? ''}`}
-                      className="min-h-11 text-xs font-semibold px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50">
-                      View
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {!loading && orders.length === 0 && (
-                <tr><td colSpan={8} className="px-5 py-12 text-center text-gray-500 text-sm">No bills paid in this period</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <BillDialog orderId={openBill} onClose={() => setOpenBill(null)} />
+      <PaidBillsList title="Paid Bills" orders={orders} loading={loading} emptyText="No bills paid in this period" showDate />
     </div>
   );
 }

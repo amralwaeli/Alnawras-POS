@@ -19,6 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogCancel,
+  AlertDialogAction,
 } from '../../../components/ui/alert-dialog';
 import { friendlyError } from '../../../../lib/errors';
 import { currentPayPeriod } from '../../../../lib/payPeriod';
@@ -543,10 +544,10 @@ function PayrollTab({ payrolls }: { payrolls: PayrollSummary[] }) {
 function BiometricsTab({ employee, onRefresh }: { employee: EmployeeWithUser; onRefresh: () => void }) {
   const { currentUser } = usePOS();
   const [deleting, setDeleting] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const canManage = currentUser?.role === 'admin' || currentUser?.role === 'hr';
 
   const handleDelete = async () => {
-    if (!confirm('Remove enrolled fingerprint?')) return;
     setDeleting(true);
     await HRController.deleteFingerprint(employee.employeeId);
     setDeleting(false);
@@ -576,7 +577,7 @@ function BiometricsTab({ employee, onRefresh }: { employee: EmployeeWithUser; on
         <div className="flex flex-wrap justify-center gap-3">
           {employee.hasFingerprint ? (
             <button
-              onClick={handleDelete}
+              onClick={() => setConfirmRemove(true)}
               disabled={deleting}
               className="flex items-center gap-2 px-4 py-2 min-h-11 text-sm border border-red-200 text-red-600 rounded-xl hover:bg-red-50 transition-colors disabled:opacity-50"
             >
@@ -594,6 +595,19 @@ function BiometricsTab({ employee, onRefresh }: { employee: EmployeeWithUser; on
           </a>
         </div>
       )}
+
+      <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove fingerprint?</AlertDialogTitle>
+            <AlertDialogDescription>{employee.fullName} can no longer clock in with a fingerprint until it is enrolled again.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11">Back</AlertDialogCancel>
+            <AlertDialogAction className="min-h-11 bg-red-600 hover:bg-red-700 text-white" onClick={() => void handleDelete()}>Remove</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

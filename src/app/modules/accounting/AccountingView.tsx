@@ -1,4 +1,3 @@
-import { addExpense } from '../../controllers/ExpenseController';
 import { useEffect, useState } from 'react';
 import { usePOS } from '../../context/POSContext';
 import { TrendingUp, TrendingDown, DollarSign, Download, Plus, X } from 'lucide-react';
@@ -9,25 +8,21 @@ import { toast } from 'sonner';
 import { usePeriod, PeriodPicker } from '../reports/period';
 import { ReportsController } from '../../controllers/ReportsController';
 import { formatDate } from '../../../lib/date';
+import { useSearchParams } from 'react-router';
+import { ExpenseForm, EXPENSE_CATEGORIES, categoryLabel } from './ExpenseForm';
+import { ShiftManagementView } from './ShiftManagementView';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 
-const expenseCategories = ['utilities', 'supplies', 'rent', 'salary', 'maintenance', 'other'];
 const catColors: Record<string, string> = {
   utilities: 'bg-blue-500', supplies: 'bg-purple-500', rent: 'bg-amber-500',
   salary: 'bg-emerald-500', maintenance: 'bg-orange-500', other: 'bg-gray-400',
 };
 
-const defaultForm = () => ({
-  description: '',
-  category: 'utilities',
-  amount: '',
-  date: new Date().toISOString().split('T')[0],
-  employeeId: '',
-  fromDrawer: true,
-});
-
 export function AccountingView() {
-  const { expenses, currentUser, setExpenses, users } = usePOS();
-  const staff = users.filter(u => u.status === 'active' && u.role !== 'admin').sort((a, b) => a.name.localeCompare(b.name));
+  const { expenses, currentUser, setExpenses } = usePOS();
+  // Shifts live here as a tab for the back office (the cashier keeps their own Shift page).
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'shifts' ? 'shifts' : 'overview';
   // Revenue and expenses for the SAME chosen period (revenue used to be today's,
   // expenses all-time). Revenue comes from the database by date paid (0033).
   const p = usePeriod('month');
@@ -42,8 +37,6 @@ export function AccountingView() {
     return () => { cancelled = true; };
   }, [currentUser?.branchId, p.range]);
   const [showModal, setShowModal] = useState(false);
-  const [form, setForm] = useState(defaultForm());
-  const [saving, setSaving] = useState(false);
 
   // ── Load expenses from Supabase on mount ─────────────────────────────────
   useEffect(() => {
@@ -80,29 +73,6 @@ export function AccountingView() {
   const totalRevenue  = revenue;
   const netIncome     = totalRevenue - totalExpenses;
 
-  // ── Save new expense ──────────────────────────────────────────────────────
-  const handleSave = async () => {
-    const employee = form.category === 'salary' ? staff.find(u => u.id === form.employeeId) : undefined;
-    if (form.category === 'salary' && !employee) { toast.error('Choose the employee'); return; }
-    // A salary / advance needs no description: the employee's name says who it was for.
-    const description = form.description.trim() || (employee ? 'Salary / advance' : '');
-    if (!description || !form.amount) { toast.error('Fill in all fields'); return; }
-    const amount = parseFloat(form.amount);
-    if (isNaN(amount) || amount <= 0) { toast.error('Enter a valid amount'); return; }
-    setSaving(true);
-    const res = await addExpense({ category: form.category, description, amount, date: form.date, employee, fromDrawer: form.fromDrawer }, currentUser);
-    if (!res.success) {
-      toast.error('Failed to save expense');
-      setSaving(false);
-      return;
-    }
-    setExpenses(prev => [res.expense!, ...prev]);
-    toast.success('Expense added');
-    setShowModal(false);
-    setForm(defaultForm());
-    setSaving(false);
-  };
-
   // ── Export CSV: the period chosen at the top, bills fetched from the database ──
   const [exporting, setExporting] = useState(false);
   const exportCSV = async () => {
@@ -132,8 +102,17 @@ export function AccountingView() {
       <div className="p-4 sm:p-6 space-y-4 sm:space-y-6 max-w-5xl">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Accounting</h1>
-          <p className="text-gray-500 text-sm mt-0.5">Financial overview and expense tracking</p>
+          <p className="text-gray-500 text-sm mt-0.5">Financial overview, expenses and shifts</p>
         </div>
+        <Tabs value={tab} onValueChange={v => setParams(v === 'shifts' ? { tab: 'shifts' } : {}, { replace: true })}>
+        <TabsList>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="shifts">Shifts</TabsTrigger>
+        </TabsList>
+        <TabsContent value="shifts" className="mt-4">
+          <ShiftManagementView />
+        </TabsContent>
+        <TabsContent value="overview" className="mt-4 space-y-4 sm:space-y-6">
         <PeriodPicker p={p} />
 
         {/* Summary cards */}
@@ -161,7 +140,7 @@ export function AccountingView() {
             <div className="px-4 sm:px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold text-gray-900">Recent Expenses</h2>
               <button
-                onClick={() => { setForm(defaultForm()); setShowModal(true); }}
+                onClick={() => setShowModal(true)}
                 className="min-h-11 flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 bg-gray-900 text-white rounded-lg hover:bg-gray-800 transition-colors"
               >
                 <Plus className="size-3.5" /> Add
@@ -176,7 +155,7 @@ export function AccountingView() {
                     </p>
                     <div className="flex flex-wrap items-center gap-2 mt-0.5">
                       <span className={`inline-block size-2 rounded-full ${catColors[e.category] ?? 'bg-gray-400'}`} />
-                      <span className="text-xs text-gray-500 capitalize">{e.category}</span>
+                      <span className="text-xs text-gray-500">{categoryLabel(e.category)}</span>
                       <span className="text-xs text-gray-500">·</span>
                       <span className="text-xs text-gray-500">{formatDate(e.date)}</span>
                     </div>
@@ -196,7 +175,7 @@ export function AccountingView() {
               <h2 className="font-semibold text-gray-900">Expense Breakdown</h2>
             </div>
             <div className="p-4 sm:p-5 space-y-4">
-              {expenseCategories.map(cat => {
+              {EXPENSE_CATEGORIES.map(cat => {
                 const total = periodExpenses.filter(e => e.category === cat).reduce((s, e) => s + e.amount, 0);
                 const pct   = totalExpenses > 0 ? (total / totalExpenses) * 100 : 0;
                 return (
@@ -204,7 +183,7 @@ export function AccountingView() {
                     <div className="flex items-center justify-between gap-3 mb-1.5">
                       <div className="flex items-center gap-2">
                         <span className={`inline-block size-2.5 rounded-full ${catColors[cat]}`} />
-                        <span className="text-sm font-medium text-gray-700 capitalize">{cat}</span>
+                        <span className="text-sm font-medium text-gray-700">{categoryLabel(cat)}</span>
                       </div>
                       <span className="text-sm text-gray-500 whitespace-nowrap">{fmt(total)}</span>
                     </div>
@@ -231,6 +210,8 @@ export function AccountingView() {
             <span className="text-sm font-semibold text-gray-800">{exporting ? 'Preparing…' : 'Download CSV for the selected period'}</span>
           </button>
         </div>
+        </TabsContent>
+        </Tabs>
       </div>
 
       {/* ── Add Expense Modal ── */}
@@ -247,86 +228,13 @@ export function AccountingView() {
               </button>
             </div>
 
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Description *</label>
-                <input
-                  type="text"
-                  value={form.description}
-                  onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent"
-                  placeholder="e.g. Electricity bill"
-                  autoFocus
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Category *</label>
-                <select
-                  value={form.category}
-                  onChange={e => setForm(f => ({ ...f, category: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 bg-white"
-                >
-                  {expenseCategories.map(c => (
-                    <option key={c} value={c} className="capitalize">{c.charAt(0).toUpperCase() + c.slice(1)}</option>
-                  ))}
-                </select>
-              </div>
-              {form.category === 'salary' && (
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Employee *</label>
-                  <select
-                    value={form.employeeId}
-                    onChange={e => setForm(f => ({ ...f, employeeId: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 bg-white"
-                  >
-                    <option value="">Choose the employee…</option>
-                    {staff.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-                  </select>
-                </div>
-              )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Amount ({CURRENCY}) *</label>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min="0.01"
-                    step="0.01"
-                    value={form.amount}
-                    onChange={e => setForm(f => ({ ...f, amount: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
-                    placeholder="0.00"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Date *</label>
-                  <input
-                    type="date"
-                    value={form.date}
-                    onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
-                  />
-                </div>
-              </div>
-              <label className="flex items-center gap-2 min-h-11 text-sm text-gray-700">
-                <input type="checkbox" className="size-4 accent-gray-900" checked={form.fromDrawer}
-                  onChange={e => setForm(f => ({ ...f, fromDrawer: e.target.checked }))} />
-                Paid from the cash drawer (shown on the shift report)
-              </label>
-            </div>
-
-            <div className="flex gap-3 mt-6">
-              <button onClick={() => setShowModal(false)} className="flex-1 min-h-11 py-2.5 border border-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors">
-                Cancel
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="flex-1 min-h-11 py-2.5 bg-gray-900 text-white rounded-xl text-sm font-medium hover:bg-gray-800 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {saving ? 'Saving…' : 'Save Expense'}
-              </button>
-            </div>
+            <ExpenseForm
+              defaultCategory="utilities"
+              paidByOptions={['drawer', 'other']}
+              showDate
+              onCancel={() => setShowModal(false)}
+              onSaved={e => { setExpenses(prev => [e, ...prev]); toast.success('Expense added'); setShowModal(false); }}
+            />
           </div>
         </div>
       )}

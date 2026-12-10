@@ -174,7 +174,9 @@ describe("the security review's attacks", () => {
     await db.exec(`INSERT INTO storage.objects(bucket_id, name) VALUES ('pickup-receipts', 'someone-else.png')`);
     const listed = await as(db, 'anon', null, () => db.query<any>(`SELECT name FROM storage.objects WHERE bucket_id = 'pickup-receipts'`));
     expect(listed.rows).toEqual([]);
-    expect(await as(db, 'anon', null, () => fails(db, `INSERT INTO storage.objects(bucket_id, name) VALUES ('pickup-receipts', 'mine.png')`))).toBeNull();
+    // 0081: under an open pickup link's token
+    await db.exec(`INSERT INTO pickup_tokens(id, token, branch_id, status, active) VALUES ('pkr', '${'f'.repeat(64)}', 'A', 'new', true)`);
+    expect(await as(db, 'anon', null, () => fails(db, `INSERT INTO storage.objects(bucket_id, name) VALUES ('pickup-receipts', '${'f'.repeat(64)}/0123456789abcdef.png')`))).toBeNull();
   });
 
   it("storage: a branch can only upload its own payment QR and its own menu photos", async () => {

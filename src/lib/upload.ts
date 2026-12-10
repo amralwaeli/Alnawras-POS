@@ -10,7 +10,6 @@
 
 export const MB = 1024 * 1024;
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-export const RECEIPT_TYPES = [...IMAGE_TYPES, 'application/pdf'];
 
 /** Cryptographically-random lowercase hex string (default 16 bytes = 32 chars). */
 export function randomHex(bytes = 16): string {

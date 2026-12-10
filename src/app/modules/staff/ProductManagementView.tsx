@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Plus, Edit, Trash2, Upload, Download, Package, Tag, DollarSign, ChefHat, Printer } from 'lucide-react';
+import { Plus, Edit, Trash2, Upload, Download, Package, DollarSign, ChefHat, Printer } from 'lucide-react';
 import { fmt } from '../../../lib/currency';
 import { usePOS } from '../../context/POSContext';
 import { loadStations, Station } from '../../models/types';
@@ -7,12 +7,11 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Checkbox } from '../../components/ui/checkbox';
-import { Textarea } from '../../components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../../components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../../components/ui/alert-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { Badge } from '../../components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import { Link } from 'react-router';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
@@ -20,14 +19,13 @@ import { ProductImage } from '../../components/ProductImage';
 import { compressImage, blobToDataUrl } from '../../../lib/image';
 import { uploadProductImage } from '../../services/ProductImageService';
 import { friendlyError } from '../../../lib/errors';
+import { isLowStock } from '../../models/businessLogic';
 
+/** Menu → Products tab. */
 export function ProductManagementView() {
-  const { products, categories, currentUser, addProduct, updateProduct, deleteProduct, importProducts, addCategory, updateCategory, deleteCategory } = usePOS();
-  const [activeTab, setActiveTab] = useState('products');
+  const { products, categories, currentUser, addProduct, updateProduct, deleteProduct, importProducts } = usePOS();
   const [isProductDialogOpen, setIsProductDialogOpen] = useState(false);
-  const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<any>(null);
-  const [editingCategory, setEditingCategory] = useState<any>(null);
   const [importing, setImporting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -54,14 +52,6 @@ export function ProductManagementView() {
   const [imagePreview, setImagePreview] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
-
-  const [categoryFormData, setCategoryFormData] = useState({
-    name: '',
-    description: '',
-    color: '#3B82F6',
-    icon: '',
-    displayOrder: '0',
-  });
 
   const resetProductForm = () => {
     setProductFormData({
@@ -108,17 +98,6 @@ export function ProductManagementView() {
     setImageBlob(null);
     setImagePreview('');
     setProductFormData(prev => ({ ...prev, image: '' }));
-  };
-
-  const resetCategoryForm = () => {
-    setCategoryFormData({
-      name: '',
-      description: '',
-      color: '#3B82F6',
-      icon: '',
-      displayOrder: '0',
-    });
-    setEditingCategory(null);
   };
 
   const handleProductSubmit = async (e: React.FormEvent) => {
@@ -205,55 +184,6 @@ export function ProductManagementView() {
     }
   };
 
-  const handleCategorySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    // UI-level validation
-    if (!categoryFormData.name?.trim()) {
-      toast.error('Category name is required');
-      return;
-    }
-    const displayOrder = parseInt(categoryFormData.displayOrder);
-    if (isNaN(displayOrder)) {
-      toast.error('Please enter a valid display order');
-      return;
-    }
-
-    const categoryData = {
-      name: categoryFormData.name,
-      description: categoryFormData.description || undefined,
-      color: categoryFormData.color,
-      icon: categoryFormData.icon || undefined,
-      displayOrder: parseInt(categoryFormData.displayOrder),
-      isActive: true,
-      branchId: currentUser?.branchId || 'branch-1',
-    };
-
-    try {
-      if (editingCategory) {
-        const result = await updateCategory(editingCategory.id, categoryData);
-        if (result.success) {
-          toast.success('Category updated successfully');
-          setIsCategoryDialogOpen(false);
-          resetCategoryForm();
-        } else {
-          toast.error(friendlyError(result.error, 'Failed to update category'));
-        }
-      } else {
-        const result = await addCategory(categoryData);
-        if (result.success) {
-          toast.success('Category added successfully');
-          setIsCategoryDialogOpen(false);
-          resetCategoryForm();
-        } else {
-          toast.error(friendlyError(result.error, 'Failed to add category'));
-        }
-      }
-    } catch (error) {
-      toast.error('An error occurred');
-    }
-  };
-
   const handleEditProduct = (product: any) => {
     setEditingProduct(product);
     setProductFormData({
@@ -275,18 +205,6 @@ export function ProductManagementView() {
     setIsProductDialogOpen(true);
   };
 
-  const handleEditCategory = (category: any) => {
-    setEditingCategory(category);
-    setCategoryFormData({
-      name: category.name,
-      description: category.description || '',
-      color: category.color,
-      icon: category.icon || '',
-      displayOrder: category.displayOrder.toString(),
-    });
-    setIsCategoryDialogOpen(true);
-  };
-
   const handleDeleteProduct = async (productId: string) => {
     try {
       const result = await deleteProduct(productId);
@@ -294,19 +212,6 @@ export function ProductManagementView() {
         toast.success('Product deleted successfully');
       } else {
         toast.error(friendlyError(result.error, 'Failed to delete product'));
-      }
-    } catch (error) {
-      toast.error('An error occurred');
-    }
-  };
-
-  const handleDeleteCategory = async (categoryId: string) => {
-    try {
-      const result = await deleteCategory(categoryId);
-      if (result.success) {
-        toast.success('Category deleted successfully');
-      } else {
-        toast.error(friendlyError(result.error, 'Failed to delete category'));
       }
     } catch (error) {
       toast.error('An error occurred');
@@ -416,21 +321,12 @@ export function ProductManagementView() {
   };
 
   return (
-    <div className="p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold">Product Management</h1>
-          <p className="text-gray-600">Manage products and categories for your menu</p>
-        </div>
-      </div>
-
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="products">Products</TabsTrigger>
-          <TabsTrigger value="categories">Categories</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="products" className="space-y-6">
+    <div className="space-y-6">
+          {products.length > 0 && (() => {
+            const off = products.filter(p => (p.kitchenStatus || 'available') !== 'available').length;
+            return <p className="text-sm text-gray-500">{products.length} products · {products.length - off} available · <span className={off ? 'text-red-700 font-medium' : ''}>{off} not available</span>{off > 0 && ' (switch back on the Kitchen screen)'}</p>;
+          })()}
+      <div className="space-y-6">
           <input
             type="text"
             placeholder="Search products or categories..."
@@ -461,8 +357,8 @@ export function ProductManagementView() {
               />
             </div>
             {!categories.length && (
-              <p className="text-sm text-amber-600">
-                Create categories first before adding products
+              <p className="text-sm text-amber-700">
+                Create categories first before adding products: <Link to="/menu?tab=categories" className="underline font-medium">Categories &amp; order</Link>
               </p>
             )}
           </div>
@@ -495,9 +391,14 @@ export function ProductManagementView() {
                       <DollarSign className="size-4 text-gray-500" />
                       <span className="font-semibold whitespace-nowrap">{fmt(product.price)}</span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Package className="size-4 text-gray-500" />
                       <span>Stock: {product.stock}</span>
+                      {/* Availability is switched on the Kitchen screen; shown here so it's visible in one place. */}
+                      {(product.kitchenStatus || 'available') === 'available'
+                        ? <Badge className="bg-emerald-50 text-emerald-700 text-xs">Available</Badge>
+                        : <Badge className="bg-red-50 text-red-700 text-xs">Not Available</Badge>}
+                      {isLowStock(product) && <Badge className="bg-amber-100 text-amber-800 text-xs">Low stock</Badge>}
                     </div>
                     {product.sku && (
                       <div className="text-sm text-gray-600 break-words">SKU: {product.sku}</div>
@@ -563,83 +464,7 @@ export function ProductManagementView() {
               </Button>
             </div>
           )}
-        </TabsContent>
-
-        <TabsContent value="categories" className="space-y-6">
-          <div className="flex items-center justify-between">
-            <Button onClick={() => setIsCategoryDialogOpen(true)}>
-              <Plus className="size-4 mr-2" />
-              Add Category
-            </Button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {categories.map(category => (
-              <Card key={category.id}>
-                <CardHeader className="pb-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {category.icon && <span>{category.icon}</span>}
-                    <CardTitle className="text-lg truncate" dir="auto">{category.name}</CardTitle>
-                  </div>
-                  <div
-                    className="w-4 h-4 rounded-full"
-                    style={{ backgroundColor: category.color }}
-                  />
-                </CardHeader>
-                <CardContent>
-                  {category.description && (
-                    <p className="text-sm text-gray-600 mb-4 break-words" dir="auto">{category.description}</p>
-                  )}
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleEditCategory(category)}
-                      className="flex-1"
-                    >
-                      <Edit className="size-4 mr-1" />
-                      Edit
-                    </Button>
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" aria-label="Delete">
-                          <Trash2 className="size-4" />
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Delete Category</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            Are you sure you want to delete "{category.name}"? This will affect all products in this category.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => handleDeleteCategory(category.id)} className="bg-red-600 hover:bg-red-700">
-                            Delete
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-
-          {categories.length === 0 && (
-            <div className="text-center py-12">
-              <Tag className="size-12 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 mb-2">No categories found</h3>
-              <p className="text-gray-600 mb-4">Create categories to organize your products.</p>
-              <Button onClick={() => setIsCategoryDialogOpen(true)}>
-                <Plus className="size-4 mr-2" />
-                Add Category
-              </Button>
-            </div>
-          )}
-        </TabsContent>
-      </Tabs>
+      </div>
 
       {/* Product Dialog */}
       <Dialog open={isProductDialogOpen} onOpenChange={(open) => { if (open) setStations(loadStations()); setIsProductDialogOpen(open); }}>
@@ -822,71 +647,6 @@ export function ProductManagementView() {
         </DialogContent>
       </Dialog>
 
-      {/* Category Dialog */}
-      <Dialog open={isCategoryDialogOpen} onOpenChange={setIsCategoryDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{editingCategory ? 'Edit Category' : 'Add New Category'}</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleCategorySubmit} className="space-y-4">
-            <div>
-              <Label htmlFor="category-name">Category Name</Label>
-              <Input
-                id="category-name"
-                value={categoryFormData.name}
-                onChange={(e) => setCategoryFormData(prev => ({ ...prev, name: e.target.value }))}
-                required
-              />
-            </div>
-            <div>
-              <Label htmlFor="category-description">Description (Optional)</Label>
-              <Textarea
-                id="category-description"
-                value={categoryFormData.description}
-                onChange={(e) => setCategoryFormData(prev => ({ ...prev, description: e.target.value }))}
-                rows={3}
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="category-color">Color</Label>
-                <Input
-                  id="category-color"
-                  type="color"
-                  value={categoryFormData.color}
-                  onChange={(e) => setCategoryFormData(prev => ({ ...prev, color: e.target.value }))}
-                />
-              </div>
-              <div>
-                <Label htmlFor="category-order">Display Order</Label>
-                <Input
-                  id="category-order"
-                  type="number"
-                  value={categoryFormData.displayOrder}
-                  onChange={(e) => setCategoryFormData(prev => ({ ...prev, displayOrder: e.target.value }))}
-                />
-              </div>
-            </div>
-            <div>
-              <Label htmlFor="category-icon">Icon (Optional)</Label>
-              <Input
-                id="category-icon"
-                value={categoryFormData.icon}
-                onChange={(e) => setCategoryFormData(prev => ({ ...prev, icon: e.target.value }))}
-                placeholder="e.g., 🍽️, 🥗, 🍰"
-              />
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setIsCategoryDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit">
-                {editingCategory ? 'Update' : 'Add'} Category
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

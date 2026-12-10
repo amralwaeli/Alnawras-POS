@@ -1,6 +1,5 @@
 // StaffView is deprecated — replaced by /workforce/employees
 // Route /staff now redirects to /workforce/employees
-export { ProductManagementView } from './ProductManagementView';
-export { CategoryManagementView } from './CategoryManagementView';
-export { ModifierManagementView } from './ModifierManagementView';
+// Products, Manage Menu (categories) and Modifier Groups are tabs of the one Menu page.
+export { MenuView } from './MenuView';
 export { PrinterManagementView } from './PrinterManagementView';

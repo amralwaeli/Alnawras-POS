@@ -8,7 +8,6 @@
  */
 import { supabase } from '../../lib/supabase';
 import type { SubmitOrderItem } from './OrderController';
-import { completePickupToken } from '../services/PickupService';
 import { mapOrder } from '../models/mappers';
 import { Order, Result } from '../models/types';
 import { rpcChoices } from '../models/modifierLines';
@@ -65,26 +64,29 @@ export class PickupController {
     return { success: true, data: { id: data.order_id } };
   }
 
-  /** Staff approves an online payment after checking the receipt. */
+  /** Staff approves an online payment after checking the receipt. approve_pickup_payment
+   *  (migration 0081) records the approved total and the audit row. */
   static async approvePayment(orderId: string, actor: AuditActor): Promise<Result<void>> {
     try {
-      const { error } = await supabase.from('orders')
-        .update({ payment_status: 'paid' }).eq('id', orderId);
+      const { error } = await supabase.rpc('approve_pickup_payment', {
+        p_order_id: orderId, p_branch_id: actor.branchId ?? null,
+        p_actor_id: actor.id ?? null, p_actor_name: actor.name ?? null,
+      });
       if (error) throw error;
-      await audit('pickup.payment_approved', 'order', orderId, actor);
       return { success: true, data: undefined };
     } catch (err: any) {
       return { success: false, error: err.message };
     }
   }
 
-  /** Staff rejects an online payment (bad/illegible receipt). */
+  /** Staff rejects an online payment (bad/illegible receipt), through reject_pickup_payment (0081). */
   static async rejectPayment(orderId: string, actor: AuditActor, reason?: string): Promise<Result<void>> {
     try {
-      const { error } = await supabase.from('orders')
-        .update({ payment_status: 'rejected' }).eq('id', orderId);
+      const { error } = await supabase.rpc('reject_pickup_payment', {
+        p_order_id: orderId, p_branch_id: actor.branchId ?? null,
+        p_actor_id: actor.id ?? null, p_actor_name: actor.name ?? null, p_reason: reason || null,
+      });
       if (error) throw error;
-      await audit('pickup.payment_rejected', 'order', orderId, actor, { reason: reason || null });
       return { success: true, data: undefined };
     } catch (err: any) {
       return { success: false, error: err.message };
@@ -135,14 +137,21 @@ export class PickupController {
     }
   }
 
-  /** Customer collected the order: mark picked, complete it, invalidate the link. */
+  /** The new bill total ("RM 31.80") when Mark Picked was refused because the bill changed
+   *  after approval (pay_order 0079 answers 'bill_changed: … (now RM 31.80) …'), else null. */
+  static billChangedTotal(error?: string): string | null {
+    return /^bill_changed:.*\(now ([^)]+)\)/.exec(error ?? '')?.[1] ?? null;
+  }
+
+  /** Customer collected a paid order. pickup_mark_picked (migration 0081) refuses an
+   *  unconfirmed payment, records the payment with tax and closes the link. */
   static async markPicked(orderId: string, actor: AuditActor): Promise<Result<void>> {
     try {
-      const { error } = await supabase.from('orders')
-        .update({ pickup_status: 'picked', status: 'completed', completed_at: new Date().toISOString() })
-        .eq('id', orderId);
+      const { error } = await supabase.rpc('pickup_mark_picked', {
+        p_order_id: orderId, p_branch_id: actor.branchId ?? null,
+        p_cashier_id: actor.id ?? null, p_cashier_name: actor.name ?? null,
+      });
       if (error) throw error;
-      await completePickupToken(orderId);
       await audit('pickup.picked', 'order', orderId, actor);
       return { success: true, data: undefined };
     } catch (err: any) {

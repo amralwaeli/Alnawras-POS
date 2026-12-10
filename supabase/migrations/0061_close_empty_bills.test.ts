@@ -29,7 +29,7 @@ beforeAll(async () => {
       VALUES ('t1', 1, 4, 'A', 'occupied', 'o1', true, true), ('t2', 2, 4, 'A', 'occupied', 'o2', false, false),
              ('t3', 3, 4, 'A', 'occupied', 'o3', false, false), ('t16', 16, 4, 'A', 'occupied', 'old', false, false),
              ('t17', 17, 4, 'A', 'occupied', 'fresh', false, false), ('t18', 18, 4, 'A', 'occupied', 'live', false, false),
-             ('t19', 19, 4, 'A', 'occupied', 'live19', false, false);
+             ('t19', 19, 4, 'A', 'occupied', 'live19', false, false), ('t20', 20, 4, 'A', 'available', NULL, false, false);
     INSERT INTO orders(id, table_id, table_number, status, order_type, branch_id, subtotal, total, created_at)
       VALUES ('o1', 't1', 1, 'open', 'dine-in', 'A', 10, 10, now()),
              ('o2', 't2', 2, 'open', 'dine-in', 'A', 20, 20, now()),
@@ -37,7 +37,8 @@ beforeAll(async () => {
              ('old', 't16', 16, 'open', 'dine-in', 'A', 0, 0, now() - interval '1 hour'),
              ('fresh', 't17', 17, 'open', 'dine-in', 'A', 0, 0, now()),
              ('live', 't18', 18, 'open', 'dine-in', 'A', 10, 10, now() - interval '1 hour'),
-             ('ghost', 't19', 19, 'open', 'dine-in', 'A', 0, 0, now() - interval '1 hour'),
+             -- no table points at it (a second open bill on t19 itself is refused since 0080)
+             ('ghost', 't20', 20, 'open', 'dine-in', 'A', 0, 0, now() - interval '1 hour'),
              ('live19', 't19', 19, 'open', 'dine-in', 'A', 10, 10, now());
     INSERT INTO orders(id, table_number, status, order_type, branch_id, subtotal, total, payment_status)
       VALUES ('pk', 0, 'open', 'pickup', 'A', 10, 10, 'paid'), ('pv', 0, 'open', 'pickup', 'A', 10, 10, 'pending_verification'),
@@ -110,7 +111,7 @@ describe('0061 close empty bills', () => {
     expect(await table('t17')).toEqual({ status: 'occupied', current_order_id: 'fresh' });
     expect(await status('live')).toBe('open');
     expect(await status('o3')).toBe('open');
-    // ghost: its table now points at another live bill, so it is left alone and that party stays open
+    // ghost: no table points at it, so it is left alone; t19's live bill keeps its table and party
     expect(await status('ghost')).toBe('open');
     expect(await table('t19')).toEqual({ status: 'occupied', current_order_id: 'live19' });
     expect(await one(db, `SELECT status FROM order_groups WHERE id = 'g19'`)).toBe('active');

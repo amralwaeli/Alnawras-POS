@@ -52,6 +52,7 @@ const answer = (v: any) => Promise.resolve(v);
 const serve = () => rpc.mockImplementation((fn: string, args: any) =>
   fn === 'server_time_ms' ? answer({ data: Date.now() + serverAhead, error: null })
   : fn === 'submit_order_items' ? submit(args)
+  : fn === 'open_table_bill' ? answer({ data: args.p_order_id, error: null })
   : answer({ data: '0042', error: null }));
 
 beforeEach(async () => {
@@ -208,7 +209,7 @@ describe('send with no answer by the cutoff', () => {
     expect(sends()[1].p_items.every((i: any) => i.printed)).toBe(true);
   });
 
-  it('a bill created in time whose items were cut off is queued with its row: the replay marks the table, the ticket has the number', async () => {
+  it('a bill created in time whose items were cut off is queued with its row: the replay opens the same bill, the ticket has the number', async () => {
     let fetches = 0;
     submit = args => args.p_deadline_ms ? { then: () => { fetches++; return new Promise(() => {}); } } : answer({ data: [], error: null });
     const res = order({ existingOrderId: null, orderType: 'takeaway', table: null, customerName: 'Sara' });
@@ -226,7 +227,35 @@ describe('send with no answer by the cutoff', () => {
     await vi.advanceTimersByTimeAsync(SEND_CUTOFF_MS);
     await dine;
     await flush();
-    expect(db.filter(d => d[0] === 'update')).toEqual([['update', 'tables', { status: 'occupied', current_order_id: (await dine).data!.id }, 't7']]);
+    // The server marks the table when it opens the bill (0080): no separate update; the replay gets the same bill.
+    const opens = rpc.mock.calls.filter(c => c[0] === 'open_table_bill').map(c => c[1]);
+    expect(opens).toHaveLength(2);
+    expect(opens[0]).toEqual({ p_branch_id: 'b1', p_table_id: 't7', p_order_id: (await dine).data!.id, p_waiters: [] });
+    expect(opens[1]).toEqual(opens[0]);
+    expect(db).toEqual([]);
+  });
+
+  it('a first send onto a table another device just opened goes on that bill, and a refused one does not drop it', async () => {
+    rpc.mockImplementation((fn: string, args: any) => fn === 'open_table_bill' ? answer({ data: 'order-other', error: null })
+      : fn === 'submit_order_items' ? answer({ data: [], error: null }) : answer({ data: Date.now(), error: null }));
+    savedBill = async () => ({ data: null });
+    const out = await order({ existingOrderId: null, table: { id: 't8', number: 8 } });
+    expect(out.data!.id).toBe('order-other');
+    expect(sends()[0].p_order_id).toBe('order-other');
+    expect(db).toEqual([]);                                     // no insert, no table update from the device
+
+    rpc.mockImplementation((fn: string) => fn === 'open_table_bill' ? answer({ data: 'order-other', error: null })
+      : fn === 'submit_order_items' ? answer({ data: null, error: { message: 'Fish is not available right now' } }) : answer({ data: null, error: null }));
+    expect((await order({ existingOrderId: null, table: { id: 't8', number: 8 } })).success).toBe(false);
+    expect(rpc.mock.calls.some(c => c[0] === 'drop_empty_bill')).toBe(false);
+  });
+
+  it('a refused first send drops the bill it opened through drop_empty_bill, never a raw delete', async () => {
+    rpc.mockImplementation((fn: string, args: any) => fn === 'open_table_bill' ? answer({ data: args.p_order_id, error: null })
+      : fn === 'submit_order_items' ? answer({ data: null, error: { message: 'Fish is not available right now' } }) : answer({ data: null, error: null }));
+    expect((await order({ existingOrderId: null, table: { id: 't9', number: 9 } })).success).toBe(false);
+    const opened = rpc.mock.calls.find(c => c[0] === 'open_table_bill')![1].p_order_id;
+    expect(rpc.mock.calls.find(c => c[0] === 'drop_empty_bill')![1]).toEqual({ p_branch_id: 'b1', p_order_id: opened });
   });
 });
 

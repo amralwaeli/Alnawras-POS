@@ -9,7 +9,7 @@ import { afterCancelQty, splitLineQty } from '../../../lib/money';
 import { toast } from 'sonner';
 import { ROLE_PERMISSIONS, permissionsFor, canCashierAddItems } from '../../models/types';
 import { PaymentModal } from '../shared/PaymentModal';
-import { PickupController } from '../../controllers/PickupController';
+import { PickupPanel } from './PickupPanel';
 import { TableController } from '../../controllers/TableController';
 import { friendlyError } from '../../../lib/errors';
 import { OrderController } from '../../controllers/OrderController';
@@ -343,8 +343,6 @@ export function TablesView() {
   const navigate = useNavigate();
 
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
-  const [pickupBusy, setPickupBusy] = useState<string | null>(null);
-  const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [movingTable, setMovingTable] = useState<{ orderId: string; fromTableId: string; fromNumber: number } | null>(null);
   const [cancellingOrder, setCancellingOrder] = useState<any>(null);
   const [mergingFrom, setMergingFrom] = useState<string | null>(null);
@@ -389,20 +387,6 @@ export function TablesView() {
     }
   };
 
-  // Run a pickup action then optimistically update local state (realtime reconciles).
-  const runPickup = async (
-    id: string,
-    fn: () => Promise<{ success: boolean; error?: string }>,
-    okMsg: string,
-    apply: (orders: any[]) => any[],
-  ) => {
-    setPickupBusy(id);
-    const res = await fn();
-    setPickupBusy(null);
-    if (res.success) { toast.success(okMsg); setOrders(prev => apply(prev)); }
-    else toast.error(friendlyError(res.error, 'Action failed'));
-  };
-
   const handlePaid = async (orderId: string, _billNo: string, _summary: string) => {
     // 1. Update local state
     setOrders(prev => prev.filter(o => o.id !== orderId));
@@ -423,6 +407,8 @@ export function TablesView() {
   // (admin on the website and managers were locked out of takeaway/pickup).
   const canPay = permissionsFor(currentUser)?.canProcessPayments;
   const canCancelItems = permissionsFor(currentUser)?.canVoidSentItems;
+  // Pickups are managed here by payers and by the roles that used to reach the Pickup board (super waiter, supervisor).
+  const canManagePickups = !!canPay || ['swaiter', 'supervisor'].includes(currentUser.role);
   // Waiters add items; so does anyone given Cashier Adding, without switching role (admin has View Menu).
   const canAddItems = ['waiter', 'swaiter'].includes(currentUser.role) || (canCashierAddItems(currentUser) && currentUser.role !== 'admin');
 
@@ -800,81 +786,10 @@ export function TablesView() {
           </div>
         )}
 
-        {/* Pickup Orders — full inline management for the Cashier */}
-        {canPay && pickupOrders.length > 0 && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <Package className="size-5 text-orange-600" />
-              <h2 className="text-xl font-bold text-gray-900">Pickup Orders</h2>
-              <span className="bg-orange-100 text-orange-700 px-2 py-1 rounded-full text-xs font-bold">{pickupOrders.length}</span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
-              {pickupOrders.map((order: any) => {
-                const { total } = calcOrderTotals(order);
-                const actor = { id: currentUser?.id, name: currentUser?.name, branchId: currentUser?.branchId };
-                const isOnline = order.pickupPayType === 'online';
-                const pending = isOnline && order.paymentStatus === 'pending_verification';
-                const paid = order.paymentStatus === 'paid';
-                const canAdvance = !isOnline || paid;
-                const busy = pickupBusy === order.id;
-                const methodLabel = order.pickupMethod === 'grab' ? 'Grab Express' : order.pickupMethod === 'lalamove' ? 'Lalamove' : 'Self Pickup';
-                return (
-                  <div key={order.id} className="rounded-2xl border-2 border-orange-200 bg-orange-50 p-3 sm:p-4 min-w-0 shadow-sm flex flex-col">
-                    <div className="flex items-start justify-between mb-2">
-                      <div className="size-10 bg-orange-200 rounded-xl flex items-center justify-center"><Package className="size-5 text-orange-700" /></div>
-                      <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${order.pickupStatus === 'ready' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}`}>{(order.pickupStatus ?? 'preparing').toUpperCase()}</span>
-                    </div>
-                    <p className="font-bold text-gray-900 text-base truncate" dir="auto">{order.customerName || 'Customer'}</p>
-                    <p className="text-xs text-gray-500 mb-2 flex items-center gap-1 min-w-0 break-all"><Clock className="size-3 shrink-0" /> #{order.billNumber ?? '—'} · {order.customerPhone}</p>
-                    <div className="bg-white/80 rounded-xl p-2.5 space-y-1.5 border border-black/5 mb-2">
-                      <div className="flex justify-between text-xs"><span className="text-gray-500">Items</span><span className="font-medium">{order.items?.length ?? 0}</span></div>
-                      <div className="flex justify-between text-xs"><span className="text-gray-500 flex items-center gap-1"><DollarSign className="size-3" />Total</span><span className="font-bold text-gray-900 whitespace-nowrap">{fmt(total)}</span></div>
-                      <div className="flex justify-between text-xs"><span className="text-gray-500">Method</span><span className="font-medium text-right">{methodLabel}</span></div>
-                      <div className="flex justify-between text-xs"><span className="text-gray-500">Payment</span>
-                        <span className="font-bold">{isOnline ? (order.paymentStatus === 'paid' ? 'Online · Paid' : order.paymentStatus === 'rejected' ? 'Online · Rejected' : 'Online · Verify') : 'Cash'}</span>
-                      </div>
-                    </div>
-
-                    {/* Online payment verification */}
-                    {pending && (
-                      <div className="space-y-1.5 mb-2">
-                        {order.paymentReceiptUrl && (
-                          <button onClick={() => setReceiptUrl(order.paymentReceiptUrl)} className="w-full min-h-11 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-xs font-bold">View Receipt</button>
-                        )}
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <button disabled={busy} onClick={() => runPickup(order.id, () => PickupController.approvePayment(order.id, actor), 'Payment approved', prev => prev.map(o => o.id === order.id ? { ...o, paymentStatus: 'paid' } : o))} className="min-h-11 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold disabled:opacity-50">Approve</button>
-                          <button disabled={busy} onClick={() => confirm('Reject this payment? The order stays open until you cancel it.') && runPickup(order.id, () => PickupController.rejectPayment(order.id, actor), 'Payment rejected', prev => prev.map(o => o.id === order.id ? { ...o, paymentStatus: 'rejected' } : o))} className="min-h-11 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold disabled:opacity-50">Reject</button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Status / collection actions */}
-                    <div className="mt-auto space-y-1.5">
-                      {order.paymentStatus === 'rejected' && (
-                        <button disabled={busy} onClick={() => confirm('Cancel this pickup order? It is removed from the kitchen and the customer link stops working.') && runPickup(order.id, () => PickupController.cancelOrder(order.id, actor), 'Order cancelled', prev => prev.filter(o => o.id !== order.id))} className="w-full min-h-11 py-2 bg-red-600 text-white rounded-xl text-xs font-semibold disabled:opacity-50">Cancel order</button>
-                      )}
-                      {canAdvance && order.pickupStatus !== 'ready' && (
-                        <button disabled={busy} onClick={() => runPickup(order.id, () => PickupController.setPickupStatus(order.id, 'ready', actor), 'Marked Ready', prev => prev.map(o => o.id === order.id ? { ...o, pickupStatus: 'ready' } : o))} className="w-full min-h-11 py-2 bg-emerald-700 text-white rounded-xl text-xs font-semibold disabled:opacity-50">Mark Ready</button>
-                      )}
-                      {canAdvance && order.pickupStatus === 'ready' && !isOnline && (
-                        <button onClick={() => setSelectedOrder({ ...order, tableId: null, tableNumber: 'Pickup' })} className="w-full min-h-11 py-2 bg-orange-700 text-white rounded-xl text-xs font-semibold">Collect Cash</button>
-                      )}
-                      {canAdvance && order.pickupStatus === 'ready' && isOnline && (
-                        <button disabled={busy} onClick={() => runPickup(order.id, () => PickupController.markPicked(order.id, actor), 'Order collected', prev => prev.filter(o => o.id !== order.id))} className="w-full min-h-11 py-2 bg-gray-900 text-white rounded-xl text-xs font-semibold disabled:opacity-50">Mark Picked</button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Pickup receipt viewer */}
-        {receiptUrl && (
-          <div className="fixed inset-0 z-[120] bg-black/80 flex items-center justify-center p-4" onClick={() => setReceiptUrl(null)}>
-            <img src={receiptUrl} alt="Payment receipt" className="max-h-[90dvh] max-w-full rounded-xl shadow-2xl" onClick={e => e.stopPropagation()} />
-          </div>
+        {/* Pickup orders live here (the old Pickup board redirects to Tables). */}
+        {canManagePickups && pickupOrders.length > 0 && (
+          <PickupPanel orders={pickupOrders} total={o => calcOrderTotals(o).total} canPay={!!canPay}
+            onCollectCash={order => setSelectedOrder({ ...order, tableId: null, tableNumber: 'Pickup' })} />
         )}
 
         {/* Table Grid */}

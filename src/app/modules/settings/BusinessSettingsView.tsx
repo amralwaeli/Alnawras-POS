@@ -9,12 +9,14 @@ import { friendlyError } from '../../../lib/errors';
 import { compressImage } from '../../../lib/image';
 import { uploadProductImage } from '../../services/ProductImageService';
 import { ReceiptFormatSection } from './ReceiptFormatSection';
+import { LoyaltySettingsSection } from './LoyaltySettingsSection';
+import { PickupQrSection } from './PickupQrSection';
 
 const uid = () => `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
 export function BusinessSettingsView() {
   const { currentUser } = usePOS();
-  const { reloadSettings } = useBranch();
+  const { reloadSettings, hasFeature } = useBranch();
   const [s, setS] = useState<BranchSettings>(DEFAULT_BRANCH_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -79,7 +81,7 @@ export function BusinessSettingsView() {
       <div className="p-4 sm:p-6 max-w-2xl lg:max-w-5xl space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Business Settings</h1>
-          <p className="text-gray-500 text-sm mt-0.5">Restaurant details, tax, the printed receipt and quick-discount buttons.</p>
+          <p className="text-gray-500 text-sm mt-0.5">Restaurant details, tax, the printed receipt, quick-discount buttons and loyalty.</p>
         </div>
 
         {/* ── Restaurant (name / currency / WhatsApp / invoice payee) ── */}
@@ -222,6 +224,14 @@ export function BusinessSettingsView() {
             ))}
           </div>
         </div>
+
+        {/* Same gate as the Loyalty page: admin only, loyalty module on. */}
+        {currentUser.role === 'admin' && hasFeature('loyalty') && (
+          <LoyaltySettingsSection value={s.loyalty} onChange={l => set('loyalty', l)} />
+        )}
+
+        {/* Was on the Pickup board, admin only. */}
+        {currentUser.role === 'admin' && hasFeature('pickup') && <PickupQrSection branchId={currentUser.branchId} />}
 
         <div className="flex justify-end">
           <button onClick={save} disabled={saving}

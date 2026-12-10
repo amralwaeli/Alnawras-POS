@@ -14,6 +14,7 @@ import { friendlyError } from '../../../lib/errors';
 import { MenuLayoutEditor } from './MenuLayoutEditor';
 import { fmt } from '../../../lib/currency';
 
+/** Menu → Categories & order tab: the one place to add, edit, order and fill categories. */
 export function CategoryManagementView() {
   const { categories, products, addCategory, updateCategory, deleteCategory, updateProduct } = usePOS();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -248,11 +249,10 @@ export function CategoryManagementView() {
   };
 
   return (
-    <div className="p-4 sm:p-6 space-y-6">
+    <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Manage Menu</h1>
-          <p className="text-gray-600">Reorder waiter tabs by drag and drop and control which products appear in each tab.</p>
+          <p className="text-gray-600">Add and edit categories, reorder the waiter tabs by drag and drop, and choose which products appear in each tab.</p>
         </div>
         <Dialog
           open={isDialogOpen}

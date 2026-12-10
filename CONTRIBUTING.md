@@ -10,8 +10,8 @@ without touching anyone else's code.
 | Dashboard | `src/app/modules/dashboard/` | — |
 | Tables & Payment | `src/app/modules/tables/` | — |
 | Kitchen Display | `src/app/modules/kitchen/` | — |
-| Inventory | `src/app/modules/inventory/` | — |
-| Staff / Users | `src/app/modules/staff/` | — |
+| Menu (products, categories, modifiers), Printers | `src/app/modules/staff/` | — |
+| Quotes & Invoices | `src/app/modules/documents/` | — |
 | HR & Attendance | `src/app/modules/hr/` | — |
 | Reports | `src/app/modules/reports/` | — |
 | Accounting | `src/app/modules/accounting/` | — |
@@ -61,13 +61,13 @@ src/
 │   │   │   ├── TablesView.tsx
 │   │   │   ├── TableManagementView.tsx
 │   │   │   ├── TableOrderingView.tsx
-│   │   │   ├── TableQRView.tsx
+│   │   │   ├── TableQR.tsx
 │   │   │   ├── TableRedirectView.tsx
 │   │   │   └── index.ts
 │   │   ├── kitchen/
 │   │   │   ├── KitchenView.tsx
 │   │   │   └── index.ts
-│   │   ├── inventory/ ...
+│   │   ├── documents/ ...   ← Quotes & Invoices
 │   │   ├── staff/ ...
 │   │   ├── hr/ ...
 │   │   ├── reports/ ...

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Printer, Wifi, Usb, ChefHat, CheckCircle2, XCircle, Pencil, Search, Loader2 } from 'lucide-react';
+import { Plus, Edit, Trash2, Printer, Wifi, Usb, ChefHat, CheckCircle2, XCircle, Pencil, Search, Loader2, Monitor } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -14,6 +14,7 @@ import { isNativeApp } from '../../../lib/platform';
 import { isPrintStation, setPrintStation } from '../../services/PrintStation';
 import { PrinterController, cachedPrinters } from '../../controllers/PrinterController';
 import { friendlyError } from '../../../lib/errors';
+import { DeviceService, DeviceStation } from '../../services/DeviceService';
 import { loadStations, saveStations } from '../../models/types';
 import type { Printer as PrinterType, Station } from '../../models/types';
 
@@ -25,6 +26,58 @@ function stationBadgeStyle(color: string) {
     color,
     border: `1px solid ${color}55`,
   };
+}
+
+// ── Device Station Binding (which logins this device allows; admin/manager only) ──
+
+function DeviceStationBinding() {
+  const currentStation = DeviceService.getStationType();
+
+  const handleStationChange = (val: string) => {
+    DeviceService.setStationType(val as DeviceStation);
+    toast.success(`Device station updated to ${val.toUpperCase()}`);
+    // Force reload to apply new login restrictions
+    setTimeout(() => window.location.reload(), 1000);
+  };
+
+  return (
+    <div className="bg-blue-50 border border-blue-100 rounded-2xl p-4 sm:p-6">
+      <div className="flex items-center gap-3 mb-4">
+        <div className="p-2 bg-blue-600 text-white rounded-xl">
+          <Monitor className="size-5" />
+        </div>
+        <div>
+          <h2 className="text-lg font-bold text-blue-900">Device Station Binding</h2>
+          <p className="text-sm text-blue-700">Set the role for this specific hardware device.</p>
+        </div>
+      </div>
+      
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-blue-900">Current Station: <span className="uppercase text-blue-600">{currentStation}</span></p>
+          <p className="text-xs text-blue-600/80">
+            {currentStation === 'waiter' ? 'This device only allows Waiter logins.' : 
+             currentStation === 'cashier' ? 'This device only allows Cashier/Admin logins.' : 
+             'This device is currently unrestricted.'}
+          </p>
+        </div>
+        
+        <div className="flex gap-2">
+          <Select value={currentStation} onValueChange={handleStationChange}>
+            <SelectTrigger className="bg-white border-blue-200">
+              <SelectValue placeholder="Assign station role..." />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="unassigned">Unassigned (Unrestricted)</SelectItem>
+              <SelectItem value="waiter">Waiter Tablet (Dining Area)</SelectItem>
+              <SelectItem value="cashier">Cashier Station (Counter)</SelectItem>
+              <SelectItem value="admin">Admin Terminal (Full Access)</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // ── Station Dialog ────────────────────────────────────────────────────────────
@@ -415,9 +468,12 @@ export function PrinterManagementView() {
   return (
     <div className="p-4 sm:p-6 space-y-8">
       <div>
-        <h1 className="text-2xl font-bold">Printers</h1>
-        <p className="text-gray-600">Manage preparation stations and assign printers to them</p>
+        <h1 className="text-2xl font-bold">Printers &amp; Devices</h1>
+        <p className="text-gray-600">Manage preparation stations, assign printers to them, and set what this device is for</p>
       </div>
+
+      {/* Was on Manage Tables (admin/manager only); the page itself is open to cashiers too. */}
+      {(currentUser?.role === 'admin' || currentUser?.role === 'manager') && <DeviceStationBinding />}
 
       {/* The one device on the printers' network prints every order, from phones on any internet. */}
       {isNativeApp() && (

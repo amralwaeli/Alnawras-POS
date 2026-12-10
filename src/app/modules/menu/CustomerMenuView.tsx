@@ -82,13 +82,13 @@ function SwaiterOptions({ compact = false, user }: { compact?: boolean; user?: a
             <button onClick={handleCreatePickup} className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-gray-700 hover:bg-orange-50 text-left">
               <Package className="size-4 text-orange-500 shrink-0" /> Create Pickup Link
             </button>
-            <button onClick={() => { setOpen(false); navigate('/pickup-orders'); }} className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-gray-700 hover:bg-orange-50 border-t border-gray-50 text-left">
-              <Package className="size-4 text-orange-500 shrink-0" /> Pickup Orders Board
+            <button onClick={() => { setOpen(false); navigate('/tables'); }} className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-gray-700 hover:bg-orange-50 border-t border-gray-50 text-left">
+              <Package className="size-4 text-orange-500 shrink-0" /> Pickup Orders (on Tables)
             </button>
-            <button onClick={() => { setOpen(false); navigate('/invoices'); }} className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-gray-700 hover:bg-orange-50 border-t border-gray-50 text-left">
+            <button onClick={() => { setOpen(false); navigate('/quotes-invoices?kind=invoice'); }} className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-gray-700 hover:bg-orange-50 border-t border-gray-50 text-left">
               <Receipt className="size-4 text-orange-500 shrink-0" /> Invoice
             </button>
-            <button onClick={() => { setOpen(false); navigate('/quotations'); }} className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-gray-700 hover:bg-orange-50 border-t border-gray-50 text-left">
+            <button onClick={() => { setOpen(false); navigate('/quotes-invoices?kind=quotation'); }} className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-gray-700 hover:bg-orange-50 border-t border-gray-50 text-left">
               <FileText className="size-4 text-orange-500 shrink-0" /> Quotation
             </button>
           </div>

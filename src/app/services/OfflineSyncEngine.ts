@@ -11,6 +11,8 @@
  * A bill STARTED offline travels with its order row (newOrder): the replay
  * creates the bill first, then sends its items. Each line carries the device's
  * own id (client_id), so replaying an entry twice never adds a line twice.
+ * A dine-in bill is opened by open_table_bill (0080): if the table got an open
+ * bill meanwhile, the replay (and later entries for that bill) go on that bill.
  */
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
@@ -26,7 +28,8 @@ interface QueuedItems {
   addedByName: string;
   items: { product_id: string; quantity: number; notes: string | null; option_ids: string[]; follow_ups?: { option_id: string; parent_id?: string }[]; option_notes?: Record<string, string>; takeaway?: boolean; client_id?: string; printed?: boolean }[];
   /** The bill this send started (offline, or online and then cut off): the replay creates it if needed
-   *  (23505 if it exists), marks its table, and deletes it if it is refused and the bill has no items. */
+   *  (dine-in: open_table_bill, which may join the table's open bill; else an insert, 23505 if it exists),
+   *  and deletes it if it is refused and the bill has no items. */
   newOrder?: Record<string, any>;
   /** client_id -> "2 x Fish", for the alert when the server refuses lines the kitchen already printed. */
   labels?: Record<string, string>;
@@ -35,6 +38,10 @@ interface QueuedItems {
 }
 
 const QUEUE_KEY = 'alnawras_offline_queue';
+// This device's id of a queued bill -> the table's open bill the replay joined instead (0080), for its later entries.
+const JOINED_KEY = 'alnawras_offline_joined';
+const readJoined = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(JOINED_KEY) || '{}') ?? {}; } catch { return {}; } };
+const writeJoined = (j: Record<string, string>) => { try { localStorage.setItem(JOINED_KEY, JSON.stringify(j)); } catch { /* storage full */ } };
 let syncing = false;
 let syncAgain = false;
 // Bills whose lines this device is printing right now: their replay waits for the printed marks.
@@ -171,8 +178,20 @@ export class OfflineSyncEngine {
       // Keep queue order per bill: later items must not race ahead of the entry that creates their bill.
       // A bill this device is still printing waits too, so its replay carries the printed marks.
       if (printing.has(item.orderId) || remaining.some(r => r.orderId === item.orderId)) { remaining.push(item); continue; }
+      let billId = readJoined()[item.orderId] ?? item.orderId;
       try {
-        if (item.newOrder) {
+        if (item.newOrder?.order_type === 'dine-in' && item.newOrder.table_id) {
+          // Same bill if it exists (an earlier attempt), else the table's open bill, else this one (0080).
+          const { data, error } = await supabase.rpc('open_table_bill', {
+            p_branch_id: item.branchId, p_table_id: item.newOrder.table_id, p_order_id: item.orderId,
+            p_waiters: item.newOrder.waiters ?? [],
+          });
+          if (error) throw error;
+          billId = data as string;
+          // Always as the server says now: a joined bill paid before a retry leaves this one created instead.
+          const { [item.orderId]: _old, ...others } = readJoined();
+          writeJoined(billId !== item.orderId ? { ...others, [item.orderId]: billId } : others);
+        } else if (item.newOrder) {
           if (item.newOrder.order_type !== 'dine-in' && !item.newOrder.bill_number) {
             const { data, error } = await supabase.rpc('next_bill_number', {
               p_branch_id: item.branchId, p_order_type: item.newOrder.order_type,
@@ -186,26 +205,20 @@ export class OfflineSyncEngine {
           if (error && error.code !== '23505') throw error;
         }
         const { error } = await supabase.rpc('submit_order_items', {
-          p_order_id: item.orderId, p_branch_id: item.branchId,
+          p_order_id: billId, p_branch_id: item.branchId,
           p_added_by: item.addedBy, p_added_by_name: item.addedByName, p_items: item.items,
         });
         if (error) throw error;
-        if (item.newOrder?.table_id) {
-          const { error: tableErr } = await supabase.from('tables')
-            .update({ status: 'occupied', current_order_id: item.orderId })
-            .eq('id', item.newOrder.table_id);
-          // Retry the (idempotent) entry if the network dropped; other errors are ignored as online.
-          if (tableErr && isNetworkError(tableErr)) throw tableErr;
-        }
         toast.success(item.direct ? 'Saved to the bill' : 'Items sent while offline have now reached the kitchen and the bill.',
           item.direct ? { id: `direct-${item.orderId}` } : undefined);
-        replayed.get(item.id)?.(item);
+        replayed.get(item.id)?.({ ...item, orderId: billId });
         replayed.delete(item.id);
       } catch (err: any) {
         if (isNetworkError(err)) { remaining.push(item); continue; }
         // A bill this send started is deleted if it has no items, as the online path does (also one
         // created online before the cutoff, or by a late insert that landed).
-        if (item.newOrder) await dropIfEmpty(item.branchId, item.orderId);
+        // Not a bill another device opened at the table, which this replay only joined.
+        if (item.newOrder && billId === item.orderId) await dropIfEmpty(item.branchId, item.orderId);
         const cooked = item.items.filter(i => i.printed);
         if (cooked.length) {
           // The kitchen has the tickets and may be cooking: this must not vanish like a toast.
@@ -224,7 +237,11 @@ export class OfflineSyncEngine {
     // Written against the queue as it is now: entries added, or marked printed, while this ran are kept.
     const kept = new Map(remaining.map(r => [r.id, r]));
     const seen = new Set(snapshot.map(q => q.id));
-    writeQueue(readQueue().flatMap(q => !seen.has(q.id) ? [q] : kept.has(q.id) ? [{ ...q, newOrder: kept.get(q.id)!.newOrder }] : []));
+    const queue = readQueue().flatMap(q => !seen.has(q.id) ? [q] : kept.has(q.id) ? [{ ...q, newOrder: kept.get(q.id)!.newOrder }] : []);
+    writeQueue(queue);
+    // Joined bills no entry is waiting for any more are forgotten.
+    const joined = readJoined();
+    if (Object.keys(joined).length) writeJoined(Object.fromEntries(Object.entries(joined).filter(([id]) => queue.some(q => q.orderId === id))));
   }
 
   static start() {

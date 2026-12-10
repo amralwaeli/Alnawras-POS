@@ -1,17 +1,15 @@
 import { NavLink, Outlet, Navigate, useLocation } from 'react-router';
 import { useState } from 'react';
 import {
-  ShoppingCart, Package, BarChart3, LogOut, MonitorX, Clock,
-  DollarSign, ChefHat, LayoutDashboard, QrCode, Tag, UtensilsCrossed,
-  Settings, FileText, Printer, Star, Percent,
-  ChevronsLeft, ChevronsRight, Menu, X, Building2,
-  ChevronDown, ChevronRight as ChevronRightIcon, Package as PackageIcon, Layers, HandCoins,
+  LogOut, MonitorX, UtensilsCrossed, ChevronsLeft, ChevronsRight, Menu, X, Building2,
+  ChevronDown, ChevronRight as ChevronRightIcon,
 } from 'lucide-react';
 import { usePOS } from '../context/POSContext';
 import { useBranch } from '../context/BranchContext';
 import { useDeviceAuth } from '../context/DeviceAuthContext';
 import { isNativeApp } from '../../lib/platform';
-import { ROLE_PERMISSIONS, permissionsFor, switchableRoles, BranchFeatureKey } from '../models/types';
+import { permissionsFor, switchableRoles } from '../models/types';
+import { visibleNavGroups } from './adminNav';
 import { RoleSwitcher } from './RoleSwitcher';
 import { visibleWorkforceNav } from '../modules/workforce/workforceNav';
 
@@ -37,7 +35,8 @@ export function Layout() {
   // Full-screen roles move between their screens with these links (waiters: back to the menu from Tables).
   const posLinks: [string, string][] =
     // Waiters move between Menu and Tables with the buttons on those screens.
-    currentUser.role === 'cashier' ? [['/tables', 'Tables'], ['/shifts', 'Shift'], ['/paid-bills', 'Paid Bills'], ['/debts', 'Customer Debts'], ['/printers', 'Printers']] : [];
+    // Paid bills are on the Shift page; with the accounting module off (no Shift page) they keep their own link.
+    currentUser.role === 'cashier' ? [['/tables', 'Tables'], ['/shifts', 'Shift'], ...(hasFeature('accounting') ? [] : [['/paid-bills', 'Paid Bills'] as [string, string]]), ['/debts', 'Customer Debts'], ['/printers', 'Printers']] : [];
   if (isPOSOnlyRole) {
     // These roles only exist in the installed app, where logout just drops the
     // staff PIN (the device stays bound) — so the next person can PIN in.
@@ -76,56 +75,15 @@ export function Layout() {
 
   const permissions = permissionsFor(currentUser);
 
-  type NavItem = {
-    path: string; label: string; icon: any;
-    permission: keyof typeof ROLE_PERMISSIONS['admin'];
-    adminOnly?: boolean;
-    /** With adminOnly: a manager sees it too. */
-    managerToo?: boolean;
-    /** Hidden when the branch's super-admin has this feature module disabled. */
-    feature?: BranchFeatureKey;
-  };
-
-  const allNavItems: NavItem[] = [
-    // Admin gets the full analytics dashboard; ordering roles get the menu/ordering UI
-    ...(currentUser.role === 'admin' || currentUser.role === 'manager'
-      ? [{ path: '/admin-dashboard', label: 'Dashboard',    icon: LayoutDashboard, permission: 'canViewReports' as const }]
-      : [{ path: '/dashboard',       label: 'Dashboard',    icon: LayoutDashboard, permission: 'canViewOrderingDashboard' as const }]
-    ),
-    ...(currentUser.role === 'manager'
-      ? [{ path: '/dashboard', label: 'Take Order', icon: ShoppingCart, permission: 'canViewOrderingDashboard' as const }]
-      : []),
-    { path: '/tables',             label: 'Tables',         icon: ShoppingCart,  permission: 'canViewTables' as const },
-    { path: '/pickup-orders',      label: 'Pickup',         icon: PackageIcon,   permission: 'canViewTables' as const, feature: 'pickup' },
-    { path: '/kitchen',            label: 'Kitchen',        icon: ChefHat,       permission: 'canManageInventory' as const },
-    { path: '/inventory',          label: 'Inventory',      icon: Package,       permission: 'canManageInventory' as const },
-    { path: '/reports',            label: 'Reports',        icon: BarChart3,     permission: 'canViewReports' as const, feature: 'reports' },
-    { path: '/accounting',         label: 'Accounting',     icon: DollarSign,    permission: 'canManageAccounting' as const, feature: 'accounting' },
-    { path: '/table-management',   label: 'Manage Tables',  icon: Settings,      permission: 'canManageInventory' as const, adminOnly: true, managerToo: true },
-    { path: '/product-management', label: 'Products',       icon: Package,       permission: 'canManageInventory' as const, adminOnly: true, managerToo: true },
-    { path: '/manage-menu',        label: 'Manage Menu',    icon: Tag,           permission: 'canManageInventory' as const, adminOnly: true, managerToo: true },
-    { path: '/modifier-groups',    label: 'Modifier Groups', icon: Layers,       permission: 'canManageInventory' as const, adminOnly: true, managerToo: true },
-    { path: '/shifts',             label: 'Shifts',         icon: Clock,         permission: 'canManageAccounting' as const, feature: 'accounting' },
-    { path: '/printers',           label: 'Printers',       icon: Printer,       permission: 'canProcessPayments' as const },
-    { path: '/loyalty',            label: 'Loyalty',        icon: Star,          permission: 'canViewReports' as const, adminOnly: true, feature: 'loyalty' },
-    { path: '/debts',              label: 'Customer Debts', icon: HandCoins,     permission: 'canProcessPayments' as const },
-    { path: '/business-settings',  label: 'Business Settings', icon: Percent,      permission: 'canManageInventory' as const, adminOnly: true, managerToo: true },
-    { path: '/quotations',         label: 'Quotations',     icon: FileText,      permission: 'canManageInvoicesQuotations' as const, feature: 'invoices' },
-    { path: '/invoices',           label: 'Invoices',       icon: FileText,      permission: 'canManageInvoicesQuotations' as const, feature: 'invoices' },
-    { path: '/table-qr',           label: 'QR Codes',       icon: QrCode,        permission: 'canViewReports' as const, adminOnly: true, feature: 'groupOrdering' },
-  ];
-
-  const navItems = allNavItems.filter(item => {
-    if (item.adminOnly && currentUser.role !== 'admin' && !(item.managerToo && currentUser.role === 'manager')) return false;
-    if (item.feature && !hasFeature(item.feature)) return false;
-    return !!permissions[item.permission];
-  });
-
   // Workforce sub-nav items (same list as the Workforce tab bar). The whole
   // group hides when the branch's 'workforce' module is off.
   const workforceSubItems = visibleWorkforceNav(permissions, hasFeature);
 
   const showWorkforce = hasFeature('workforce') && workforceSubItems.length > 0;
+
+  const navGroups = visibleNavGroups(currentUser.role, permissions, hasFeature, showWorkforce);
+  // A role that only has one group (e.g. HR, Staff) sees a plain list, as before.
+  const showGroupLabels = navGroups.length > 1;
 
   const initials = currentUser.name.split(' ').map(n => n[0]).join('').toUpperCase();
   const roleColors: Record<string, string> = {
@@ -218,98 +176,111 @@ export function Layout() {
         </div>
 
         {/* Nav */}
-        <nav className={`flex-1 px-1 py-4 space-y-0.5 overflow-y-auto ${collapsed ? 'lg:text-center' : ''}`}>
-          {navItems.map(item => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              title={item.label}
-              onClick={closeMobile}
-              className={({ isActive }) =>
-                `flex items-center gap-3 ${collapsed ? 'lg:justify-center' : 'px-3'} py-2.5 rounded-lg text-sm transition-all ${
-                  isActive
-                    ? 'bg-amber-500 text-gray-900 font-semibold'
-                    : 'text-gray-400 hover:bg-white/8 hover:text-white'
-                }`
-              }
-            >
-              <item.icon className="size-4 shrink-0" />
-              <span className={collapsed ? 'lg:hidden' : ''}>{item.label}</span>
-            </NavLink>
-          ))}
+        <nav aria-label="Main" className={`flex-1 px-1 py-4 overflow-y-auto ${collapsed ? 'lg:text-center' : ''}`}>
+          {navGroups.map((group, gi) => (
+            <div key={group.label} className={gi > 0 ? 'pt-3' : ''}>
+              {showGroupLabels && (
+                <>
+                  <p className={`px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400 ${collapsed ? 'lg:hidden' : ''}`}>{group.label}</p>
+                  {/* Collapsed sidebar: a thin rule instead of the label */}
+                  {gi > 0 && <div aria-hidden className={`hidden ${collapsed ? 'lg:block' : ''} mx-3 mb-2 border-t border-white/10`} />}
+                </>
+              )}
+              <div className="space-y-0.5">
+              {group.items.map(item => (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  title={item.label}
+                  onClick={closeMobile}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 ${collapsed ? 'lg:justify-center' : 'px-3'} py-2.5 rounded-lg text-sm transition-all ${
+                      isActive
+                        ? 'bg-amber-500 text-gray-900 font-semibold'
+                        : 'text-gray-400 hover:bg-white/8 hover:text-white'
+                    }`
+                  }
+                >
+                  <item.icon className="size-4 shrink-0" />
+                  <span className={collapsed ? 'lg:hidden' : ''}>{item.label}</span>
+                </NavLink>
+              ))}
 
-          {/* ── Workforce collapsible group ── */}
-          {showWorkforce && (
-            <div>
-              <button
-                onClick={() => {
-                  setWorkforceOpen(o => !o);
-                  if (collapsed) setCollapsed(false);
-                }}
-                title="Workforce"
-                aria-expanded={workforceOpen}
-                className={`w-full flex items-center gap-3 ${collapsed ? 'lg:justify-center' : 'px-3'} py-2.5 rounded-lg text-sm transition-all ${
-                  location.pathname.startsWith('/workforce')
-                    ? 'text-amber-400 bg-white/5'
-                    : 'text-gray-400 hover:bg-white/8 hover:text-white'
-                }`}
-              >
-                <Building2 className="size-4 shrink-0" />
-                <span className={`flex-1 text-left ${collapsed ? 'lg:hidden' : ''}`}>Workforce</span>
-                {!collapsed && (
-                  workforceOpen
-                    ? <ChevronDown className="size-3.5 shrink-0" />
-                    : <ChevronRightIcon className="size-3.5 shrink-0" />
-                )}
-              </button>
+              {/* ── Workforce collapsible group ── */}
+              {group.workforce && (
+                <div>
+                  <button
+                    onClick={() => {
+                      setWorkforceOpen(o => !o);
+                      if (collapsed) setCollapsed(false);
+                    }}
+                    title="Workforce"
+                    aria-expanded={workforceOpen}
+                    className={`w-full flex items-center gap-3 ${collapsed ? 'lg:justify-center' : 'px-3'} py-2.5 rounded-lg text-sm transition-all ${
+                      location.pathname.startsWith('/workforce')
+                        ? 'text-amber-400 bg-white/5'
+                        : 'text-gray-400 hover:bg-white/8 hover:text-white'
+                    }`}
+                  >
+                    <Building2 className="size-4 shrink-0" />
+                    <span className={`flex-1 text-left ${collapsed ? 'lg:hidden' : ''}`}>Workforce</span>
+                    {!collapsed && (
+                      workforceOpen
+                        ? <ChevronDown className="size-3.5 shrink-0" />
+                        : <ChevronRightIcon className="size-3.5 shrink-0" />
+                    )}
+                  </button>
 
-              {workforceOpen && !collapsed && (
-                <div className="ml-3 mt-0.5 border-l border-white/10 pl-3 space-y-0.5">
-                  {workforceSubItems.map(item => (
-                    <NavLink
-                      key={item.path}
-                      to={item.path}
-                      title={item.label}
-                      onClick={closeMobile}
-                      className={({ isActive }) =>
-                        `flex items-center gap-3 px-2 py-2 rounded-lg text-sm transition-all ${
-                          isActive
-                            ? 'bg-amber-500 text-gray-900 font-semibold'
-                            : 'text-gray-400 hover:bg-white/8 hover:text-white'
-                        }`
-                      }
-                    >
-                      <item.icon className="size-3.5 shrink-0" />
-                      <span>{item.label}</span>
-                    </NavLink>
-                  ))}
+                  {workforceOpen && !collapsed && (
+                    <div className="ml-3 mt-0.5 border-l border-white/10 pl-3 space-y-0.5">
+                      {workforceSubItems.map(item => (
+                        <NavLink
+                          key={item.path}
+                          to={item.path}
+                          title={item.label}
+                          onClick={closeMobile}
+                          className={({ isActive }) =>
+                            `flex items-center gap-3 px-2 py-2 rounded-lg text-sm transition-all ${
+                              isActive
+                                ? 'bg-amber-500 text-gray-900 font-semibold'
+                                : 'text-gray-400 hover:bg-white/8 hover:text-white'
+                            }`
+                          }
+                        >
+                          <item.icon className="size-3.5 shrink-0" />
+                          <span>{item.label}</span>
+                        </NavLink>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Collapsed: show sub-icons directly */}
+                  {workforceOpen && collapsed && (
+                    <div className="mt-0.5 space-y-0.5">
+                      {workforceSubItems.map(item => (
+                        <NavLink
+                          key={item.path}
+                          to={item.path}
+                          title={item.label}
+                          onClick={closeMobile}
+                          className={({ isActive }) =>
+                            `flex items-center justify-center py-2 rounded-lg text-sm transition-all ${
+                              isActive
+                                ? 'bg-amber-500 text-gray-900'
+                                : 'text-gray-400 hover:bg-white/8 hover:text-white'
+                            }`
+                          }
+                        >
+                          <item.icon className="size-4" />
+                        </NavLink>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
-
-              {/* Collapsed: show sub-icons directly */}
-              {workforceOpen && collapsed && (
-                <div className="mt-0.5 space-y-0.5">
-                  {workforceSubItems.map(item => (
-                    <NavLink
-                      key={item.path}
-                      to={item.path}
-                      title={item.label}
-                      onClick={closeMobile}
-                      className={({ isActive }) =>
-                        `flex items-center justify-center py-2 rounded-lg text-sm transition-all ${
-                          isActive
-                            ? 'bg-amber-500 text-gray-900'
-                            : 'text-gray-400 hover:bg-white/8 hover:text-white'
-                        }`
-                      }
-                    >
-                      <item.icon className="size-4" />
-                    </NavLink>
-                  ))}
-                </div>
-              )}
+              </div>
             </div>
-          )}
+          ))}
         </nav>
 
         {/* User section */}

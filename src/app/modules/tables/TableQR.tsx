@@ -1,69 +1,38 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { usePOS } from '../../context/POSContext';
 import QRCode from 'qrcode';
-import { QrCode, Printer, RefreshCw, ShieldCheck, Clock } from 'lucide-react';
+import { Printer, RefreshCw, Clock } from 'lucide-react';
+import { toast } from 'sonner';
 import { ensureTableQrToken, rotateTableQrToken, buildGroupOrderUrl } from '../../services/GroupOrderService';
 
-export function TableQRView() {
-  const { tables, currentUser } = usePOS();
+/** QR codes for customer self-ordering, shown and printed from Manage Tables (admin + group ordering on). */
 
-  if (!currentUser || currentUser.role !== 'admin') {
-    return (
-      <div className="h-full flex items-center justify-center bg-gray-50">
-        <p className="text-gray-600">Only admins can access QR codes</p>
-      </div>
-    );
+/** One printable sheet per table (same layout as a single print), all in one print window. */
+export async function printAllTableQRs(tables: { id: string; number: number }[]) {
+  // Open first: a window opened after awaits is blocked as a popup.
+  const w = window.open('', '', 'width=800,height=600');
+  if (!w) { toast.error('Allow pop-ups to print the QR codes'); return; }
+  w.document.write('<p style="font-family:system-ui">Preparing QR codes…</p>');
+  const sorted = [...tables].sort((x, y) => x.number - y.number);
+  const sheets: string[] = [];
+  for (const t of sorted) {
+    const token = await ensureTableQrToken(t.id);
+    if (!token) continue;
+    const img = await QRCode.toDataURL(buildGroupOrderUrl(token), { width: 200, margin: 2 });
+    sheets.push(`<section><h1>Table ${t.number}</h1><img src="${img}" alt="QR Code" /><p>Scan to view menu and order</p></section>`);
   }
-
-  return (
-    <div className="h-full overflow-y-auto bg-gray-50">
-      <div className="p-4 sm:p-6 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-semibold text-2xl">Table QR Codes</h1>
-            <p className="text-gray-600">Print QR codes for customer self-ordering</p>
-          </div>
-          <button
-            onClick={() => window.print()}
-            className="min-h-11 flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 whitespace-nowrap"
-          >
-            <Printer className="size-4" />
-            Print All QR Codes
-          </button>
-        </div>
-
-        {/* Security notice */}
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-start gap-3">
-          <ShieldCheck className="size-5 text-emerald-600 flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-bold text-emerald-800">Secure Group QR Codes Active</p>
-            <p className="text-xs text-emerald-700 mt-0.5">
-              Each QR holds a random token identifying the table only — the real table ID is never exposed.
-              The code is <strong>reusable</strong>: every customer at the table can scan and order together,
-              and it automatically starts a fresh group after the bill is paid. Use <strong>Regenerate</strong>
-              to instantly invalidate a printed code.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 print:grid-cols-3 gap-4 sm:gap-6">
-          {tables.map(table => (
-            <TableQRCard
-              key={table.id}
-              tableNumber={table.number}
-              tableId={table.id}
-              branchId={table.branchId}
-            />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
+  if (sheets.length < sorted.length) toast.error(`Could not load ${sorted.length - sheets.length} QR code(s)`);
+  w.document.open();
+  w.document.write(`<html><head><title>Table QR Codes</title><style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; }
+    section { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; page-break-after: always; }
+    h1 { font-size: 48px; margin-bottom: 20px; } img { border: 2px solid #000; } p { margin-top: 20px; font-size: 18px; color: #555; }
+  </style></head><body onload="window.print()">${sheets.join('')}</body></html>`);
+  w.document.close();
 }
 
 // ─── Individual QR Card ───────────────────────────────────────────────────────
 
-function TableQRCard({
+export function TableQRCard({
   tableNumber,
   tableId,
   branchId,

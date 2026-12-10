@@ -46,7 +46,7 @@ export function presetDiscountAmount(subtotal: number, preset: DiscountPreset): 
   if (subtotal <= 0 || preset.value <= 0) return 0;
   return preset.type === 'percentage'
     ? round2(subtotal * (preset.value / 100))
-    : Math.min(preset.value, subtotal);
+    : round2(Math.min(preset.value, subtotal));   // whole cents, as pay_order rounds the discount
 }
 
 /**

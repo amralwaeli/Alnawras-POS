@@ -6,6 +6,7 @@ describe('homePath', () => {
     expect(homePath('supervisor')).toBe('/reports');
     expect(homePath('hr')).toBe('/workforce/employees');
     expect(homePath('waiter')).toBe('/dashboard');
+    expect(homePath('staff')).toBe('/quotes-invoices?kind=invoice');
   });
   it('falls back to the admin dashboard for an unknown role', () => {
     expect(homePath('someone-new')).toBe('/admin-dashboard');

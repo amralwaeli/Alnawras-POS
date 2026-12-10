@@ -3,7 +3,7 @@
  * Extracted from TablesView so it can be reused independently.
  * Handles cash / card / QR / split payment flows + receipt printing.
  */
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X, Clock, CheckCircle, CreditCard, Banknote, QrCode,
   SplitSquareHorizontal, Plus, Minus, Search, UserCheck, Star, Gift,
@@ -324,7 +324,7 @@ function CustomerPanel({ branchId, loyaltyDiscount, onCustomerChange, onRedempti
             {canRedeem && loyaltyDiscount === 0 ? (
               <button
                 onClick={() => onRedemptionChange(
-                  parseFloat((maxPoints / settings.redemptionRate).toFixed(2)),
+                  round2(maxPoints / settings.redemptionRate),   // as pay_order's round(…, 2)
                   maxPoints
                 )}
                 className="text-xs bg-orange-700 text-white px-2.5 py-1 rounded-lg hover:bg-orange-800"
@@ -417,8 +417,13 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   const [newDebtPhone, setNewDebtPhone] = useState('');
   // Tenant-admin-configured tax + quick-discount presets for this branch.
   const { settings: branchSettings, businessName } = useBranch();
-  const [presetDiscount, setPresetDiscount] = useState(0);
-  const [appliedPresetId, setAppliedPresetId] = useState<string | null>(null);
+  // The applied preset itself, not its RM amount, so a % keeps following the live bill.
+  const [appliedPreset, setAppliedPreset] = useState<DiscountPreset | null>(null);
+  const appliedPresetId = appliedPreset?.id ?? null;
+  // The subtotal the cashier last saw; another device changing the items shows a notice.
+  const [seenSubtotal, setSeenSubtotal] = useState<number | null>(null);
+  // A whole-bill payment whose reply was lost (network): a retry's "already paid" may be our own payment.
+  const lostReply = useRef<string | null>(null);
 
   // ── Split-by-item payment state ("everyone pays for what they ate") ──────
   const [splitSelected, setSplitSelected] = useState<Set<string>>(new Set());
@@ -463,8 +468,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     setDiscOpen(false);
     setDiscKind('pct');
     setDiscText('');
-    setPresetDiscount(0);
-    setAppliedPresetId(null);
+    setAppliedPreset(null);
+    setSeenSubtotal(null);
     setDebtAccountId(null);
     setDebtSearch('');
     setDebtAccounts(null);
@@ -519,7 +524,14 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     [unpaidItems, branchSettings]
   );
 
-  const baseTotals = useMemo(() => calcOrderTotals(order), [order]);
+  // Totals, receipt and customer monitor follow the live bill too: pay_order charges what the server has now.
+  const billOrder = liveOrder?.items?.length ? liveOrder : order;
+  const baseTotals = useMemo(() => calcOrderTotals(billOrder), [billOrder]);
+  const presetDiscount = appliedPreset ? presetDiscountAmount(baseTotals.subtotal, appliedPreset) : 0;
+  useEffect(() => {
+    if (isOpen && seenSubtotal === null && baseTotals.subtotal > 0) setSeenSubtotal(round2(baseTotals.subtotal));
+  }, [isOpen, seenSubtotal, baseTotals.subtotal]);
+  const billChanged = seenSubtotal !== null && round2(baseTotals.subtotal) !== seenSubtotal;
   // A staff/student account's % replaces every other discount — as pay_order does (migration 0071).
   const debtAccount = usesAccount ? debtAccounts?.find(a => a.id === debtAccountId) : undefined;
   const accountPct = debtAccount ? DEBT_KIND_PCT[debtAccount.kind] : 0;
@@ -527,7 +539,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   const totals = useMemo(() => {
     const discount = accountPct > 0
       ? Math.round(Math.round(baseTotals.subtotal * 100) * accountPct / 100) / 100   // whole cents, as Postgres round()
-      : baseTotals.discount + loyaltyDiscount + presetDiscount;
+      : round2(baseTotals.discount + loyaltyDiscount + presetDiscount);
     const net = Math.max(0, baseTotals.subtotal - discount);
     const tax = computeTax(net, branchSettings.taxEnabled, branchSettings.taxRate, branchSettings.taxInclusive);
     // Inclusive tax is already inside the net amount; exclusive tax adds on top.
@@ -537,9 +549,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
 
   // Apply / clear a one-tap discount preset (Student 10%, etc.).
   const applyPreset = (preset: DiscountPreset) => {
-    if (appliedPresetId === preset.id) { setPresetDiscount(0); setAppliedPresetId(null); return; }
-    setPresetDiscount(presetDiscountAmount(baseTotals.subtotal, preset));
-    setAppliedPresetId(preset.id);
+    setAppliedPreset(appliedPresetId === preset.id ? null : preset);
   };
 
   // A bill for the customer to check before paying (current items, discount and total).
@@ -548,7 +558,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     const billNo = order.billNumber ?? '';
     const printers = cachedPrinters(currentUser.branchId)
       .filter((p: any) => p.isActive && p.type === 'network' && (p.stations || []).includes('cashier'));
-    const lines = buildReceiptLines({ businessName, billNo, order, cashier: currentUser.name, totals, format: branchSettings.receiptFormat });
+    const lines = buildReceiptLines({ businessName, billNo, order: billOrder, cashier: currentUser.name, totals, format: branchSettings.receiptFormat });
     if (!printers.length) {
       // In the app window.open would push Chrome over SmartPos.
       if (isNativeApp()) toast.error(NO_RECEIPT_PRINTER);
@@ -567,8 +577,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   const applyCustom = () => {
     const value = Math.min(Number(customValue) || 0, customType === 'percentage' ? 100 : Infinity);
     if (!(value > 0)) { toast.error('Enter a discount above 0'); return; }
-    setPresetDiscount(presetDiscountAmount(baseTotals.subtotal, { id: 'custom', label: 'Discount', type: customType, value }));
-    setAppliedPresetId('custom');
+    setAppliedPreset({ id: 'custom', label: 'Discount', type: customType, value });
   };
   
   useEffect(() => {
@@ -579,14 +588,13 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   // cashier switches to split-by-item so the (ignored-by-the-RPC) discount
   // can't silently show in the summary while not affecting what guests pay.
   useEffect(() => {
-    if (paymentMode === 'split-items' && (presetDiscount > 0 || appliedPresetId || loyaltyPointsToRedeem > 0)) {
-      setPresetDiscount(0);
-      setAppliedPresetId(null);
+    if (paymentMode === 'split-items' && (appliedPreset || loyaltyPointsToRedeem > 0)) {
+      setAppliedPreset(null);
       // Points can't be redeemed in split mode either (they'd be taken with no discount).
       setLoyaltyDiscount(0);
       setLoyaltyPointsToRedeem(0);
     }
-  }, [paymentMode, presetDiscount, appliedPresetId, loyaltyPointsToRedeem]);
+  }, [paymentMode, appliedPreset, loyaltyPointsToRedeem]);
 
   const splitTotal = splits.reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
   
@@ -605,14 +613,14 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
           type: 'broadcast',
           event: 'update-bill',
           payload: {
-            order: { ...order, discount: totals.discount, tax: totals.tax, total: totals.total },
+            order: { ...billOrder, discount: totals.discount, tax: totals.tax, total: totals.total },
             paymentQR: paymentMode === 'qr' ? `SMARTPOS-PAY-${order.id}-${totals.total}` : null
           }
         });
       }
     });
     return () => { supabase.removeChannel(channel); };
-  }, [order, isOpen, paymentMode, totals.total, totals.tax, totals.discount]);
+  }, [billOrder, isOpen, paymentMode, totals.total, totals.tax, totals.discount]);
 
   // Drawn locally — the order id and total used to be sent to a third-party QR service.
   const payQrText = order && paymentMode === 'qr' ? `SMARTPOS-PAY-${order.id}-${totals.total}` : null;
@@ -681,7 +689,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
       ? { subtotal: server.subtotal, discount: server.discount, tax: server.tax, total: server.total }
       : split?.totals ?? { subtotal: totals.subtotal, discount: totals.discount, tax: totals.tax, total: totals.total });
     if (split) setGuestReceipt(split.guest);   // same render as setShowPrint below: no guest-only prompt in between
-    setReceiptOrder(order);
+    setReceiptOrder(billOrder);
 
     // Notify customer monitor of success (one-shot). Remove the channel after
     // sending so a completed payment doesn't leak a realtime subscription
@@ -706,6 +714,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     if (lockedToSplit) { toast.error('This bill is partially paid — continue by item'); return; }
     if (paymentMode === 'mix' && !splitExact) { toast.error(`Split must total exactly ${fmt(totals.total)}`); return; }
     if (usesAccount && !debtAccountId) { toast.error('Choose the customer account'); return; }
+    if (billChanged) { toast.error(`The bill changed: new total ${fmt(totals.total)}. Check it, then tap OK.`); return; }
 
     // Validate cash received. A blank field means the customer paid the exact
     // amount (no change), so only block when a value is entered that is too low.
@@ -717,29 +726,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
       }
     }
 
-    setProcessing(true);
-    try {
-      // One locked server transaction (migration 0033): refuses a bill that was
-      // already paid, computes the totals itself, redeems/earns loyalty, writes
-      // the payment rows and frees the table.
-      const payments = paymentMode === 'mix'
-        ? splits.filter(sp => parseFloat(sp.amount) > 0).map(sp => ({
-            method: sp.method, amount: parseFloat(sp.amount),
-            ...(sp.method === 'account' ? { account_id: debtAccountId } : {}),
-          }))
-        : [{ method: paymentMode, ...(paymentMode === 'account' ? { account_id: debtAccountId } : {}) }];
-      const useLoyalty = !!linkedCustomer && loyaltySettings.enabled;
-      const { data: r, error: payErr } = await supabase.rpc('pay_order', {
-        p_order_id: order.id,
-        p_branch_id: currentUser.branchId,
-        p_payments: payments,
-        p_discount: baseTotals.discount + presetDiscount,
-        p_cashier_id: currentUser.id,
-        p_cashier_name: currentUser.name,
-        p_customer_id: useLoyalty ? linkedCustomer!.id : null,
-        p_redeem_points: useLoyalty && accountPct === 0 ? loyaltyPointsToRedeem : 0,   // the server skips points on an account discount
-      });
-      if (payErr) throw payErr;
+    // pay_order's result (or the paid bill as stored) -> receipt, onPaid, print prompt.
+    const finishPaid = async (r: any) => {
       const billNo = String(r.bill_number);
       const summary = String(r.payment_summary);
       const paid = {
@@ -754,7 +742,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
           const cashierPrinters = printers.filter((p: any) => p.isActive && p.type === 'network' && (p.stations || []).includes('cashier'));
 
           const receipt = buildReceiptLines({
-            businessName, billNo, order, cashier: currentUser?.name || '', totals: paid, format: branchSettings.receiptFormat,
+            businessName, billNo, order: billOrder, cashier: currentUser?.name || '', totals: paid, format: branchSettings.receiptFormat,
             payment: [
               { text: 'PAYMENT', value: summary },
               ...(paymentMode === 'cash' && amountReceived.trim() !== '' ? [
@@ -783,11 +771,61 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
 
       toast.success(`Payment of ${fmt(paid.total)} processed via ${summary}`);
       await finalizeCompletedOrder(billNo, summary, paid);
+    };
+
+    setProcessing(true);
+    let r: any = null;   // pay_order's result; finishPaid runs outside the try so its own errors never look like a lost reply
+    try {
+      // One locked server transaction (migration 0033): refuses a bill that was
+      // already paid, computes the totals itself, redeems/earns loyalty, writes
+      // the payment rows and frees the table.
+      const payments = paymentMode === 'mix'
+        ? splits.filter(sp => parseFloat(sp.amount) > 0).map(sp => ({
+            method: sp.method, amount: parseFloat(sp.amount),
+            ...(sp.method === 'account' ? { account_id: debtAccountId } : {}),
+          }))
+        : [{ method: paymentMode, ...(paymentMode === 'account' ? { account_id: debtAccountId } : {}) }];
+      const useLoyalty = !!linkedCustomer && loyaltySettings.enabled;
+      const { data, error: payErr } = await supabase.rpc('pay_order', {
+        p_order_id: order.id,
+        p_branch_id: currentUser.branchId,
+        p_payments: payments,
+        p_discount: round2(baseTotals.discount + presetDiscount),   // whole cents, the same the screen used
+        p_cashier_id: currentUser.id,
+        p_cashier_name: currentUser.name,
+        p_customer_id: useLoyalty ? linkedCustomer!.id : null,
+        p_redeem_points: useLoyalty && accountPct === 0 ? loyaltyPointsToRedeem : 0,   // the server skips points on an account discount
+        p_expected_total: round2(totals.total),   // 0079: refused if the bill changed since this screen showed it
+      });
+      if (payErr) throw payErr;
+      r = data;
     } catch (err: any) {
-      toast.error(friendlyError(err, 'Payment failed. Please try again.'));
-    } finally {
-      setProcessing(false);
+      let handled = false;
+      // No reply (e.g. the connection dropped) may still mean pay_order committed.
+      // A retry after a lost reply gets "already paid" for its own payment, so check again then too.
+      if (!err?.code || lostReply.current === order.id) {
+        const { data: o } = await supabase.from('orders')
+          .select('status, bill_number, payment_method, subtotal, discount, tax, total, order_payments(cashier_id, created_at)')
+          .eq('id', order.id).maybeSingle();
+        if (o?.status === 'completed') {
+          handled = true;
+          lostReply.current = null;
+          // Ours only if this cashier took a payment on it in the last few minutes.
+          const ours = (o.order_payments ?? []).some((p: any) =>
+            p.cashier_id === currentUser.id && Date.now() - new Date(p.created_at).getTime() < 10 * 60_000);
+          if (ours) r = { ...o, payment_summary: o.payment_method };
+          else { toast.error('This bill was already paid on another device'); onClose(); }
+        } else if (!err?.code) lostReply.current = order.id;
+      }
+      if (!handled) {
+        toast.error(friendlyError(err, 'Payment failed. Please try again.').replace(/^bill_changed:\s*/, ''));
+        void refreshBill();   // e.g. the bill changed on another device: show its new total
+      }
     }
+    if (!r) { setProcessing(false); return; }
+    lostReply.current = null;
+    // The bill is paid by now: a failure here must not offer to pay again.
+    try { await finishPaid(r); } catch (e) { console.error('[Payment] paid, but finishing the screen failed', e); } finally { setProcessing(false); }
   };
 
   // The bill as the server has it now, so the next guest sees what is really left (another tablet may have paid).
@@ -1025,6 +1063,13 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
               {totals.tax > 0 && <div className="flex justify-between text-sm text-gray-500"><span className="min-w-0 break-words">{branchSettings.taxLabel}{branchSettings.taxInclusive ? ' (incl.)' : ` (${branchSettings.taxRate}%)`}</span><span>{fmt(totals.tax)}</span></div>}
               <div className="flex justify-between text-lg font-bold pt-2 border-t"><span>Total</span><span>{fmt(totals.total)}</span></div>
               {lockedToSplit && <div className="flex justify-between text-sm font-bold text-pink-700"><span>Left to pay</span><span>{fmt(splitLeftDue)}</span></div>}
+              {billChanged && paymentMode !== 'split-items' && (
+                <div role="alert" className="flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-800">
+                  <span className="min-w-0">The bill changed: new total {fmt(totals.total)}</span>
+                  <button type="button" onClick={() => setSeenSubtotal(round2(baseTotals.subtotal))}
+                    className="shrink-0 min-h-10 px-4 rounded-lg bg-amber-600 text-white text-xs font-bold">OK</button>
+                </div>
+              )}
             </div>
 
             {canTakePayment && (
@@ -1080,7 +1125,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                         ))}
                       </div>
                       {appliedPresetId === 'custom' ? (
-                        <button type="button" onClick={() => { setPresetDiscount(0); setAppliedPresetId(null); }}
+                        <button type="button" onClick={() => setAppliedPreset(null)}
                           className="min-h-10 px-3 rounded-xl border-2 border-red-200 text-xs font-bold text-red-600">Remove</button>
                       ) : (
                         <button type="button" onClick={applyCustom}

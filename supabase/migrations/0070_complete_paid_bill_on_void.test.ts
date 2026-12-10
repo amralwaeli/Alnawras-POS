@@ -36,7 +36,8 @@ beforeAll(async () => {
     INSERT INTO tables(id, number, capacity, branch_id, status, current_order_id, ordering_enabled)
       VALUES ('t15', 15, 4, 'A', 'occupied', 'b15', true), ('t2', 2, 4, 'A', 'occupied', 'o2', false),
              ('t3', 3, 4, 'A', 'occupied', 'o3', false), ('t4', 4, 4, 'A', 'occupied', 'stuck', false),
-             ('t5', 5, 4, 'A', 'occupied', 'normal', false), ('t6', 6, 4, 'A', 'occupied', 'live6', false);
+             ('t5', 5, 4, 'A', 'occupied', 'normal', false), ('t6', 6, 4, 'A', 'occupied', 'live6', false),
+             ('t7', 7, 4, 'A', 'available', NULL, false);
     INSERT INTO orders(id, table_id, table_number, status, order_type, branch_id, subtotal, total)
       VALUES ('b15', 't15', 15, 'open', 'dine-in', 'A', 60, 60), ('o2', 't2', 2, 'open', 'dine-in', 'A', 30, 30),
              ('o3', 't3', 3, 'open', 'dine-in', 'A', 10, 10), ('normal', 't5', 5, 'open', 'dine-in', 'A', 20, 20),
@@ -44,7 +45,7 @@ beforeAll(async () => {
     -- already stuck as on prod (Belad Table 15): all live items paid at 10% off, the 6th voided
     INSERT INTO orders(id, table_id, table_number, status, order_type, branch_id, subtotal, total, split_discount_pct)
       VALUES ('stuck', 't4', 4, 'open', 'dine-in', 'A', 48, 48, 10),
-             ('ghost', 't6', 6, 'open', 'dine-in', 'A', 10, 10, 0);
+             ('ghost', 't7', 7, 'open', 'dine-in', 'A', 10, 10, 0);   -- no table points at it (not on t6: 0080)
     INSERT INTO order_items(id, order_id, product_id, product_name, quantity, price, subtotal, added_by, added_by_name, branch_id, status, paid)
       VALUES ${item('i1', 'b15', 10)}, ${item('i2', 'b15', 10)}, ${item('i3', 'b15', 10)},
              ${item('i4', 'b15', 10)}, ${item('i5', 'b15', 8)}, ${item('i6', 'b15', 12)},
@@ -108,7 +109,7 @@ describe('0070 complete a fully paid bill on void', () => {
     expect(await table('t4')).toEqual({ status: 'available', current_order_id: null });
     expect((await order('normal')).status).toBe('open');
     expect(await table('t5')).toEqual({ status: 'occupied', current_order_id: 'normal' });
-    // ghost: its table now points at another live bill, so it is left alone and that bill keeps the table
+    // ghost: no table points at it, so it is left alone; t6's live bill keeps its table and party
     expect((await order('ghost')).status).toBe('open');
     expect(await table('t6')).toEqual({ status: 'occupied', current_order_id: 'live6' });
     expect(await one(db, `SELECT status FROM order_groups WHERE id = 'g6'`)).toBe('active');

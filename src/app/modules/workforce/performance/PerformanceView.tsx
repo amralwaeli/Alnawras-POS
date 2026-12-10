@@ -10,7 +10,7 @@ import {
 } from './performanceUi';
 import { friendlyError } from '../../../../lib/errors';
 
-/** HR dashboard → Performance: team indicators + the AI observation review queue. */
+/** Employees → Performance: team indicators + the AI observation review queue. */
 export function PerformanceView() {
   const { currentUser } = usePOS();
   const navigate = useNavigate();
@@ -39,12 +39,12 @@ export function PerformanceView() {
   const employees = useMemo(() => team.map(t => t.employee), [team]);
 
   return (
-    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex-1 basis-full sm:basis-auto min-w-0">
-          <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+          <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
             <TrendingUp className="size-5 shrink-0 text-amber-500" /> Performance
-          </h1>
+          </h2>
           <p className="text-sm text-gray-500">Indicators built from attendance, POS activity and reviewed observations.</p>
         </div>
         <PeriodPicker value={period} onChange={setPeriod} />

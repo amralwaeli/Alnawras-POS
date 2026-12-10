@@ -52,6 +52,11 @@ describe('presetDiscountAmount', () => {
     expect(presetDiscountAmount(10, fixed(15))).toBe(10); // never discounts below zero
   });
 
+  it('rounds a typed amount to whole cents, as pay_order does', () => {
+    expect(presetDiscountAmount(100, fixed(1.005))).toBe(1.01);
+    expect(presetDiscountAmount(100, fixed(2.344))).toBe(2.34);
+  });
+
   it('is zero for a non-positive subtotal or value', () => {
     expect(presetDiscountAmount(0, pct(10))).toBe(0);
     expect(presetDiscountAmount(100, pct(0))).toBe(0);

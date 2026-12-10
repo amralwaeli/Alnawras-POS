@@ -12,7 +12,7 @@ const HOME: Record<string, string> = {
   supervisor: '/reports',
   accounting: '/accounting',
   hr: '/workforce/employees',
-  staff: '/invoices',
+  staff: '/quotes-invoices?kind=invoice',   // Quotes & Invoices, on the Invoice side
 };
 
 export function homePath(role: string | undefined): string {

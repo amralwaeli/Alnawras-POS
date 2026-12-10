@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Users, Star, Search, Plus, Edit2, Trash2, TrendingUp,
   RotateCcw, ChevronRight, X, ArrowUpCircle, ArrowDownCircle,
-  Settings2, AlertCircle, Gift,
+  AlertCircle, Gift,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/button';
@@ -12,11 +12,10 @@ import { Badge } from '../../components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../../components/ui/alert-dialog';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import { Link } from 'react-router';
 import { usePOS } from '../../context/POSContext';
 import { useBranch } from '../../context/BranchContext';
 import { LoyaltyController } from '../../controllers/LoyaltyController';
-import { SettingsController } from '../../controllers/SettingsController';
 import type { Customer, LoyaltyTransaction, LoyaltySettings } from '../../models/types';
 import { fmt, CURRENCY } from '../../../lib/currency';
 import { friendlyError } from '../../../lib/errors';
@@ -251,76 +250,6 @@ function CustomerDetail({
   );
 }
 
-// ── Settings Panel ────────────────────────────────────────────────────────────
-function SettingsPanel() {
-  const { currentUser } = usePOS();
-  const branchId = currentUser?.branchId ?? 'branch-1';
-  const { settings: branchSettings, reloadSettings } = useBranch();
-  const [settings, setSettings] = useState<LoyaltySettings>(branchSettings.loyalty);
-  const [saved, setSaved] = useState(false);
-
-  // Keep the editor in sync if the branch settings load/refresh after mount.
-  useEffect(() => { setSettings(branchSettings.loyalty); }, [branchSettings.loyalty]);
-
-  const save = async () => {
-    // Persist loyalty within the full branch settings so tax/discounts survive.
-    const res = await SettingsController.saveSettings(branchId, { ...branchSettings, loyalty: settings });
-    if (!res.success) { toast.error(friendlyError(res.error, 'Failed to save loyalty settings')); return; }
-    reloadSettings();
-    setSaved(true);
-    toast.success('Loyalty settings saved');
-    setTimeout(() => setSaved(false), 2000);
-  };
-
-  const dollarValue = (1 / settings.redemptionRate).toFixed(3);
-
-  return (
-    <div className="max-w-lg space-y-6">
-      <div className="flex items-center gap-3 p-4 rounded-xl border border-amber-200 bg-amber-50">
-        <label className="flex items-center gap-3 cursor-pointer w-full">
-          <div className="relative">
-            <input type="checkbox" className="sr-only" checked={settings.enabled} onChange={e => setSettings(p => ({ ...p, enabled: e.target.checked }))} />
-            <div className={`w-11 h-6 rounded-full transition-colors ${settings.enabled ? 'bg-orange-700' : 'bg-gray-300'}`} />
-            <div className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${settings.enabled ? 'translate-x-5' : ''}`} />
-          </div>
-          <div>
-            <p className="font-semibold text-sm">Loyalty Program Enabled</p>
-            <p className="text-xs text-gray-500">Cashiers will see the customer lookup at checkout</p>
-          </div>
-        </label>
-      </div>
-
-      <div>
-        <Label>Points Label</Label>
-        <Input value={settings.pointsLabel} onChange={e => setSettings(p => ({ ...p, pointsLabel: e.target.value }))} placeholder="Points, Stars, Coins…" className="mt-1" />
-        <p className="text-xs text-gray-500 mt-1">What to call the currency in the UI</p>
-      </div>
-
-      <div>
-        <Label>Points Earned per {CURRENCY} 1 Spent</Label>
-        <Input type="number" min="0.1" step="0.1" value={settings.pointsPerDollar} onChange={e => setSettings(p => ({ ...p, pointsPerDollar: parseFloat(e.target.value) || 1 }))} className="mt-1" />
-        <p className="text-xs text-gray-500 mt-1">Customer earns {settings.pointsPerDollar} {settings.pointsLabel.toLowerCase()} for every {CURRENCY} 1 spent</p>
-      </div>
-
-      <div>
-        <Label>{settings.pointsLabel} Needed for {CURRENCY} 1 Discount</Label>
-        <Input type="number" min="1" step="1" value={settings.redemptionRate} onChange={e => setSettings(p => ({ ...p, redemptionRate: parseInt(e.target.value) || 100 }))} className="mt-1" />
-        <p className="text-xs text-gray-500 mt-1">{settings.redemptionRate} {settings.pointsLabel.toLowerCase()} = {CURRENCY} 1 discount (1 point ≈ {CURRENCY} {dollarValue})</p>
-      </div>
-
-      <div>
-        <Label>Minimum {settings.pointsLabel} to Redeem</Label>
-        <Input type="number" min="0" step="10" value={settings.minimumRedemption} onChange={e => setSettings(p => ({ ...p, minimumRedemption: parseInt(e.target.value) || 0 }))} className="mt-1" />
-        <p className="text-xs text-gray-500 mt-1">Customer needs at least {settings.minimumRedemption} {settings.pointsLabel.toLowerCase()} (≈ {fmt(settings.minimumRedemption / settings.redemptionRate)}) to redeem</p>
-      </div>
-
-      <Button onClick={save} className={saved ? 'bg-emerald-700 hover:bg-emerald-800' : ''}>
-        {saved ? '✓ Saved' : 'Save Settings'}
-      </Button>
-    </div>
-  );
-}
-
 // ── Main View ─────────────────────────────────────────────────────────────────
 export function LoyaltyManagementView() {
   const { currentUser } = usePOS();
@@ -366,26 +295,16 @@ export function LoyaltyManagementView() {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold">Loyalty Program</h1>
-          <p className="text-gray-500">Manage customers, points, and loyalty settings</p>
+          <p className="text-gray-500">Manage customers and points. Program settings are in Business Settings.</p>
         </div>
         {!settings.enabled && (
           <Badge className="bg-amber-100 text-amber-700 flex items-center gap-1 whitespace-normal">
-            <AlertCircle className="size-3" /> Program disabled — enable in Settings
+            <AlertCircle className="size-3" /> Program disabled — turn it on in <Link to="/business-settings" className="underline">Business Settings</Link>
           </Badge>
         )}
       </div>
 
-      <Tabs defaultValue="customers">
-        <TabsList>
-          <TabsTrigger value="customers" className="flex items-center gap-1.5">
-            <Users className="size-3.5" /> Customers
-          </TabsTrigger>
-          <TabsTrigger value="settings" className="flex items-center gap-1.5">
-            <Settings2 className="size-3.5" /> Settings
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="customers" className="mt-6 space-y-4">
+      <div className="space-y-4">
           {/* Stats */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Card>
@@ -505,12 +424,7 @@ export function LoyaltyManagementView() {
               </table>
             </div>
           )}
-        </TabsContent>
-
-        <TabsContent value="settings" className="mt-6">
-          <SettingsPanel />
-        </TabsContent>
-      </Tabs>
+      </div>
 
       {/* Dialogs */}
       <CustomerDialog

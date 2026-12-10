@@ -11,7 +11,7 @@
  * URL shape:  /#/pickup/<token>
  */
 import { supabase } from '../../lib/supabase';
-import { randomHex, extForType } from '../../lib/upload';
+import { randomHex, extForType, IMAGE_TYPES } from '../../lib/upload';
 import { compressImage } from '../../lib/image';
 
 /** Pickup links stay valid for 24h (a customer may order over the course of a day). */
@@ -101,30 +101,21 @@ export async function validatePickupToken(token: string): Promise<PickupToken | 
   };
 }
 
-/** Permanently invalidate a token (called when the order is marked picked). */
-export async function completePickupToken(orderId: string): Promise<void> {
-  await supabase
-    .from('pickup_tokens')
-    .update({ active: false, status: 'completed' })
-    .eq('order_id', orderId);
-}
-
 // ─── Storage: receipts & merchant QR ──────────────────────────────────────────
 
 /**
  * Upload a customer's payment receipt image; returns its public URL.
- * The key is unguessable and create-only; the extension is derived from the MIME
- * type (never the client filename). The bucket rejects non-image/PDF or oversized
- * uploads server-side (migration 0012).
+ * Stored as "<token>/<random>.<ext>": the bucket takes it only while that link is
+ * open, as a JPEG/PNG/WebP up to 2 MB (migration 0081). The extension comes from
+ * the MIME type, never the client filename.
  */
 export async function uploadReceipt(token: string, file: File): Promise<string | null> {
-  // Phone photos are often 2–5 MB: shrink to a readable 1280 px JPEG (PDFs go as they are).
+  // Phone photos are often 2–5 MB: shrink to a readable 1280 px JPEG.
   let body: Blob = file;
-  let type = file.type || 'image/jpeg';
-  if (type.startsWith('image/') && type !== 'image/gif') {
-    try { body = await compressImage(file, 1280, 0.75); type = 'image/jpeg'; } catch { /* keep the original */ }
-  }
-  const path = `${token.slice(0, 16)}-${randomHex(8)}.${extForType(type)}`;
+  let type = file.type;
+  try { body = await compressImage(file, 1280, 0.75); type = 'image/jpeg'; } catch { /* keep the original */ }
+  if (!IMAGE_TYPES.includes(type)) return null;
+  const path = `${token}/${randomHex(8)}.${extForType(type)}`;
   const { error } = await supabase.storage.from('pickup-receipts').upload(path, body, {
     cacheControl: '31536000',   // never changes (new name per upload)
     upsert: false,

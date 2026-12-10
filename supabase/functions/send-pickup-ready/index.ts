@@ -1,13 +1,18 @@
 // supabase/functions/send-pickup-ready/index.ts
 //
 // Sends the "your pickup order is READY" email from the restaurant's Gmail.
-// Called by the app (PickupController.setPickupStatus) with ONLY an { orderId }.
+// Called by the app (PickupController.setPickupStatus) with ONLY an { orderId },
+// under the signed-in branch device's session (supabase-js sends its token).
 //
 // SECURITY MODEL
 //   The caller is NEVER trusted with the recipient address or email content.
-//   Given an orderId, this function looks the order up with the service-role key
-//   and derives the recipient + name + bill number itself, so it can only email
-//   the customer who actually placed that pickup order — it is not an open relay.
+//   The caller must be a signed-in branch device, and the order must be a pickup
+//   of that branch with pickup_status = 'ready'. claim_pickup_ready_email()
+//   (migration 0081), called with the caller's own Authorization header, checks
+//   that and sets ready_email_sent_at in one UPDATE ... WHERE it IS NULL, so each
+//   order is emailed at most once; the recipient, name and bill number come from
+//   that row. Only if the send itself fails is the claim released (service role),
+//   so the next Mark Ready can retry.
 //   Every interpolated value is HTML-escaped. CORS is restricted to the app
 //   origins, and a small in-memory rate limit blunts bursts.
 //
@@ -18,7 +23,7 @@
 //      (optional) supabase secrets set APP_ALLOWED_ORIGINS="https://amralwaeli.github.io,capacitor://localhost,http://localhost:5173"
 //   3. supabase functions deploy send-pickup-ready
 //
-// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are injected automatically.
+// SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
@@ -81,19 +86,18 @@ Deno.serve(async (req) => {
     const password = Deno.env.get("GMAIL_APP_PASSWORD");
     if (!password) return json({ error: "Email is not configured" }, 500);
 
+    // Act as the caller: a signed-in branch device, limited to its own branch.
+    const authHeader = req.headers.get("Authorization") ?? "";
+    if (!authHeader.startsWith("Bearer ")) return json({ error: "Sign in required" }, 401);
+    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    // Claim the email once: only a ready pickup of this device's branch that was never emailed.
     // Resolve the recipient SERVER-SIDE from the order — never from the caller.
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
-    const { data: order, error } = await supabase
-      .from("orders")
-      .select("order_type, customer_email, customer_name, bill_number")
-      .eq("id", orderId)
-      .single();
-
-    if (error || !order) return json({ error: "Order not found" }, 404);
-    if (order.order_type !== "pickup") return json({ error: "Not a pickup order" }, 400);
+    const { data: order, error } = await supabase.rpc("claim_pickup_ready_email", { p_order_id: orderId });
+    if (error) return json({ error: "Not allowed" }, 403);
+    if (!order) return json({ success: true, skipped: "not ready, not found or already emailed" });
     if (!order.customer_email) return json({ success: true, skipped: "no email on order" });
 
     const to = String(order.customer_email);
@@ -114,14 +118,22 @@ Deno.serve(async (req) => {
     const client = new SMTPClient({
       connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: FROM_EMAIL, password } },
     });
-    await client.send({
-      from: `${FROM_NAME} <${FROM_EMAIL}>`,
-      to,
-      subject: `Your pickup order${billRef} is READY`,
-      content: `Hi ${plainName}, your pickup order${billRef} is now READY. You may arrange Grab Express, Lalamove, or collect it yourself.`,
-      html,
-    });
-    await client.close();
+    try {
+      await client.send({
+        from: `${FROM_NAME} <${FROM_EMAIL}>`,
+        to,
+        subject: `Your pickup order${billRef} is READY`,
+        content: `Hi ${plainName}, your pickup order${billRef} is now READY. You may arrange Grab Express, Lalamove, or collect it yourself.`,
+        html,
+      });
+    } catch (sendErr) {
+      // Not sent: release the claim so the next Mark Ready can retry.
+      await createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!)
+        .from("orders").update({ ready_email_sent_at: null }).eq("id", orderId);
+      throw sendErr;
+    } finally {
+      await client.close().catch(() => {});
+    }
 
     return json({ success: true });
   } catch (e) {

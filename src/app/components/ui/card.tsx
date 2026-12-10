@@ -20,7 +20,8 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-header"
       className={cn(
-        "@container/card-header grid auto-rows-min grid-rows-[auto_auto] items-start gap-1.5 px-6 pt-6 has-data-[slot=card-action]:grid-cols-[1fr_auto] [.border-b]:pb-6",
+        // minmax(0,…): a long (truncated) title must not widen the card past its column.
+        "@container/card-header grid auto-rows-min grid-rows-[auto_auto] grid-cols-[minmax(0,1fr)] items-start gap-1.5 px-6 pt-6 has-data-[slot=card-action]:grid-cols-[minmax(0,1fr)_auto] [.border-b]:pb-6",
         className,
       )}
       {...props}

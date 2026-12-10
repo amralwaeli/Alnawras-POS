@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { Save, RotateCcw, ReceiptText } from 'lucide-react';
 import { usePOS } from '../../context/POSContext';
+import { useBranch } from '../../context/BranchContext';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -26,7 +28,9 @@ export function BillFormatView() {
   const { orders, tables, currentUser } = usePOS();
   const [settings, setSettings] = useState<BillFormatSettings>(defaultBillFormatSettings);
   const [printedBillsCount, setPrintedBillsCount] = useState(0);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  // Name and logo always come from Business Settings, so every device prints the same header.
+  const { businessName, settings: branchSettings } = useBranch();
+  const logoUrl = branchSettings.logoUrl;
 
   useEffect(() => {
     setSettings(loadBillFormatSettings());
@@ -103,18 +107,6 @@ export function BillFormatView() {
     });
   };
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 200 * 1024) {
-      toast.error('Logo must be under 200 KB');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => updateField('logoUrl', reader.result as string);
-    reader.readAsDataURL(file);
-  };
-
   const handleSave = () => {
     saveBillFormatSettings(settings);
     toast.success('Bill format saved');
@@ -163,67 +155,29 @@ export function BillFormatView() {
             </CardHeader>
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
-              {/* Restaurant Name */}
-              <div className="space-y-2">
-                <Label htmlFor="restaurant-name">Restaurant Name</Label>
-                <Input
-                  id="restaurant-name"
-                  value={settings.restaurantName}
-                  onChange={(e) => updateField('restaurantName', e.target.value)}
-                />
-              </div>
-
-              {/* Logo Upload */}
-              <div className="space-y-2">
-                <Label>Logo Image</Label>
-                <div className="flex flex-wrap items-center gap-3">
-                  {settings.logoUrl ? (
-                    <img
-                      src={settings.logoUrl}
-                      alt="Logo"
-                      className="size-12 rounded-full object-cover border border-gray-200 flex-shrink-0"
-                    />
+              {/* Name + logo: read-only here */}
+              <div className="md:col-span-2 flex items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3">
+                {logoUrl && <img src={logoUrl} alt="" className="size-12 rounded-full object-cover border border-gray-200 flex-shrink-0" />}
+                <div className="min-w-0 text-sm">
+                  <p dir="auto" className="font-semibold text-gray-900 break-words">{businessName}</p>
+                  {/* Business Settings opens for admin/manager only (routes.tsx: adminOnly managerToo). */}
+                  {currentUser?.role === 'admin' || currentUser?.role === 'manager' ? (
+                    <p className="text-gray-600">
+                      The restaurant name and logo come from{' '}
+                      <Link to="/business-settings" className="font-semibold text-orange-700 underline">Business Settings</Link>.
+                    </p>
                   ) : (
-                    <div className="size-12 rounded-full bg-gray-100 border border-dashed border-gray-300 flex items-center justify-center text-xl font-bold text-gray-500 flex-shrink-0">
-                      S
-                    </div>
+                    <p className="text-gray-600">The restaurant name and logo are set by your admin.</p>
                   )}
-                  <div className="flex flex-col gap-1.5">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      {settings.logoUrl ? 'Change Logo' : 'Upload Logo'}
-                    </Button>
-                    {settings.logoUrl && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="text-red-500 hover:text-red-600"
-                        onClick={() => updateField('logoUrl', '')}
-                      >
-                        Remove
-                      </Button>
-                    )}
-                  </div>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handleLogoUpload}
-                  />
                 </div>
               </div>
 
               {/* Tagline */}
               <div className="space-y-2">
-                <Label htmlFor="branch-tagline">Logo / Tagline Text</Label>
+                <Label htmlFor="branch-tagline">Tagline (optional)</Label>
                 <Input
                   id="branch-tagline"
+                  placeholder="Leave empty for none"
                   value={settings.branchTagline}
                   onChange={(e) => updateField('branchTagline', e.target.value)}
                 />
@@ -348,19 +302,15 @@ export function BillFormatView() {
 
                   {/* Header */}
                   <div className="text-center border-b border-dashed border-[#bcb6aa] pb-4">
-                    {settings.logoUrl ? (
+                    {logoUrl && (
                       <img
-                        src={settings.logoUrl}
+                        src={logoUrl}
                         alt="Logo"
                         className="mx-auto mb-3 size-16 rounded-full object-cover border-[3px] border-[#7b7368]"
                       />
-                    ) : (
-                      <div className="mx-auto mb-3 size-16 rounded-full border-[3px] border-[#7b7368] flex items-center justify-center text-3xl font-semibold">
-                        S
-                      </div>
                     )}
-                    <p className="text-[22px] font-serif italic leading-none" dir="auto">{settings.branchTagline}</p>
-                    <p className="mt-2 text-[15px] font-bold uppercase tracking-wide" dir="auto">{settings.restaurantName}</p>
+                    {settings.branchTagline.trim() && <p className="text-[22px] font-serif italic leading-none" dir="auto">{settings.branchTagline}</p>}
+                    <p className="mt-2 text-[15px] font-bold uppercase tracking-wide" dir="auto">{businessName}</p>
                     <p className="mt-3 text-[13px]">{previewHeaderNote}</p>
                     <p className="text-[34px] font-bold leading-none">{previewDisplayNumber}</p>
                   </div>

@@ -477,7 +477,7 @@ export function ProductManagementView() {
             {products.filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase()) || p.category.toLowerCase().includes(searchQuery.toLowerCase())).map(product => (
               <Card key={product.id}>
                 <CardHeader className="pb-3">
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <ProductImage
                       src={product.image}
                       name={product.name}

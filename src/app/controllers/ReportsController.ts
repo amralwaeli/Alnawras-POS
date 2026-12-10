@@ -46,6 +46,14 @@ export function cashierNames(payments: { cashier_name?: string | null }[] | null
   return names.length ? names.join(', ') : null;
 }
 
+/** get_detail_report's discount rows carry orders.cashier_name (never written): fill each from the
+ *  bill's payment cashiers. Rows are matched on bill number + paid-at instant (bill numbers can repeat). */
+export function fillDiscountCashiers(list: any[], orders: { bill_number?: string | null; completed_at?: string | null; order_payments?: { cashier_name?: string | null }[] }[] | null | undefined): any[] {
+  const key = (bill: unknown, at: unknown) => `${bill ?? ''}|${new Date(String(at)).getTime()}`;
+  const byKey = new Map((orders ?? []).map(o => [key(o.bill_number, o.completed_at), cashierNames(o.order_payments)]));
+  return list.map(r => ({ ...r, cashier: r.cashier || byKey.get(key(r.bill, r.at)) || null }));
+}
+
 export class ReportsController {
   /** Totals for bills PAID in [from, to) (migration 0033), plus expenses dated
    *  in the same range — computed in the database, never from the live POS list. */
@@ -77,6 +85,16 @@ export class ReportsController {
       p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
     if (error) return { success: false, error: error.message };
+    const list = data?.discounts?.list;
+    if (list?.length) {
+      // Same bills the RPC lists (paid, discounted, newest 300); on error the Cashier column just stays empty.
+      const { data: paid } = await supabase.from('orders')
+        .select('bill_number, completed_at, order_payments(cashier_name)')
+        .eq('branch_id', branchId).eq('status', 'completed').gt('discount', 0)
+        .gte('completed_at', from.toISOString()).lt('completed_at', to.toISOString())
+        .order('completed_at', { ascending: false }).limit(300);
+      data.discounts.list = fillDiscountCashiers(list, paid as any);
+    }
     return { success: true, data };
   }
 

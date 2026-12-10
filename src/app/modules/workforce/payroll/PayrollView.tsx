@@ -6,6 +6,7 @@ import { WorkforceController } from '../../../controllers/WorkforceController';
 import { PayrollSummary, EmployeeWithUser, ROLE_PERMISSIONS, permissionsFor } from '../../../models/types';
 import { downloadCsv } from '../../../../lib/csv';
 import { friendlyError } from '../../../../lib/errors';
+import { payPeriodLabel } from '../../../../lib/payPeriod';
 
 const cur = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -71,7 +72,7 @@ export function PayrollView() {
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Payroll</h1>
-          <p className="text-sm text-gray-500 mt-0.5">{monthName} {year}</p>
+          <p className="text-sm text-gray-500 mt-0.5">{monthName} {year} · Advances {payPeriodLabel(year, month)}</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <select value={month} onChange={e => setMonth(Number(e.target.value))}

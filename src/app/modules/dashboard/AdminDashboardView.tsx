@@ -14,6 +14,7 @@ import { fetchAll } from '../../../lib/fetchAll';
 import { ReportsController } from '../../controllers/ReportsController';
 import { toast } from 'sonner';
 import { FreePlanUsage } from './FreePlanUsage';
+import { isLowStock } from '../../models/businessLogic';
 import { formatTime, formatDateTime } from '../../../lib/date';
 
 // ─── Sparkline ────────────────────────────────────────────────────────────────
@@ -344,7 +345,6 @@ export function AdminDashboardView() {
   const { orders, products, users, supabase, currentUser } = usePOS();
   const { businessName } = useBranch();
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
-  const [lowStock, setLowStock] = useState<any[]>([]);
   const [isBackingUp, setIsBackingUp] = useState(false);
 
   // Filter for today's data
@@ -391,11 +391,7 @@ export function AdminDashboardView() {
     return { revenue, count, avg, completed, peakHour, hourMap };
   }, [todayOrders, sales]);
 
-  // Low stock calculation
-  useEffect(() => {
-    const low = products.filter(p => p.stock <= (p.reorder_point || 5));
-    setLowStock(low);
-  }, [products]);
+  const lowStockCount = useMemo(() => products.filter(isLowStock).length, [products]);
 
   // Backup function for Android
   const handleBackup = async () => {
@@ -464,14 +460,14 @@ export function AdminDashboardView() {
       <FreePlanUsage />
 
       {/* Low Stock Alert */}
-      {lowStock.length > 0 && (
+      {lowStockCount > 0 && (
         <div className="bg-red-50 border border-red-100 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 animate-pulse">
           <div className="flex items-center gap-3">
             <div className="bg-red-100 p-2 rounded-xl">
               <AlertTriangle className="size-5 text-red-600" />
             </div>
             <div>
-              <p className="text-sm font-bold text-red-900">{lowStock.length} Items Running Low</p>
+              <p className="text-sm font-bold text-red-900">{lowStockCount} {lowStockCount === 1 ? 'Item' : 'Items'} Running Low</p>
               <p className="text-xs text-red-600">Restock soon to avoid service interruptions.</p>
             </div>
           </div>

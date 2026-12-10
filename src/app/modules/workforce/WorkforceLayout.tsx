@@ -1,24 +1,15 @@
 import { NavLink, Outlet } from 'react-router';
-import { Users, Clock, DollarSign, CalendarOff, Fingerprint, TrendingUp } from 'lucide-react';
 import { usePOS } from '../../context/POSContext';
-import { ROLE_PERMISSIONS, permissionsFor } from '../../models/types';
-
-const subNav = [
-  { path: '/workforce/employees',  label: 'Employees',  icon: Users,       permission: 'canManageStaff' as const },
-  { path: '/workforce/attendance', label: 'Attendance', icon: Clock,       permission: 'canViewAttendance' as const },
-  { path: '/workforce/payroll',    label: 'Payroll',    icon: DollarSign,  permission: 'canManagePayroll' as const },
-  { path: '/workforce/leave',      label: 'Leave',      icon: CalendarOff, permission: 'canManageLeave' as const },
-  { path: '/workforce/performance', label: 'Performance', icon: TrendingUp, permission: 'canManageStaff' as const },
-  { path: '/workforce/biometrics', label: 'Biometrics', icon: Fingerprint, permission: 'canManageStaff' as const },
-];
+import { useBranch } from '../../context/BranchContext';
+import { permissionsFor } from '../../models/types';
+import { visibleWorkforceNav } from './workforceNav';
 
 export function WorkforceLayout() {
   const { currentUser } = usePOS();
+  const { hasFeature } = useBranch();
   if (!currentUser) return null;
 
-  const perms = permissionsFor(currentUser);
-
-  const visibleNav = subNav.filter(item => !!perms[item.permission]);
+  const visibleNav = visibleWorkforceNav(permissionsFor(currentUser), hasFeature);
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
@@ -30,7 +21,6 @@ export function WorkforceLayout() {
               <NavLink
                 key={item.path}
                 to={item.path}
-                end={item.path === '/workforce'}
                 className={({ isActive }) =>
                   `flex shrink-0 items-center gap-2 px-3 sm:px-4 py-3.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
                     isActive

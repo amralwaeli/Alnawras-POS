@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 import { supabase } from '../../../lib/supabase';
 import { CURRENCY, fmt, orderTotal } from '../../../lib/currency';
 import { loadBillFormatSettings } from '../../../lib/billFormat';
-import { INVOICE_FROM } from '../../../lib/branding';
+import { INVOICE_FROM, BUSINESS_NAME, LOGO_URL } from '../../../lib/branding';
 import { LoyaltyController } from '../../controllers/LoyaltyController';
 import { DebtController, DebtAccount, DEBT_KIND_LABEL, DEBT_KIND_PCT } from '../../controllers/DebtController';
 import { cachedPrinters } from '../../controllers/PrinterController';
@@ -212,9 +212,9 @@ export function printReceipt(order: any, paymentSummary: string, billNo: string,
   </style></head><body onload="window.print();window.close();">
     <div class="receipt">
       <div class="center">
-        ${settings.logoUrl ? `<img src="${escapeHtml(settings.logoUrl)}" style="width:58px;height:58px;border-radius:999px;border:3px solid #7b7368;object-fit:cover;margin:0 auto 10px;display:block;" />` : `<div class="logo">S</div>`}
-        <div class="tagline">${escapeHtml(settings.branchTagline)}</div>
-        <div class="restaurant">${escapeHtml(settings.restaurantName)}</div>
+        ${LOGO_URL ? `<img src="${escapeHtml(LOGO_URL)}" style="width:58px;height:58px;border-radius:999px;border:3px solid #7b7368;object-fit:cover;margin:0 auto 10px;display:block;" />` : ''}
+        ${settings.branchTagline.trim() ? `<div class="tagline">${escapeHtml(settings.branchTagline)}</div>` : ''}
+        <div class="restaurant">${escapeHtml(BUSINESS_NAME)}</div>
         ${heading ? `<div class="restaurant">${escapeHtml(heading)}</div>` : ''}
         <div class="table-note">${getOrderType(order) === 'takeaway' ? 'Takeaway Order' : escapeHtml(settings.headerNote)}</div>
         <div class="table-no">${getOrderType(order) === 'takeaway' ? escapeHtml(`#${order.billNumber || '—'}`) : escapeHtml(String(order.tableNumber || '-'))}</div>

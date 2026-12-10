@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
-import { createHashRouter, Navigate, useRouteError } from 'react-router';
+import { createHashRouter, Navigate, Link, useRouteError, useLocation } from 'react-router';
+import { homePath } from './homePath';
 import { Layout } from './components/Layout';
 import { usePOS } from './context/POSContext';
 import { useBranch } from './context/BranchContext';
@@ -11,8 +12,8 @@ function ProtectedRoute({ children, permission, adminOnly, managerToo, feature, 
   adminOnly?: boolean;
   /** With adminOnly: a manager passes too (owner decision: managers run menu/tables/settings). */
   managerToo?: boolean;
-  /** Redirect home if the branch's super-admin has this module disabled —
-   *  blocks direct-URL access to a hidden feature, not just the nav link. */
+  /** Show a "module isn't turned on" page if the branch's super-admin has this module
+   *  disabled — blocks direct-URL access to a hidden feature, not just the nav link. */
   feature?: BranchFeatureKey;
   /** Extra check on the signed-in user (e.g. Cashier Adding, which is not a permission flag). */
   allow?: (u: User) => boolean;
@@ -22,9 +23,26 @@ function ProtectedRoute({ children, permission, adminOnly, managerToo, feature, 
   if (!currentUser) return <Navigate to="/" replace />;
   if (adminOnly && currentUser.role !== 'admin' && !(managerToo && currentUser.role === 'manager')) return <Navigate to="/" replace />;
   if (permission && ![permission].flat().some(p => permissionsFor(currentUser)?.[p])) return <Navigate to="/" replace />;
-  if (feature && !hasFeature(feature)) return <Navigate to="/" replace />;
+  if (feature && !hasFeature(feature)) return <ModuleOff />;
   if (allow && !allow(currentUser)) return <Navigate to="/" replace />;
   return <>{children}</>;
+}
+
+// Shown instead of a silent redirect when a module is opened while it's off for the branch.
+function ModuleOff() {
+  const { currentUser } = usePOS();
+  const { pathname } = useLocation();
+  // This role's home IS the turned-off page: "Go to home" would just come back here.
+  const atHome = pathname === homePath(currentUser?.role);
+  return (
+    <div className="flex items-center justify-center h-full min-h-64 p-8 text-center">
+      <div className="max-w-sm">
+        <p className="text-lg font-bold text-gray-900 mb-2">This module isn't turned on for your branch</p>
+        <p className="text-sm text-gray-500 mb-4">Ask your SmartPos administrator to turn it on.</p>
+        {!atHome && <Link to="/" className="inline-flex min-h-11 items-center px-4 rounded-xl bg-orange-700 text-white text-sm font-semibold">Go to home</Link>}
+      </div>
+    </div>
+  );
 }
 
 // ── Lazy-load each module ─────────────────────────────────────────────────────
@@ -100,28 +118,7 @@ function LandingPage() {
   const { currentUser } = usePOS();
   if (!currentUser) return <Navigate to="/" replace />;
 
-  switch (currentUser.role) {
-    // ── POS / Floor roles ──────────────────────────────────────────────────
-    case 'admin':      return <Navigate to="/admin-dashboard" replace />;
-    case 'cashier':    return <Navigate to="/tables" replace />;
-    case 'waiter':     return <Navigate to="/dashboard" replace />;   // ordering menu
-    case 'swaiter':    return <Navigate to="/dashboard" replace />;   // super waiter — same landing as waiter
-    case 'kitchen':    return <Navigate to="/kitchen" replace />;
-    case 'cancellation': return <Navigate to="/tables" replace />;   // opens a table to cancel items
-    case 'juice':      return <Navigate to="/kitchen" replace />;
-    case 'shawarma':   return <Navigate to="/kitchen" replace />;
-
-    // ── Management roles ───────────────────────────────────────────────────
-    case 'manager':    return <Navigate to="/admin-dashboard" replace />;
-    case 'supervisor': return <Navigate to="/reports" replace />;
-
-    // ── Back-office roles — NEVER see the ordering menu ───────────────────
-    case 'accounting': return <Navigate to="/accounting" replace />;
-    case 'hr':         return <Navigate to="/workforce/employees" replace />;
-    case 'staff':      return <Navigate to="/invoices" replace />;
-
-    default:           return <Navigate to="/admin-dashboard" replace />;
-  }
+  return <Navigate to={homePath(currentUser.role)} replace />;
 }
 
 // Route-level error boundary: a render crash or a stale lazy-chunk failure

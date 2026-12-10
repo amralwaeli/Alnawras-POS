@@ -1,10 +1,10 @@
 import { NavLink, Outlet, Navigate, useLocation } from 'react-router';
 import { useState } from 'react';
 import {
-  ShoppingCart, Package, BarChart3, Users, LogOut, MonitorX, Clock,
+  ShoppingCart, Package, BarChart3, LogOut, MonitorX, Clock,
   DollarSign, ChefHat, LayoutDashboard, QrCode, Tag, UtensilsCrossed,
-  Settings, Fingerprint, ReceiptText, FileText, Printer, Star, Percent,
-  ChevronsLeft, ChevronsRight, Menu, X, Building2, CalendarOff,
+  Settings, ReceiptText, FileText, Printer, Star, Percent,
+  ChevronsLeft, ChevronsRight, Menu, X, Building2,
   ChevronDown, ChevronRight as ChevronRightIcon, Package as PackageIcon, Layers, HandCoins,
 } from 'lucide-react';
 import { usePOS } from '../context/POSContext';
@@ -13,6 +13,7 @@ import { useDeviceAuth } from '../context/DeviceAuthContext';
 import { isNativeApp } from '../../lib/platform';
 import { ROLE_PERMISSIONS, permissionsFor, switchableRoles, BranchFeatureKey } from '../models/types';
 import { RoleSwitcher } from './RoleSwitcher';
+import { visibleWorkforceNav } from '../modules/workforce/workforceNav';
 
 export function Layout() {
   const { currentUser, logout } = usePOS();
@@ -121,16 +122,9 @@ export function Layout() {
     return !!permissions[item.permission];
   });
 
-  // Workforce sub-nav items. The whole group hides when the branch's
-  // 'workforce' module is off; Biometrics additionally hides when the
-  // 'biometrics' module is off.
-  const workforceSubItems = [
-    { path: '/workforce/employees',  label: 'Employees',  icon: Users,       permission: 'canManageStaff' as const, feature: undefined as BranchFeatureKey | undefined },
-    { path: '/workforce/attendance', label: 'Attendance', icon: Clock,       permission: 'canViewAttendance' as const, feature: undefined },
-    { path: '/workforce/payroll',    label: 'Payroll',    icon: DollarSign,  permission: 'canManagePayroll' as const, feature: undefined },
-    { path: '/workforce/leave',      label: 'Leave',      icon: CalendarOff, permission: 'canManageLeave' as const, feature: undefined },
-    { path: '/workforce/biometrics', label: 'Biometrics', icon: Fingerprint, permission: 'canManageStaff' as const, feature: 'biometrics' as BranchFeatureKey },
-  ].filter(item => !!permissions[item.permission] && (!item.feature || hasFeature(item.feature)));
+  // Workforce sub-nav items (same list as the Workforce tab bar). The whole
+  // group hides when the branch's 'workforce' module is off.
+  const workforceSubItems = visibleWorkforceNav(permissions, hasFeature);
 
   const showWorkforce = hasFeature('workforce') && workforceSubItems.length > 0;
 

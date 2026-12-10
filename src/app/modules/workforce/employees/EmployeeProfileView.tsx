@@ -210,7 +210,7 @@ export function EmployeeProfileView() {
 
       {/* ── Profile card ── */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-start gap-5">
+        <div className="flex flex-col lg:flex-row lg:items-start gap-5">
 
           {/* Avatar */}
           <div className={`size-16 rounded-2xl bg-gradient-to-br ${avatarGrad(employee.id)} flex items-center justify-center text-white text-xl font-bold shrink-0`}>
@@ -223,7 +223,7 @@ export function EmployeeProfileView() {
               <div className="min-w-0">
                 <h1 dir="auto" className="text-xl font-bold text-gray-900 break-words">{employee.fullName}</h1>
                 <p dir="auto" className="text-sm text-gray-500 mt-0.5 break-words">
-                  {employee.employeeNumber ?? employee.employeeId} · {employee.department}
+                  {employee.employeeNumber ?? employee.employeeId}
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -241,10 +241,38 @@ export function EmployeeProfileView() {
                   </span>
                 )}
               </div>
+              {/* Actions */}
+              {canEdit && (
+                <div className="ms-auto flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => setShowEdit(true)}
+                    className="flex items-center gap-2 px-3 py-2 min-h-11 text-sm border border-gray-200 rounded-xl text-gray-700 hover:bg-gray-50 transition-colors"
+                  >
+                    <Edit2 className="size-4" /> Edit
+                  </button>
+                  {canDeactivate && (employee.status === 'active' ? (
+                    <button
+                      onClick={handleDeactivate}
+                      disabled={acting}
+                      className="flex items-center gap-2 px-3 py-2 min-h-11 text-sm border border-red-200 rounded-xl text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
+                    >
+                      <UserX className="size-4" /> Deactivate
+                    </button>
+                  ) : (
+                    <button
+                      onClick={handleReactivate}
+                      disabled={acting}
+                      className="flex items-center gap-2 px-3 py-2 min-h-11 text-sm border border-emerald-200 rounded-xl text-emerald-600 hover:bg-emerald-50 transition-colors disabled:opacity-50"
+                    >
+                      <UserCheck className="size-4" /> Reactivate
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Contact + Employment details */}
-            <div className="mt-4 grid grid-cols-1 min-[400px]:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+            <div className="mt-4 grid grid-cols-1 min-[400px]:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
               {employee.email && (
                 <div className="flex items-center gap-2 text-sm text-gray-600 min-w-0">
                   <Mail className="size-4 text-gray-400 shrink-0" />
@@ -259,7 +287,7 @@ export function EmployeeProfileView() {
               )}
               <div className="flex items-center gap-2 text-sm text-gray-600 min-w-0">
                 <Calendar className="size-4 text-gray-400 shrink-0" />
-                <span>Hired {formatDate(employee.hireDate)}</span>
+                <span className="whitespace-nowrap">Hired {formatDate(employee.hireDate)}</span>
               </div>
               <div className="flex items-center gap-2 text-sm text-gray-600 min-w-0">
                 <DollarSign className="size-4 text-gray-400 shrink-0" />
@@ -279,35 +307,6 @@ export function EmployeeProfileView() {
               <p dir="auto" className="mt-3 text-sm text-gray-500 italic break-words">"{employee.notes}"</p>
             )}
           </div>
-
-          {/* Actions */}
-          {canEdit && (
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                onClick={() => setShowEdit(true)}
-                className="flex items-center gap-2 px-3 py-2 min-h-11 text-sm border border-gray-200 rounded-xl text-gray-700 hover:bg-gray-50 transition-colors"
-              >
-                <Edit2 className="size-4" /> Edit
-              </button>
-              {canDeactivate && (employee.status === 'active' ? (
-                <button
-                  onClick={handleDeactivate}
-                  disabled={acting}
-                  className="flex items-center gap-2 px-3 py-2 min-h-11 text-sm border border-red-200 rounded-xl text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
-                >
-                  <UserX className="size-4" /> Deactivate
-                </button>
-              ) : (
-                <button
-                  onClick={handleReactivate}
-                  disabled={acting}
-                  className="flex items-center gap-2 px-3 py-2 min-h-11 text-sm border border-emerald-200 rounded-xl text-emerald-600 hover:bg-emerald-50 transition-colors disabled:opacity-50"
-                >
-                  <UserCheck className="size-4" /> Reactivate
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       </div>
 
@@ -323,10 +322,10 @@ export function EmployeeProfileView() {
               {left < 0
                 ? <span className="font-medium text-red-600">Owes {fmt(-left)}</span>
                 : <span className="font-medium text-gray-900">Left {fmt(left)}</span>}
-              {' '}(paid on {formatDate(payPeriod.payday)})
+              {' '}· Advances this month ({payPeriod.label})
             </p>
             {advances.length === 0 ? (
-              <p className="mt-3 text-sm text-gray-500">No advances this pay period.</p>
+              <p className="mt-3 text-sm text-gray-500">No advances this month.</p>
             ) : (
               <ul className="mt-3 divide-y divide-gray-50">
                 {advances.map((a, i) => (

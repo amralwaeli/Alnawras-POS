@@ -195,10 +195,11 @@ export function calculateSalesAnalytics(
 }
 
 /**
- * Check if product is low on stock
+ * Check if product is low on stock. Only products that track stock have a real
+ * count; with no reorder point set it warns at 5 (the dashboard's old default).
  */
-export function isLowStock(product: Product): boolean {
-  return product.stock <= product.reorderPoint;
+export function isLowStock(product: Pick<Product, 'trackStock' | 'stock' | 'reorderPoint'>): boolean {
+  return product.trackStock && product.stock <= (product.reorderPoint || 5);
 }
 
 /**

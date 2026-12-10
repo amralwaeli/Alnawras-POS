@@ -1,8 +1,8 @@
 // lib/billFormat.ts
+// Presentation options for the browser-printed receipt, saved per device.
+// The restaurant name and logo are NOT here: they always come from Business Settings (branch settings).
 
 export interface BillFormatSettings {
-  logoUrl: string;
-  restaurantName: string;
   branchTagline: string;
   headerNote: string;
   cashierLabel: string;
@@ -19,9 +19,7 @@ export interface BillFormatSettings {
 }
 
 export const defaultBillFormatSettings: BillFormatSettings = {
-  logoUrl: '',
-  restaurantName: 'Your Restaurant',
-  branchTagline: 'Fresh • Fast • Friendly',
+  branchTagline: '',
   headerNote: 'Dine-in Order',
   cashierLabel: 'Served by',
   registerLabel: 'Register #1',
@@ -36,16 +34,20 @@ export const defaultBillFormatSettings: BillFormatSettings = {
   showCashierName: true,
 };
 
+/** The old template tagline, saved on every device that edited any field; it is not the restaurant's own text. */
+const OLD_DEFAULT_TAGLINE = 'Fresh • Fast • Friendly';
+
 let cachedSettings: BillFormatSettings | null = null;
 
 export function loadBillFormatSettings(): BillFormatSettings {
   if (cachedSettings) return cachedSettings;
   try {
     const stored = localStorage.getItem('billFormatSettings');
-    const logo = localStorage.getItem('billFormatLogo') ?? '';
     if (stored) {
-      const parsed = JSON.parse(stored);
-      cachedSettings = { ...defaultBillFormatSettings, ...parsed, logoUrl: logo };
+      // Older saves also hold restaurantName / logoUrl (now from Business Settings): dropped here.
+      const { restaurantName, logoUrl, ...parsed } = JSON.parse(stored);
+      if (parsed.branchTagline === OLD_DEFAULT_TAGLINE) parsed.branchTagline = '';
+      cachedSettings = { ...defaultBillFormatSettings, ...parsed };
       return cachedSettings;
     }
   } catch (err) {
@@ -58,15 +60,8 @@ export function loadBillFormatSettings(): BillFormatSettings {
 export function saveBillFormatSettings(settings: Partial<BillFormatSettings>): void {
   try {
     const current = { ...defaultBillFormatSettings, ...settings };
-    // Save everything except logoUrl to localStorage (size limit)
-    const { logoUrl, ...rest } = current;
-    localStorage.setItem('billFormatSettings', JSON.stringify(rest));
-    // Save logo separately
-    if (logoUrl) {
-      localStorage.setItem('billFormatLogo', logoUrl);
-    } else {
-      localStorage.removeItem('billFormatLogo');
-    }
+    localStorage.setItem('billFormatSettings', JSON.stringify(current));
+    localStorage.removeItem('billFormatLogo'); // the old per-device logo; the logo is Business Settings' now
     cachedSettings = current;
   } catch (err) {
     console.error('Failed to save bill format settings:', err);
@@ -82,8 +77,3 @@ export function resetBillFormatSettings(): void {
   }
 }
 
-// Helper to get a preview of the receipt header
-export function getReceiptPreview(settings?: BillFormatSettings): string {
-  const s = settings || loadBillFormatSettings();
-  return `${s.restaurantName}\n${s.branchTagline}\n${s.headerNote}`;
-}

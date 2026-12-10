@@ -52,18 +52,30 @@ describe('payroll is unchanged and independent of performance data', () => {
     });
   });
 
-  it('deducts salary advances dated 8th of the month to 7th of the next, by login user id', async () => {
+  it('deducts only the salary advances dated in the payroll calendar month (1-30 Nov), by login user id', async () => {
     db.tables.expenses = [
-      { id: 'x1', category: 'salary', employee_id: 'u-alice', amount: 200, date: '2026-11-08' },
-      { id: 'x2', category: 'salary', employee_id: 'u-alice', amount: 100.5, date: '2026-12-07' },
-      { id: 'x3', category: 'salary', employee_id: 'u-alice', amount: 999, date: '2026-11-07' },   // previous period
-      { id: 'x4', category: 'salary', employee_id: 'u-alice', amount: 999, date: '2026-12-08' },   // next period
+      { id: 'x1', category: 'salary', employee_id: 'u-alice', amount: 200, date: '2026-11-01' },
+      { id: 'x2', category: 'salary', employee_id: 'u-alice', amount: 100.5, date: '2026-11-30' },
+      { id: 'x3', category: 'salary', employee_id: 'u-alice', amount: 999, date: '2026-10-31' },   // October payroll
+      { id: 'x4', category: 'salary', employee_id: 'u-alice', amount: 999, date: '2026-12-01' },   // December payroll
+      { id: 'x7', category: 'salary', employee_id: 'u-alice', amount: 999, date: '2026-12-07' },   // taken on payday: December
       { id: 'x5', category: 'supplies', employee_id: 'u-alice', amount: 999, date: '2026-11-20' },
       { id: 'x6', category: 'salary', employee_id: 'EMP-001', amount: 999, date: '2026-11-20' },   // not the login id
     ];
     const r: any = await HRController.computePayroll('EMP-001', 11, 2026, 'u-hr');
     expect(r.data).toMatchObject({ salaryAdvances: 300.5, netSalary: 2712 });
     expect(db.tables.payroll_summary[0]).toMatchObject({ salary_advances: 300.5, net_salary: 2712 });
+  });
+
+  it('puts a 1 Dec advance in December payroll (paid 7 Jan), with 31 Dec as the last day', async () => {
+    db.tables.attendance_logs.length = 0;
+    db.tables.expenses = [
+      { id: 'x1', category: 'salary', employee_id: 'u-alice', amount: 50, date: '2026-12-01' },
+      { id: 'x2', category: 'salary', employee_id: 'u-alice', amount: 25, date: '2026-12-31' },
+      { id: 'x3', category: 'salary', employee_id: 'u-alice', amount: 999, date: '2027-01-01' },
+    ];
+    const r: any = await HRController.computePayroll('EMP-001', 12, 2026, 'u-hr');
+    expect(r.data).toMatchObject({ salaryAdvances: 75, netSalary: 2925 });
   });
 
   it('lets advances push net pay below zero (the employee owes)', async () => {

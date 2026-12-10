@@ -252,6 +252,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
   };
   const existingItemsOnly = cartItems.filter(i => i.source === 'existing');
   const cartTotal = cartItems.reduce((sum, i) => sum + (i.price * i.quantity), 0);
+  const newCount = newItemsOnly.reduce((sum, i) => sum + i.quantity, 0);
 
   // ─── HANDLERS ───────────────────────────────────────────────────────────────
   const addToCart = (product: Product) => {
@@ -383,8 +384,8 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
           </div>
         </div>
 
-        {/* Products grid (bottom padding keeps the last row clear of the cart button) */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-3 pb-24 custom-scrollbar">
+        {/* Products grid */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 custom-scrollbar">
           <div className={`grid ${MENU_GRID} gap-2.5`}>
             {menu.items.map(p => {
               const isAvailable = (p.kitchenStatus || 'available') === 'available' && (p.availabilityStatus || 'available') === 'available';
@@ -416,6 +417,18 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
           </div>
         </div>
 
+        {/* Order bar: in the column (not floating), so it never covers a card's price or + ; always there, so an empty cart can still open the order panel */}
+        <button
+          onClick={() => setMobileView('cart')}
+          className={`shrink-0 w-full min-h-12 flex items-center justify-between gap-3 px-4 py-3 text-sm font-bold ${cartItems.length ? 'bg-orange-700 hover:bg-orange-800 active:bg-orange-800 text-white' : 'bg-gray-100 border-t text-gray-700 hover:bg-gray-200'}`}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <ShoppingCart className="size-5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{cartItems.length ? <>{newCount > 0 && `${newCount} new · `}Total {fmt(cartTotal)}</> : 'No items'}</span>
+          </span>
+          <span className="shrink-0 font-black">View order</span>
+        </button>
+
         {/* Category tabs */}
         <div className="bg-white border-t px-2 py-2 flex gap-2 overflow-x-auto no-scrollbar shrink-0">
           {sortedCategories.map(cat => (
@@ -423,17 +436,6 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
           ))}
         </div>
 
-        {/* Floating cart FAB */}
-        <button
-          onClick={() => setMobileView('cart')}
-          className="absolute bottom-20 right-4 max-w-[calc(100%-2rem)] whitespace-nowrap bg-orange-700 text-white rounded-full shadow-2xl shadow-orange-300 flex items-center gap-2 px-5 py-3.5 font-black text-sm transition-all active:scale-95"
-        >
-          <ShoppingCart className="size-5" />
-          {newItemsOnly.length > 0 && (
-            <span className="bg-white text-orange-500 rounded-full text-xs font-black px-2 py-0.5 leading-none">{newItemsOnly.reduce((s, i) => s + i.quantity, 0)}</span>
-          )}
-          <span>Cart {newItemsOnly.length > 0 ? `· ${fmt(cartTotal)}` : ''}</span>
-        </button>
       </div>
 
       {/* ── MOBILE: CART PANEL ── */}

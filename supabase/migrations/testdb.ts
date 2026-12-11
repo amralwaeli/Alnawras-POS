@@ -24,6 +24,11 @@ export async function makeDb(upTo?: string) {
     CREATE SCHEMA auth; CREATE SCHEMA extensions; CREATE SCHEMA storage;
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
       $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    -- the Supabase Auth columns 0082 writes (bans, sessions)
+    CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, banned_until timestamptz);
+    CREATE TABLE auth.sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid);
+    CREATE TABLE auth.refresh_tokens (id bigserial PRIMARY KEY, user_id varchar(255),
+      session_id uuid REFERENCES auth.sessions(id) ON DELETE CASCADE, revoked boolean);
     CREATE TABLE storage.buckets (id text PRIMARY KEY, name text, public boolean,
       file_size_limit bigint, allowed_mime_types text[]);
     CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text, name text);

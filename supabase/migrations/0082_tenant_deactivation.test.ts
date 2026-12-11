@@ -6,7 +6,9 @@ import { makeDb, as, one, fails } from './testdb';
 const DEV_A = '11111111-1111-1111-1111-111111111111';   // org o1, branch A
 const DEV_B = '22222222-2222-2222-2222-222222222222';   // org o1, branch B
 const DEV_C = '33333333-3333-3333-3333-333333333333';   // org o2, branch C
-const SA    = '44444444-4444-4444-4444-444444444444';   // super admin
+const SA    = '44444444-4444-4444-4444-444444444444';   // super admin (also invited to C: never banned)
+const OWN_A = '55555555-5555-5555-5555-555555555555';   // invited to A, already banned in the dashboard
+const BAN = '2999-12-31T00:00:00.000Z';
 const QR = (b: string) => (b === 'A' ? 'a' : b === 'B' ? 'b' : 'c').repeat(64);
 const PK = (b: string) => (b === 'A' ? '1' : b === 'B' ? '2' : '3').repeat(64);
 const ITEMS = (b: string) => JSON.stringify([{ product_id: `p${b}`, quantity: 1 }]);
@@ -84,7 +86,7 @@ const expectClosed = async (b: string, uid: string) => {
   expect(r.blocked).toBe(true);
   expect([r.orders, r.users, r.products]).toEqual([0, 0, 0]);
   expect(r.write).toMatch(/row-level security/);
-  for (const e of [r.submit, r.pay, r.print]) expect(e).toMatch(/deactivated/);
+  for (const e of [r.submit, r.pay, r.print]) expect(e).toMatch(/You don't have access\. Contact the developer\./);
   expect(r.pin).toBe(0);
   expect([r.menu, r.options]).toEqual([0, 0]);
   expect(r.profile).toBeNull();
@@ -109,6 +111,9 @@ beforeAll(async () => {
     INSERT INTO branches(id, org_id, name) VALUES ('A', 'o1', 'A'), ('B', 'o1', 'B'), ('C', 'o2', 'C');
     INSERT INTO branch_logins(auth_uid, branch_id) VALUES ('${DEV_A}', 'A'), ('${DEV_B}', 'B'), ('${DEV_C}', 'C');
     INSERT INTO super_admins(auth_uid) VALUES ('${SA}');
+    INSERT INTO tenant_invites(token, auth_uid, branch_id, expires_at) VALUES ('i1', '${SA}', 'C', NOW()), ('i2', '${OWN_A}', 'A', NOW());
+    INSERT INTO auth.users(id) VALUES ('${DEV_A}'), ('${DEV_B}'), ('${DEV_C}'), ('${SA}');
+    INSERT INTO auth.users(id, banned_until) VALUES ('${OWN_A}', '2030-01-01');
     ${seed('A', 1)} ${seed('B', 2)} ${seed('C', 3)}`);
   for (const b of ['A', 'B', 'C']) {
     sessions[b] = (await anon(() => one<any>(db, 'SELECT public.guest_join($1)', [QR(b)]))).session_token;
@@ -161,5 +166,64 @@ describe('tenant deactivation', () => {
     await dev(DEV_C, () => fails(db, `UPDATE branches SET status = 'active' WHERE id = 'C'`));
     await dev(DEV_C, () => fails(db, `UPDATE organizations SET status = 'active' WHERE id = 'o2'`));
     expect(await one(db, `SELECT status FROM branches WHERE id = 'C'`)).toBe('suspended');
+  });
+});
+
+describe('sign-in bans', () => {
+  const bans = async () => Object.fromEntries((await db.query<any>(`SELECT id::text, banned_until FROM auth.users`)).rows
+    .map(r => [r.id, r.banned_until ? new Date(r.banned_until).toISOString() : null]));
+  const login = async (uid: string) => {
+    const s = await one<string>(db, `INSERT INTO auth.sessions(user_id) VALUES ($1) RETURNING id::text`, [uid]);
+    await db.query(`INSERT INTO auth.refresh_tokens(user_id, session_id) VALUES ($1, $2)`, [uid, s]);
+  };
+  const sessions = (uid: string) => one<number>(db,
+    `SELECT (SELECT count(*) FROM auth.sessions WHERE user_id = $1) + (SELECT count(*) FROM auth.refresh_tokens WHERE user_id = $1::text)`, [uid]);
+
+  it("bans a switched-off tenant's logins (C is off from above), never the super admin or an active tenant", async () => {
+    const b = await bans();
+    expect(b[DEV_C]).toBe(BAN);
+    expect([b[DEV_A], b[DEV_B], b[SA]]).toEqual([null, null, null]);
+    expect(b[OWN_A]).toBe('2030-01-01T00:00:00.000Z');
+  });
+
+  it('switching a branch off bans its logins and ends their sessions; on again lifts only that ban', async () => {
+    await login(DEV_A); await login(DEV_B);
+    expect(await sa(`UPDATE branches SET status = 'suspended' WHERE id = 'A'`)).toBeNull();
+    let b = await bans();
+    expect(b[DEV_A]).toBe(BAN);
+    expect(b[OWN_A]).toBe('2030-01-01T00:00:00.000Z');      // a dashboard ban is kept as it was
+    expect(b[DEV_B]).toBeNull();
+    expect(await sessions(DEV_A)).toBe(0);
+    expect(await sessions(DEV_B)).toBe(2);
+    await one(db, 'SELECT public._sync_tenant_bans()');      // idempotent
+    expect(await bans()).toEqual(b);
+    expect(await sa(`UPDATE branches SET status = 'active' WHERE id = 'A'`)).toBeNull();
+    b = await bans();
+    expect(b[DEV_A]).toBeNull();
+    expect(b[OWN_A]).toBe('2030-01-01T00:00:00.000Z');
+  });
+
+  it("an organization switched off bans all its branches' logins, and on again lifts them", async () => {
+    expect(await sa(`UPDATE organizations SET status = 'suspended' WHERE id = 'o1'`)).toBeNull();
+    expect((await bans())[DEV_A]).toBe(BAN);
+    expect((await bans())[DEV_B]).toBe(BAN);
+    expect(await sessions(DEV_B)).toBe(0);
+    expect(await sa(`UPDATE organizations SET status = 'active' WHERE id = 'o1'`)).toBeNull();
+    expect([(await bans())[DEV_A], (await bans())[DEV_B], (await bans())[SA]]).toEqual([null, null, null]);
+  });
+
+  it('lifts our ban from any login no switched-off tenant still needs', async () => {
+    await db.exec(`UPDATE auth.users SET banned_until = '${BAN}' WHERE id IN ('${SA}', '${DEV_A}')`);
+    await one(db, 'SELECT public._sync_tenant_bans()');
+    const b = await bans();
+    expect([b[SA], b[DEV_A]]).toEqual([null, null]);
+    expect(b[DEV_C]).toBe(BAN);                                // C is still off
+  });
+
+  it('nobody but the database can call the ban functions', async () => {
+    for (const f of ['_sync_tenant_bans()', '_tenant_logins()']) {
+      expect(await dev(DEV_A, () => fails(db, `SELECT public.${f}`))).toMatch(/permission denied/);
+      expect(await dev(SA, () => fails(db, `SELECT public.${f}`))).toMatch(/permission denied/);
+    }
   });
 });

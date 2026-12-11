@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
     // A tenant SmartPos has switched off is not set up until it is switched back on (migration 0082).
     const { data: active, error: aErr } = await admin.rpc("_branch_is_active", { p_branch_id: inv.branch_id });
     if (aErr) throw aErr;
-    if (active !== true) return json({ success: false, error: "This account has been deactivated. Contact SmartPos support." }, 403);
+    if (active !== true) return json({ success: false, error: "You don't have access. Contact the developer." }, 403);
 
     const { error: uErr } = await admin.auth.admin.updateUserById(inv.auth_uid, { password });
     if (uErr) return json({ success: false, error: uErr.message }, 400);

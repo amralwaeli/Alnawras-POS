@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from 'react';
 import { supabase } from '../../lib/supabase';
 import { DeviceAuthController } from '../controllers/DeviceAuthController';
-import { checkDeactivated } from '../../lib/deactivation';
+import { checkDeactivated, forgetDeactivated, leaseExpired, markAlive, resumeOfflineCount } from '../../lib/deactivation';
 
 interface DeviceAuthContextType {
   /** True while the initial session check is in flight. */
@@ -16,8 +16,12 @@ interface DeviceAuthContextType {
   isSuperAdmin: boolean;
   /** True when SmartPos has switched this login's branch or organization off (0082). */
   deactivated: boolean;
+  /** True when this signed-in device has not reached the server for 3 hours. */
+  offlineTooLong: boolean;
   signInDevice: (email: string, password: string) => Promise<{ success: boolean; role?: 'superadmin' | 'branch'; error?: string }>;
   signOutDevice: () => Promise<void>;
+  /** Asks the server again (the offline lock's "Try again"). */
+  recheck: () => Promise<void>;
 }
 
 const DeviceAuthContext = createContext<DeviceAuthContextType | undefined>(undefined);
@@ -30,20 +34,28 @@ export function DeviceAuthProvider({ children }: { children: ReactNode }) {
   const [deactivated, setDeactivated] = useState(false);
   const deactivatedRef = useRef(false);
   deactivatedRef.current = deactivated;
+  const [offlineTooLong, setOfflineTooLong] = useState(false);
+  const offlineRef = useRef(false);
+  offlineRef.current = offlineTooLong;
   const superAdminRef = useRef(false);
   superAdminRef.current = isSuperAdmin;
+  const branchRef = useRef<string | null>(null);
+  branchRef.current = deviceBranchId;
 
   // Re-derive session facts on load and on any auth change (sign-in/out here,
   // token refresh, or a sign-out in another tab). Skips the per-session RPCs
   // when there's no session (customer / logged-out) to keep public pages light.
   const evaluate = useCallback(async () => {
     const required = await DeviceAuthController.isRequired();
-    const { data: sess } = await supabase.auth.getSession();
-    if (!sess.session) {
+    const { session, offline } = await DeviceAuthController.session();
+    if (!session && !offline) {
       setDeviceGateRequired(required);
       setDeviceBranchId(null);
       setIsSuperAdmin(false);
+      // Signed out (a ban also ends the sessions): the sign-in screen, which says so if still banned.
+      forgetDeactivated();
       setDeactivated(false);
+      setOfflineTooLong(false);
       setLoading(false);
       return;
     }
@@ -56,23 +68,33 @@ export function DeviceAuthProvider({ children }: { children: ReactNode }) {
     setDeviceBranchId(branchId);
     setIsSuperAdmin(saRes.data === true);
     setDeactivated(off);
+    setOfflineTooLong(leaseExpired());
     setLoading(false);
   }, []);
 
   useEffect(() => {
+    resumeOfflineCount();   // launch: time closed is not offline use
     void evaluate();
     const { data: sub } = supabase.auth.onAuthStateChange(() => { void evaluate(); });
     // Re-check when the network comes back (an offline launch used the last known branch).
     const onOnline = () => { void evaluate(); };
     window.addEventListener('online', onOnline);
+    // Hidden: remember when. Back on the screen: time asleep is skipped, then the server is asked
+    // before the offline lock is decided (a device locked offline stays locked until it answers).
+    const onVisible = () => {
+      if (document.visibilityState === 'hidden') { markAlive(); return; }
+      resumeOfflineCount();
+      void evaluate();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     // A tenant switched off (or back on) by SmartPos is noticed within a minute; the database
     // already refuses its requests from the moment it is switched off.
     const poll = setInterval(async () => {
       if (superAdminRef.current || document.hidden) return;   // the panel is never blocked; a hidden tab waits
-      const { data } = await supabase.auth.getSession();
-      if (data.session && (await checkDeactivated()) !== deactivatedRef.current) void evaluate();
+      if (!branchRef.current && !deactivatedRef.current) return;   // only a signed-in device
+      if ((await checkDeactivated()) !== deactivatedRef.current || leaseExpired() !== offlineRef.current) void evaluate();
     }, 60_000);
-    return () => { sub.subscription.unsubscribe(); window.removeEventListener('online', onOnline); clearInterval(poll); };
+    return () => { sub.subscription.unsubscribe(); window.removeEventListener('online', onOnline); document.removeEventListener('visibilitychange', onVisible); clearInterval(poll); };
   }, [evaluate]);
 
   const signInDevice = useCallback(async (email: string, password: string) => {
@@ -93,8 +115,10 @@ export function DeviceAuthProvider({ children }: { children: ReactNode }) {
     deviceBranchId,
     isSuperAdmin,
     deactivated,
+    offlineTooLong,
     signInDevice,
     signOutDevice,
+    recheck: evaluate,
   };
 
   return <DeviceAuthContext.Provider value={value}>{children}</DeviceAuthContext.Provider>;

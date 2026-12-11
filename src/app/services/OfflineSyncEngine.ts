@@ -17,7 +17,7 @@
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { AlertService } from './AlertService';
-import { checkDeactivated, isDeactivated } from '../../lib/deactivation';
+import { checkDeactivated, isDeactivated, DEACTIVATED_MESSAGE } from '../../lib/deactivation';
 
 interface QueuedItems {
   id: string;
@@ -217,7 +217,7 @@ export class OfflineSyncEngine {
         replayed.delete(item.id);
       } catch (err: any) {
         // Refused because SmartPos switched the tenant off (0082): kept, never dropped.
-        if (isNetworkError(err) || /deactivated/.test(String(err?.message)) || await checkDeactivated()) { remaining.push(item); continue; }
+        if (isNetworkError(err) || String(err?.message).includes(DEACTIVATED_MESSAGE) || await checkDeactivated()) { remaining.push(item); continue; }
         // A bill this send started is deleted if it has no items, as the online path does (also one
         // created online before the cutoff, or by a late insert that landed).
         // Not a bill another device opened at the table, which this replay only joined.

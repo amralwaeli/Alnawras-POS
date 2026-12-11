@@ -26,6 +26,7 @@ import { useBranch } from '../../context/BranchContext';
 import { useOrders } from '../../context/OrdersContext';
 import { computeTax, presetDiscountAmount, splitDue, splitLineQty, withSplitLines, round2, type SplitLine, type GuestDiscount } from '../../../lib/money';
 import { mapOrder } from '../../models/mappers';
+import { merchantQrUrl } from '../../services/PickupService';
 import QRCode from 'qrcode';
 import { friendlyError } from '../../../lib/errors';
 import { isNativeApp } from '../../../lib/platform';
@@ -416,7 +417,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   const [newDebtName, setNewDebtName] = useState('');
   const [newDebtPhone, setNewDebtPhone] = useState('');
   // Tenant-admin-configured tax + quick-discount presets for this branch.
-  const { settings: branchSettings, businessName } = useBranch();
+  const { settings: branchSettings, businessName, hasFeature } = useBranch();
   // The applied preset itself, not its RM amount, so a % keeps following the live bill.
   const [appliedPreset, setAppliedPreset] = useState<DiscountPreset | null>(null);
   const appliedPresetId = appliedPreset?.id ?? null;
@@ -442,6 +443,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   const [discText, setDiscText] = useState('');
   // The receipt prompt for the guest who just paid; closing it goes back to the split screen.
   const [guestReceipt, setGuestReceipt] = useState<GuestReceipt | null>(null);
+  // The static payment QR picture failed to load (none uploaded): checked again on each open.
+  const [staticQrMissing, setStaticQrMissing] = useState(false);
 
   const loyaltySettings = branchSettings.loyalty;
 
@@ -456,6 +459,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     setLanPrinted(false);
     setLastReceiptLines(null);
     setGuestReceipt(null);
+    setStaticQrMissing(false);
     setLinkedCustomer(null);
     setLoyaltyDiscount(0);
     setLoyaltyPointsToRedeem(0);
@@ -603,6 +607,11 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     setLoyaltyPointsToRedeem(points);
   };
 
+  // Dynamic Payment QR off: the branch's static payment QR picture (the same one pickup customers pay to).
+  const staticQrUrl = order && paymentMode === 'qr' && !hasFeature('dynamicQr') ? merchantQrUrl(currentUser.branchId) : null;
+  // Drawn locally — the order id and total used to be sent to a third-party QR service.
+  const payQrText = order && paymentMode === 'qr' && !staticQrUrl ? `SMARTPOS-PAY-${order.id}-${totals.total}` : null;
+
   // ── Customer Monitor Sync ──────────────────────────────────────────────────
   useEffect(() => {
     if (!order || !isOpen) return;
@@ -614,16 +623,16 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
           event: 'update-bill',
           payload: {
             order: { ...billOrder, discount: totals.discount, tax: totals.tax, total: totals.total },
-            paymentQR: paymentMode === 'qr' ? `SMARTPOS-PAY-${order.id}-${totals.total}` : null
+            paymentQR: payQrText,
+            // A flag only: the monitor builds the picture URL from its own branch.
+            paymentQRStatic: !!staticQrUrl && !staticQrMissing,
           }
         });
       }
     });
     return () => { supabase.removeChannel(channel); };
-  }, [billOrder, isOpen, paymentMode, totals.total, totals.tax, totals.discount]);
+  }, [billOrder, isOpen, paymentMode, totals.total, totals.tax, totals.discount, staticQrUrl, staticQrMissing]);
 
-  // Drawn locally — the order id and total used to be sent to a third-party QR service.
-  const payQrText = order && paymentMode === 'qr' ? `SMARTPOS-PAY-${order.id}-${totals.total}` : null;
   const [payQrImage, setPayQrImage] = useState<string | null>(null);
   useEffect(() => {
     if (!payQrText) { setPayQrImage(null); return; }
@@ -1152,16 +1161,20 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
 
                 {paymentMode === 'qr' && (
                   <div className="bg-violet-50 rounded-xl p-4 border border-violet-100 flex flex-col items-center text-center space-y-3 animate-in fade-in zoom-in duration-300">
-                    <div className="bg-white p-2 rounded-lg shadow-sm border border-violet-100">
-                      <img 
-                        src={payQrImage ?? undefined}
-                        alt="Payment QR"
-                        className="size-32"
-                      />
-                    </div>
+                    {staticQrUrl && staticQrMissing
+                      // Still selectable: the customer may scan a printed QR and the cashier records it.
+                      ? <p role="status" className="text-xs font-semibold text-violet-700">No payment QR set — add it in Business Settings</p>
+                      : <div className="bg-white p-2 rounded-lg shadow-sm border border-violet-100">
+                          <img
+                            src={staticQrUrl ?? payQrImage ?? undefined}
+                            alt="Payment QR"
+                            className="size-32 object-contain"
+                            onError={staticQrUrl ? () => setStaticQrMissing(true) : undefined}
+                          />
+                        </div>}
                     <div>
                       <p className="text-xs font-bold text-violet-700 uppercase tracking-tight">Scan to Pay</p>
-                      <p className="text-xs text-violet-600/70 break-words">Dynamic QR generated for {fmt(totals.total)}</p>
+                      <p className="text-xs text-violet-600/70 break-words">{staticQrUrl ? `Scan the QR to pay ${fmt(totals.total)}` : `Dynamic QR generated for ${fmt(totals.total)}`}</p>
                     </div>
                   </div>
                 )}

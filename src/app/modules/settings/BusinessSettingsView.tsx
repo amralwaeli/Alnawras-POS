@@ -230,8 +230,8 @@ export function BusinessSettingsView() {
           <LoyaltySettingsSection value={s.loyalty} onChange={l => set('loyalty', l)} />
         )}
 
-        {/* Was on the Pickup board, admin only. */}
-        {currentUser.role === 'admin' && hasFeature('pickup') && <PickupQrSection branchId={currentUser.branchId} />}
+        {/* Admin only: pickup customers pay to it, and so does the till when Dynamic Payment QR is off. */}
+        {currentUser.role === 'admin' && (hasFeature('pickup') || !hasFeature('dynamicQr')) && <PickupQrSection branchId={currentUser.branchId} />}
 
         <div className="flex justify-end">
           <button onClick={save} disabled={saving}

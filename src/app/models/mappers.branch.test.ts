@@ -10,4 +10,8 @@ describe('mapBranch features', () => {
   it('the super admin can turn it off', () => {
     expect(mapBranch({ id: 'b', org_id: 'o', name: 'B', enabled_features: { kitchen: false } }).features.kitchen).toBe(false);
   });
+  it('an existing branch row without the dynamicQr key keeps the generated payment QR on', () => {
+    expect(mapBranch({ id: 'b', org_id: 'o', name: 'B', enabled_features: { kitchen: false } }).features.dynamicQr).toBe(true);
+    expect(mapBranch({ id: 'b', org_id: 'o', name: 'B', enabled_features: { dynamicQr: false } }).features.dynamicQr).toBe(false);
+  });
 });

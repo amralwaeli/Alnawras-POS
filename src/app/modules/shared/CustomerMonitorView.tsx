@@ -6,12 +6,17 @@ import QRCode from 'qrcode';
 import { usePOS } from '../../context/POSContext';
 import { useBranch } from '../../context/BranchContext';
 import { DeviceService } from '../../services/DeviceService';
+import { merchantQrUrl } from '../../services/PickupService';
 
 export function CustomerMonitorView() {
   const { currentUser } = usePOS();
   const { businessName } = useBranch();
   const [order, setOrder] = useState<any>(null);
   const [paymentQR, setPaymentQR] = useState<string | null>(null);
+  // Dynamic Payment QR off: show this branch's static payment QR picture instead (URL built here, not taken from the broadcast).
+  const [paymentQRStatic, setPaymentQRStatic] = useState(false);
+  const [staticFailed, setStaticFailed] = useState(false);
+  const paymentQRImage = paymentQRStatic && !staticFailed && currentUser ? merchantQrUrl(currentUser.branchId) : null;
   const [branchId, setBranchId] = useState<string | null>(null);
   const [qrImage, setQrImage] = useState<string | null>(null);
 
@@ -28,9 +33,12 @@ export function CustomerMonitorView() {
       .on('broadcast', { event: 'update-bill' }, (payload) => {
         setOrder(payload.payload.order);
         setPaymentQR(payload.payload.paymentQR || null);
+        setPaymentQRStatic(payload.payload.paymentQRStatic === true);
       })
       .on('broadcast', { event: 'payment-success' }, () => {
         setPaymentQR(null);
+        setPaymentQRStatic(false);
+        setStaticFailed(false);   // try the picture again on the next bill (it may have been uploaded since)
         // Show success for 5 seconds then clear
         setTimeout(() => setOrder(null), 5000);
       })
@@ -83,13 +91,14 @@ export function CustomerMonitorView() {
       {/* Right Side: Payment Info */}
       <div className="w-full lg:w-[400px] xl:w-[450px] lg:shrink-0 lg:min-h-0 lg:overflow-y-auto bg-white border-t-2 lg:border-t-0 lg:border-l-2 border-gray-100 flex flex-col p-4 sm:p-6 xl:p-12">
         <div className="flex-1 flex flex-col justify-center text-center space-y-6 xl:space-y-8">
-          {paymentQR ? (
+          {paymentQR || paymentQRImage ? (
             <div className="space-y-6 animate-in fade-in zoom-in duration-500">
               <div className="bg-violet-50 p-4 sm:p-8 rounded-[32px] sm:rounded-[40px] border-2 border-violet-100 inline-block mx-auto max-w-full">
                 <img
-                  src={qrImage ?? undefined}
+                  src={paymentQRImage ?? qrImage ?? undefined}
                   alt="Payment QR"
-                  className="size-56 sm:size-64 max-w-full"
+                  className="size-56 sm:size-64 max-w-full object-contain"
+                  onError={paymentQRImage ? () => setStaticFailed(true) : undefined}
                 />
               </div>
               <div>

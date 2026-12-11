@@ -129,7 +129,7 @@ describe('guest_submit', () => {
     const g = await join(T1);
     await db.exec(`UPDATE branches SET status = 'suspended' WHERE id = 'b1'`);
     try {
-      expect(await submitErr(g.session_token, [{ product_id: 'p1', quantity: 1 }])).toMatch(/not available/);
+      expect(await submitErr(g.session_token, [{ product_id: 'p1', quantity: 1 }])).toMatch(/session has ended/);   // 0082: a closed branch's guest session no longer resolves
       expect((await join(T1)).closed).toBe(true);
     } finally {
       await db.exec(`UPDATE branches SET status = 'active' WHERE id = 'b1'`);

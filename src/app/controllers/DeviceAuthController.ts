@@ -3,6 +3,7 @@ import { switchServer } from '../../lib/serverConfig';
 import { projectRef } from '../../lib/license';
 import { isNativeApp } from '../../lib/platform';
 import { clearOfflinePins } from '../../lib/offlinePins';
+import { checkDeactivated, DEACTIVATED_MESSAGE } from '../../lib/deactivation';
 
 /**
  * DeviceAuthController — the branch/terminal login layer.
@@ -54,6 +55,8 @@ export class DeviceAuthController {
     // Otherwise the account must be a branch/tenant login.
     const branchId = await DeviceAuthController.getDeviceBranch();
     if (branchId) return { success: true, role: 'branch' };
+    // Kept signed in: the app shows the deactivated screen and resumes by itself once switched back on.
+    if (await checkDeactivated()) return { success: false, error: DEACTIVATED_MESSAGE };
 
     await supabase.auth.signOut({ scope: 'local' });
     return { success: false, error: 'This account is not set up to log in here.' };

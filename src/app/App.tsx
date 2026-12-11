@@ -9,6 +9,8 @@ import { isNativeApp } from '../lib/platform';
 import { startPrintStation, stopPrintStation } from './services/PrintStation';
 import { User } from './models/types';
 import { Toaster } from 'sonner';
+import { ShieldAlert } from 'lucide-react';
+import { DEACTIVATED_MESSAGE } from '../lib/deactivation';
 
 // Routes that bypass the staff PIN login: customer QR/pickup pages, and the
 // super-admin panel (which uses its own separate Supabase Auth login).
@@ -54,9 +56,24 @@ function NeutralLoader() {
   );
 }
 
+/** SmartPos switched this tenant off: nothing behind it is usable until it is switched back on. */
+function DeactivatedView({ onSignOut }: { onSignOut: () => void }) {
+  return (
+    <div className="min-h-dvh flex items-center justify-center bg-[#0B0E14] p-4">
+      <div role="alert" className="w-full max-w-sm bg-[#161B22] border border-gray-800 rounded-2xl p-6 text-center space-y-4">
+        <ShieldAlert className="size-10 text-orange-500 mx-auto" aria-hidden />
+        <h1 className="text-lg font-black text-white">{DEACTIVATED_MESSAGE}</h1>
+        <button onClick={onSignOut} className="w-full min-h-11 rounded-xl border border-gray-700 text-gray-300 text-sm">
+          Sign out
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function AppContent() {
   const { currentUser, authLoading, setCurrentUser } = usePOS();
-  const { loading: deviceLoading, deviceUnlocked, deviceBranchId, isSuperAdmin } = useDeviceAuth();
+  const { loading: deviceLoading, deviceUnlocked, deviceBranchId, isSuperAdmin, deactivated, signOutDevice } = useDeviceAuth();
   const [, bumpOnHashChange] = useState(0);
 
   // Re-render on hash changes so a programmatic redirect (e.g. to the super-admin
@@ -66,6 +83,9 @@ function AppContent() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  // Switched off: sign the staff out, which stops live updates (the print station stops with the branch).
+  useEffect(() => { if (deactivated) setCurrentUser(null); }, [deactivated, setCurrentUser]);
 
   // The cashier tablet with "Print station" on prints every order, also while
   // the PIN pad is showing (it only needs the branch sign-in).
@@ -105,6 +125,7 @@ function AppContent() {
   // staff gates entirely.
   if (!publicRoute) {
     if (deviceLoading) return <NeutralLoader />;
+    if (deactivated) return <DeactivatedView onSignOut={() => void signOutDevice()} />;
 
     // A super-admin session is being redirected to the panel (effect above).
     if (isSuperAdmin) return <NeutralLoader />;

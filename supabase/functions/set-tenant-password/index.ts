@@ -61,6 +61,10 @@ Deno.serve(async (req) => {
     if (!inv) return json({ success: false, error: "This link is invalid." }, 400);
     if (inv.used_at) return json({ success: false, error: "This link has already been used." }, 400);
     if (new Date(inv.expires_at).getTime() < Date.now()) return json({ success: false, error: "This link has expired." }, 400);
+    // A tenant SmartPos has switched off is not set up until it is switched back on (migration 0082).
+    const { data: active, error: aErr } = await admin.rpc("_branch_is_active", { p_branch_id: inv.branch_id });
+    if (aErr) throw aErr;
+    if (active !== true) return json({ success: false, error: "This account has been deactivated. Contact SmartPos support." }, 403);
 
     const { error: uErr } = await admin.auth.admin.updateUserById(inv.auth_uid, { password });
     if (uErr) return json({ success: false, error: uErr.message }, 400);

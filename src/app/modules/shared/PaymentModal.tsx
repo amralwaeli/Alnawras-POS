@@ -1,11 +1,11 @@
 /**
  * PaymentModal
  * Extracted from TablesView so it can be reused independently.
- * Handles cash / card / QR / split payment flows + receipt printing.
+ * Handles cash / card / QR / bank / split payment flows + receipt printing.
  */
 import { useState, useMemo, useEffect, useRef } from 'react';
 import {
-  X, Clock, CheckCircle, CreditCard, Banknote, QrCode,
+  X, Clock, CheckCircle, CreditCard, Banknote, QrCode, Landmark,
   SplitSquareHorizontal, Plus, Minus, Search, UserCheck, Star, Gift,
   ShieldAlert, Users, Check, HandCoins,
   Printer,
@@ -23,7 +23,7 @@ import { ROLE_PERMISSIONS, permissionsFor } from '../../models/types';
 import { DeviceService } from '../../services/DeviceService';
 import { PrintService, cleanPrintText, type PrintLine, type ReceiptLine } from '../../services/PrintService';
 import { useBranch } from '../../context/BranchContext';
-import { BILL_METHODS, offeredMethods, nextMixMethod, withoutCardRows } from '../../models/paymentMethods';
+import { BILL_METHODS, METHOD_LABELS, offeredMethods, nextMixMethod, offeredRows, type BillMethod as MixMethod } from '../../models/paymentMethods';
 import { useOrders } from '../../context/OrdersContext';
 import { computeTax, presetDiscountAmount, splitDue, splitLineQty, withSplitLines, round2, type SplitLine, type GuestDiscount } from '../../../lib/money';
 import { mapOrder } from '../../models/mappers';
@@ -38,9 +38,8 @@ import { formatTime } from '../../../lib/date';
 const NO_RECEIPT_PRINTER = 'No receipt printer set up — add one in Printers (station: Receipts)';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
-type SimpleMethod = 'cash' | 'card' | 'qr';
-type MixMethod    = SimpleMethod | 'account';   // a customer debt account (migration 0036)
-type PaymentMode  = SimpleMethod | 'account' | 'mix' | 'split-items';
+type SimpleMethod = Exclude<MixMethod, 'account'>;
+type PaymentMode  = MixMethod | 'mix' | 'split-items';
 interface SplitEntry { method: MixMethod; amount: string; }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -448,8 +447,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   const [staticQrMissing, setStaticQrMissing] = useState(false);
 
   const loyaltySettings = branchSettings.loyalty;
-  const methods = offeredMethods<MixMethod>(BILL_METHODS, hasFeature('cardPayments'));
-  const cardOff = !methods.includes('card');
+  const methods = offeredMethods(BILL_METHODS, hasFeature);
 
   // Reset the modal to a clean state whenever a new order is opened, so values
   // from a previous bill (cash received, split, loyalty, print prompt) never leak.
@@ -482,16 +480,18 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     setDebtAccounts(null);
   }, [order?.id, isOpen]);
 
-  // Card Payments switched off while this window is open: whatever was on Card has to be chosen again.
+  // Card or Bank switched off while this window is open: whatever was on it has to be chosen again.
   useEffect(() => {
-    if (!cardOff) return;
-    if (isOpen && !showPrint && (paymentMode === 'card' || (paymentMode === 'split-items' && splitMethod === 'card') || (paymentMode === 'mix' && splits.some(s => s.method === 'card')))) {
-      toast.warning('Card payments were turned off. Choose another method.');
+    const isOff = (m: PaymentMode | null) => BILL_METHODS.some(x => x === m) && !methods.some(x => x === m);
+    const inUse = paymentMode === 'split-items' ? [splitMethod] : paymentMode === 'mix' ? splits.map(s => s.method) : [paymentMode];
+    const lost = inUse.find(isOff);
+    if (lost && isOpen && !showPrint && !processing && !splitProcessing) {
+      toast.warning(`${METHOD_LABELS[lost as MixMethod]} payments were turned off. Choose another method.`);
     }
-    setPaymentMode(m => m === 'card' ? null : m);
-    setSplitMethod(m => m === 'card' ? null : m);
-    setSplits(rows => rows.some(r => r.method === 'card') ? withoutCardRows(rows) : rows);
-  }, [cardOff]);
+    setPaymentMode(m => isOff(m) ? null : m);
+    setSplitMethod(m => isOff(m) ? null : m);
+    setSplits(rows => rows.some(r => isOff(r.method)) ? offeredRows(rows, methods) : rows);
+  }, [methods.join()]);
 
   // A Mix row only counts once it has an amount: a 0 row is dropped before paying (the server would give no discount).
   const usesAccount = paymentMode === 'account' || (paymentMode === 'mix' && splits.some(s => s.method === 'account' && Number(s.amount) > 0));
@@ -1162,11 +1162,12 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                   <p className="text-sm font-semibold text-gray-700">Payment Method</p>
                   {lockedToSplit && <p className="text-xs font-semibold text-pink-600">Partially paid — continue by item</p>}
                 </div>
-                {/* One row from tablet width; on a phone rows of three, the last row stretched to fill (five buttons without Card). */}
-                <div className="flex flex-wrap gap-2 *:grow *:basis-[30%] sm:*:basis-0">
+                {/* Card and Bank both on: seven buttons, always 4 + 3. Fewer: one row from tablet width, rows of three on a phone. The last row stretches to fill. */}
+                <div className={`flex flex-wrap gap-2 *:grow ${methods.length === BILL_METHODS.length ? '*:basis-[22%]' : '*:basis-[30%] sm:*:basis-0'}`}>
                   <button onClick={() => setPaymentMode('cash')} disabled={lockedToSplit} className={`${methodBtn('cash', 'border-emerald-500 bg-emerald-50 text-emerald-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><Banknote className="size-4" />Cash</button>
-                  {!cardOff && <button onClick={() => setPaymentMode('card')} disabled={lockedToSplit} className={`${methodBtn('card', 'border-blue-500 bg-blue-50 text-blue-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><CreditCard className="size-4" />Card</button>}
+                  {methods.includes('card') && <button onClick={() => setPaymentMode('card')} disabled={lockedToSplit} className={`${methodBtn('card', 'border-blue-500 bg-blue-50 text-blue-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><CreditCard className="size-4" />Card</button>}
                   <button onClick={() => setPaymentMode('qr')} disabled={lockedToSplit} className={`${methodBtn('qr', 'border-violet-500 bg-violet-50 text-violet-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><QrCode className="size-4" />QR</button>
+                  {methods.includes('bank') && <button onClick={() => setPaymentMode('bank')} disabled={lockedToSplit} className={`${methodBtn('bank', 'border-sky-500 bg-sky-50 text-sky-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><Landmark className="size-4" />Bank</button>}
                   <button onClick={() => setPaymentMode('account')} disabled={lockedToSplit} className={`${methodBtn('account', 'border-amber-500 bg-amber-50 text-amber-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><HandCoins className="size-4" />Account</button>
                   <button onClick={() => setPaymentMode('mix')} disabled={lockedToSplit} className={`${methodBtn('mix', 'border-orange-500 bg-orange-50 text-orange-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><SplitSquareHorizontal className="size-4" />Mix</button>
                   <button onClick={() => setPaymentMode('split-items')} className={methodBtn('split-items', 'border-pink-500 bg-pink-50 text-pink-700')}><Users className="size-4" />Split</button>
@@ -1208,7 +1209,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                           className="flex-none w-24 min-h-10 text-xs border border-orange-200 rounded-lg px-2 py-2 bg-white focus:outline-none" disabled={processing}>
                           {methods.map(m => (
                             <option key={m} value={m} disabled={splits.some((s,i) => i !== idx && s.method === m)}>
-                              {m === 'cash' ? '💵 Cash' : m === 'card' ? '💳 Card' : m === 'qr' ? '📱 QR' : '🧾 Account'}
+                              {{ cash: '💵', card: '💳', qr: '📱', bank: '🏦', account: '🧾' }[m]} {METHOD_LABELS[m]}
                             </option>
                           ))}
                         </select>
@@ -1332,7 +1333,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                               className={`min-h-10 py-1.5 rounded-lg text-sm font-bold border transition-colors ${
                                 splitMethod === m ? 'bg-pink-600 border-pink-600 text-white' : 'bg-white border-pink-200 text-pink-700'
                               }`}>
-                              {m === 'cash' ? 'Cash' : m === 'card' ? 'Card' : 'QR'}
+                              {METHOD_LABELS[m]}
                             </button>
                           ))}
                         </div>

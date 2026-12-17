@@ -4,6 +4,7 @@ import { DollarSign, ShoppingCart, Package, TrendingUp, TrendingDown, Wallet, Ar
 import { usePOS } from '../../context/POSContext';
 import { useBranch } from '../../context/BranchContext';
 import { permissionsFor } from '../../models/types';
+import { BILL_METHODS, offeredMethods } from '../../models/paymentMethods';
 import { fmt } from '../../../lib/currency';
 import { friendlyError } from '../../../lib/errors';
 import { formatDate, localDateStr } from '../../../lib/date';
@@ -122,8 +123,12 @@ export function OverviewNumbers({ summary, loading, previous, withExpenses }: {
   /** Reports: may this person see expenses? Left out on the admin dashboard, which shows them as a small line. */
   withExpenses?: boolean;
 }) {
+  const { hasFeature } = useBranch();
   if (!summary) return <p className="py-6 text-sm text-gray-600" role="status">{loading ? 'Loading…' : 'Could not load the numbers. Check the connection and refresh the page.'}</p>;
   const now = figures(summary);
+  // Every method the branch offers, in the payment window's order, then whatever else the period has money in or out by.
+  const stored = Object.keys({ ...summary.byMethod, ...summary.refundsByMethod });
+  const methods = [...new Set<string>([...offeredMethods(BILL_METHODS, hasFeature, stored), ...stored])];
   const before = previous && figures(previous.summary);
   const compared = (key: keyof ReturnType<typeof figures>) => !!before
     && !(previous.partial && (key === 'expenses' || key === 'after'))
@@ -152,15 +157,13 @@ export function OverviewNumbers({ summary, loading, previous, withExpenses }: {
         ))}
       </div>
       {withExpenses && <p className="text-xs text-gray-600">After Expenses is revenue minus the recorded expenses. It is not full profit: salaries not paid yet and stock cost are not taken off.</p>}
-      {(Object.keys(summary.byMethod).length > 0 || summary.refunds > 0) && (
-        <div className="flex flex-wrap gap-2 text-sm text-gray-600">
-          {Object.entries(summary.byMethod).map(([m, a]) => (
-            <span key={m} className="bg-white border border-gray-100 rounded-xl px-3 py-1.5"><b className="uppercase">{m}</b> {fmt(Number(a) - (summary.refundsByMethod[m] ?? 0))}</span>
-          ))}
-          {summary.refunds > 0 && <span className="bg-red-50 border border-red-100 text-red-700 rounded-xl px-3 py-1.5">Refunds −{fmt(summary.refunds)}</span>}
-          {summary.discount > 0 && <span className="bg-white border border-gray-100 rounded-xl px-3 py-1.5">Discounts {fmt(summary.discount)}</span>}
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2 text-sm text-gray-600">
+        {methods.map(m => (
+          <span key={m} className="bg-white border border-gray-100 rounded-xl px-3 py-1.5"><b className="uppercase">{m}</b> {fmt((summary.byMethod[m] ?? 0) - (summary.refundsByMethod[m] ?? 0))}</span>
+        ))}
+        {summary.refunds > 0 && <span className="bg-red-50 border border-red-100 text-red-700 rounded-xl px-3 py-1.5">Refunds −{fmt(summary.refunds)}</span>}
+        {summary.discount > 0 && <span className="bg-white border border-gray-100 rounded-xl px-3 py-1.5">Discounts {fmt(summary.discount)}</span>}
+      </div>
 
       {Object.keys(summary.byType).length > 0 && (
         <div className="flex flex-wrap gap-2 text-sm text-gray-600">

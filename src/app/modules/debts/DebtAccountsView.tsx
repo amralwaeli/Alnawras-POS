@@ -149,7 +149,7 @@ function AccountDetail({
   const [busy, setBusy] = useState(false);
   const [payAmount, setPayAmount] = useState('');
   const [chosenMethod, setPayMethod] = useState<DebtPayMethod>('cash');
-  const methods = offeredMethods(Object.keys(METHODS) as DebtPayMethod[], useBranch().hasFeature('cardPayments'));
+  const methods = offeredMethods(Object.keys(METHODS) as DebtPayMethod[], useBranch().hasFeature);
   const payMethod = stillOffered(chosenMethod, methods);
   const [payNote, setPayNote] = useState('');
   const [adjAmount, setAdjAmount] = useState('');

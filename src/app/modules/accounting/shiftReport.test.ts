@@ -36,6 +36,19 @@ describe('shift report', () => {
     expect(value(lines, 'Bills paid')).toBe('12');
   });
 
+  it('bank sales and refunds have their own lines and never change the expected cash', () => {
+    const report = (bank: boolean) => shiftReportLines({
+      businessName: 'B', openedBy: 'A', closedBy: 'A', openedAt: new Date(), closedAt: new Date(), openingCash: 100, countedCash: 200, debtCash: 0, paidOut: [],
+      sales: { revenue: bank ? 350 : 100, discount: 0, orders: 2, byMethod: { cash: 100, ...(bank ? { bank: 250 } : {}) } },
+      refunds: bank ? [{ bill: '7', method: 'bank', amount: 40, reason: 'Cold' }] : [],
+    });
+    expect(value(report(true), '  Bank')).toBe('RM 250.00');
+    expect(value(report(true), '#7 Bank')).toBe('RM 40.00');
+    for (const l of ['Expected cash', 'Difference', '+ Cash sales']) expect(value(report(true), l)).toBe(value(report(false), l));
+    expect(value(report(true), 'Expected cash')).toBe('RM 200.00');
+    expect(report(false).some((l: any) => /bank/i.test(l.text ?? ''))).toBe(false);
+  });
+
   it('lists online-transfer pay-outs without taking them off the expected cash', () => {
     const online = shiftReportLines({
       businessName: 'B', openedBy: 'A', closedBy: 'A', openedAt: new Date(), closedAt: new Date(),

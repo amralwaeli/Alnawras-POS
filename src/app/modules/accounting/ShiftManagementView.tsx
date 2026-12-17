@@ -162,7 +162,7 @@ export function ShiftManagementView() {
     if (open.labels!.length) { setLoading(false); return toast.error(openOrdersMessage(open.labels!)); }
 
     // Sales paid during this shift, from the database (the screen's own list only
-    // held today's orders). Expected cash counts CASH payments only — card and QR
+    // held today's orders). Expected cash counts CASH payments only — card, QR and bank
     // money never enters the drawer.
     // Window end on the server's clock (0076), as the close itself (0078): a wrong tablet clock can't move it.
     const { data: serverMs, error: clockErr } = await supabase.rpc('server_time_ms');

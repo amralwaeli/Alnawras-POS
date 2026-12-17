@@ -1,3 +1,4 @@
+import type { BillMethod } from '../models/paymentMethods';
 import { supabase } from '../../lib/supabase';
 import { fetchAll } from '../../lib/fetchAll';
 
@@ -33,7 +34,6 @@ export interface BillDetail {
   refunds: { amount: number; method: string; reason: string; by: string | null; at: Date }[];
 }
 
-export type RefundMethod = 'cash' | 'card' | 'qr' | 'account';
 
 /** Distinct names of who added the bill's live (not cancelled) items, e.g. "wadeea, waqar". */
 export function takenByNames(items: { added_by_name?: string | null; status?: string | null }[] | null | undefined): string {
@@ -197,7 +197,7 @@ export class ReportsController {
 
   /** Refund a paid bill (migration 0059): itemIds null = everything not yet refunded.
    *  The server works out the amount (share of the bill total) and blocks double refunds. */
-  static async refundBill(p: { branchId: string; orderId: string; itemIds: string[] | null; method: RefundMethod; reason: string; actorId: string; actorName: string }):
+  static async refundBill(p: { branchId: string; orderId: string; itemIds: string[] | null; method: BillMethod; reason: string; actorId: string; actorName: string }):
     Promise<{ success: boolean; data?: { refundId: string; amount: number; itemIds: string[] }; error?: string }> {
     const { data, error } = await supabase.rpc('refund_order', {
       p_branch_id: p.branchId, p_order_id: p.orderId, p_item_ids: p.itemIds, p_method: p.method,

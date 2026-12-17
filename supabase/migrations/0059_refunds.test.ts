@@ -118,7 +118,7 @@ describe('0059 refunds', () => {
 
   it('an account refund on a bill not charged to an account is refused', async () => {
     expect(await refuse(DEV_A, 'A', 'r4', null, 'account', 'x'))
-      .toMatch('This bill was not charged to a customer account — choose cash, card or QR');
+      .toMatch('This bill was not charged to a customer account — choose cash, card, QR or bank');
     expect(await one(db, `SELECT COUNT(*) FROM refunds WHERE order_id = 'r4'`)).toBe(0);
   });
 

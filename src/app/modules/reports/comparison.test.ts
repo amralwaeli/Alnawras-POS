@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 vi.mock('../../../lib/supabase', () => ({ supabase: {} }));
+let off: string[] = [];
+vi.mock('../../context/BranchContext', () => ({ useBranch: () => ({ hasFeature: (k: string) => !off.includes(k) }) }));
 import { OverviewNumbers } from './ReportsView';
 
 const sales = (over: object) => ({ revenue: 100, tax: 0, discount: 0, orders: 2, items: 2, expenses: 0, refunds: 0, refundsByMethod: {}, byMethod: {}, byType: {}, byDay: [], ...over });
@@ -25,6 +27,22 @@ describe('the overview numbers', () => {
     const summary = sales({ expenses: 77, byType: { 'dine-in': 1 } });
     expect(html({ summary, withExpenses: false })).not.toMatch(/Expenses/);
     expect(html({ summary })).toContain('Expenses RM 77.00');
+  });
+  it('shows every payment method the branch offers, in the payment window\'s order; one that is off only with money in it', () => {
+    const chips = (over: object, modulesOff: string[] = []) => {
+      off = modulesOff;
+      const found = [...html({ summary: sales(over) }).matchAll(/<b class="uppercase">(.*?)<\/b> (.*?)<\/span>/g)].map(m => `${m[1]} ${m[2]}`);
+      off = [];
+      return found;
+    };
+    const byMethod = { qr: 60, cash: 30, account: 10 };
+    expect(chips({})).toEqual(['cash RM 0.00', 'card RM 0.00', 'qr RM 0.00', 'bank RM 0.00', 'account RM 0.00']);
+    expect(chips({ byMethod })).toEqual(['cash RM 30.00', 'card RM 0.00', 'qr RM 60.00', 'bank RM 0.00', 'account RM 10.00']);
+    expect(chips({ byMethod }, ['cardPayments', 'bankPayments'])).toEqual(['cash RM 30.00', 'qr RM 60.00', 'account RM 10.00']);
+    expect(chips({ byMethod: { ...byMethod, card: 5, voucher: 7 } }, ['cardPayments', 'bankPayments']))
+      .toEqual(['cash RM 30.00', 'card RM 5.00', 'qr RM 60.00', 'account RM 10.00', 'voucher RM 7.00']);
+    expect(chips({ byMethod, refunds: 12, refundsByMethod: { qr: 8, bank: 4 } }))   // adds up to 100 - 12
+      .toEqual(['cash RM 30.00', 'card RM 0.00', 'qr RM 52.00', 'bank -RM 4.00', 'account RM 10.00']);
   });
 });
 

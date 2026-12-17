@@ -271,6 +271,8 @@ export interface BranchFeatures {
   kitchen: boolean;
   /** The till draws a QR per bill; off = it shows the branch's static payment QR picture (the pickup one). */
   dynamicQr: boolean;
+  /** Card as a payment method; off = cashiers can't choose it (old card bills can still be refunded to a card). */
+  cardPayments: boolean;
 }
 
 export type BranchFeatureKey = keyof BranchFeatures;
@@ -278,7 +280,7 @@ export type BranchFeatureKey = keyof BranchFeatures;
 export const ALL_FEATURES_ON: BranchFeatures = {
   loyalty: true, workforce: true, biometrics: true, invoices: true,
   pickup: true, groupOrdering: true, reports: true, accounting: true,
-  kitchen: true, dynamicQr: true,
+  kitchen: true, dynamicQr: true, cardPayments: true,
 };
 
 /** Human labels for the super-admin feature toggles. */
@@ -293,6 +295,7 @@ export const FEATURE_LABELS: Record<BranchFeatureKey, string> = {
   accounting: 'Accounting',
   kitchen: 'Kitchen Tickets Screen',
   dynamicQr: 'Dynamic Payment QR',
+  cardPayments: 'Card Payments',
 };
 
 export interface Organization {

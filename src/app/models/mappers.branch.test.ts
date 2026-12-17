@@ -14,4 +14,8 @@ describe('mapBranch features', () => {
     expect(mapBranch({ id: 'b', org_id: 'o', name: 'B', enabled_features: { kitchen: false } }).features.dynamicQr).toBe(true);
     expect(mapBranch({ id: 'b', org_id: 'o', name: 'B', enabled_features: { dynamicQr: false } }).features.dynamicQr).toBe(false);
   });
+  it('an existing branch row without the cardPayments key keeps Card on', () => {
+    expect(mapBranch({ id: 'b', org_id: 'o', name: 'B', enabled_features: { kitchen: false } }).features.cardPayments).toBe(true);
+    expect(mapBranch({ id: 'b', org_id: 'o', name: 'B', enabled_features: { cardPayments: false } }).features.cardPayments).toBe(false);
+  });
 });

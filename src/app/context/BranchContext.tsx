@@ -35,7 +35,8 @@ export function BranchProvider({ children, currentUser }: { children: ReactNode;
 
   const refresh = useCallback(async (branchId: string) => {
     const a = await BranchController.getAccess(branchId);
-    setAccess(a);
+    // A failed lookup (internet gone) keeps this branch's last known modules, so a switched-off one doesn't come back.
+    setAccess(prev => a.branch || a.reason || prev.branch?.id !== branchId ? a : { ...a, branch: prev.branch });
     setLoading(false);
   }, []);
 

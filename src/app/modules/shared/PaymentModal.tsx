@@ -23,6 +23,7 @@ import { ROLE_PERMISSIONS, permissionsFor } from '../../models/types';
 import { DeviceService } from '../../services/DeviceService';
 import { PrintService, cleanPrintText, type PrintLine, type ReceiptLine } from '../../services/PrintService';
 import { useBranch } from '../../context/BranchContext';
+import { BILL_METHODS, offeredMethods, nextMixMethod, withoutCardRows } from '../../models/paymentMethods';
 import { useOrders } from '../../context/OrdersContext';
 import { computeTax, presetDiscountAmount, splitDue, splitLineQty, withSplitLines, round2, type SplitLine, type GuestDiscount } from '../../../lib/money';
 import { mapOrder } from '../../models/mappers';
@@ -391,7 +392,7 @@ interface PaymentModalProps {
 }
 
 export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: PaymentModalProps) {
-  const [paymentMode, setPaymentMode] = useState<PaymentMode>('cash');
+  const [paymentMode, setPaymentMode] = useState<PaymentMode | null>('cash');
   const [splits, setSplits] = useState<SplitEntry[]>([
     { method: 'cash', amount: '' }
   ]);
@@ -433,7 +434,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   // Lines split here, shown until the live bill (realtime) carries them.
   const [splitLines, setSplitLines] = useState<SplitLine[]>([]);
   const { orders: liveOrders, setOrders } = useOrders();
-  const [splitMethod, setSplitMethod] = useState<SimpleMethod>('cash');
+  const [splitMethod, setSplitMethod] = useState<SimpleMethod | null>('cash');
   const [splitAmountReceived, setSplitAmountReceived] = useState('');
   const [paidItemIds, setPaidItemIds] = useState<Set<string>>(new Set());
   const [splitProcessing, setSplitProcessing] = useState(false);
@@ -447,6 +448,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   const [staticQrMissing, setStaticQrMissing] = useState(false);
 
   const loyaltySettings = branchSettings.loyalty;
+  const methods = offeredMethods<MixMethod>(BILL_METHODS, hasFeature('cardPayments'));
+  const cardOff = !methods.includes('card');
 
   // Reset the modal to a clean state whenever a new order is opened, so values
   // from a previous bill (cash received, split, loyalty, print prompt) never leak.
@@ -478,6 +481,14 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     setDebtSearch('');
     setDebtAccounts(null);
   }, [order?.id, isOpen]);
+
+  // Card Payments switched off while this window is open: whatever was on Card has to be chosen again.
+  useEffect(() => {
+    if (!cardOff) return;
+    setPaymentMode(m => m === 'card' ? null : m);
+    setSplitMethod(m => m === 'card' ? null : m);
+    setSplits(rows => rows.some(r => r.method === 'card') ? withoutCardRows(rows) : rows);
+  }, [cardOff]);
 
   // A Mix row only counts once it has an amount: a 0 row is dropped before paying (the server would give no discount).
   const usesAccount = paymentMode === 'account' || (paymentMode === 'mix' && splits.some(s => s.method === 'account' && Number(s.amount) > 0));
@@ -652,13 +663,12 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
 
   const addSplitRow = () => {
     if (splits.length >= 3) return;
-    const used = splits.map(s => s.method);
-    const next = (['cash', 'card', 'qr', 'account'] as MixMethod[]).find(m => !used.includes(m));
+    const next = nextMixMethod(splits.map(s => s.method), methods);
     if (next) setSplits(prev => [...prev, { method: next, amount: '' }]);
   };
 
   const methodBtn = (mode: PaymentMode, active: string) =>
-    `min-w-0 min-h-11 flex flex-wrap items-center justify-center gap-1.5 px-1 py-2.5 rounded-xl border-2 text-xs font-semibold transition-all
+    `min-w-0 min-h-11 flex flex-wrap items-center justify-center gap-1.5 px-1 py-2.5 rounded-xl border-2 text-xs font-semibold transition-colors
     ${paymentMode === mode ? `${active} shadow-sm` : 'border-gray-200 hover:border-gray-300 text-gray-700'}`;
 
   // Shared tail for any payment path that just completed the WHOLE order:
@@ -848,6 +858,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   // ── Split-by-item payment: settle a subset of the bill's items ───────────
   const handleSplitPay = async () => {
     if (splitSelected.size === 0) { toast.error('Select at least one item to pay for'); return; }
+    if (!splitMethod) { toast.error('Choose a payment method'); return; }
     if (guestDisc?.kind === 'pct' && guestDisc.value > 100) { toast.error('The discount must be 100% or less'); return; }
     if (guestDisc?.kind === 'rm' && round2(guestDisc.value) > round2(splitSelectedTotal)) {
       toast.error(`The discount can't be more than this guest's items (${fmt(splitSelectedTotal)})`);
@@ -1148,9 +1159,10 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                   <p className="text-sm font-semibold text-gray-700">Payment Method</p>
                   {lockedToSplit && <p className="text-xs font-semibold text-pink-600">Partially paid — continue by item</p>}
                 </div>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                {/* One row from tablet width; on a phone rows of three, the last row stretched to fill (five buttons without Card). */}
+                <div className="flex flex-wrap gap-2 *:grow *:basis-[30%] sm:*:basis-0">
                   <button onClick={() => setPaymentMode('cash')} disabled={lockedToSplit} className={`${methodBtn('cash', 'border-emerald-500 bg-emerald-50 text-emerald-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><Banknote className="size-4" />Cash</button>
-                  <button onClick={() => setPaymentMode('card')} disabled={lockedToSplit} className={`${methodBtn('card', 'border-blue-500 bg-blue-50 text-blue-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><CreditCard className="size-4" />Card</button>
+                  {!cardOff && <button onClick={() => setPaymentMode('card')} disabled={lockedToSplit} className={`${methodBtn('card', 'border-blue-500 bg-blue-50 text-blue-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><CreditCard className="size-4" />Card</button>}
                   <button onClick={() => setPaymentMode('qr')} disabled={lockedToSplit} className={`${methodBtn('qr', 'border-violet-500 bg-violet-50 text-violet-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><QrCode className="size-4" />QR</button>
                   <button onClick={() => setPaymentMode('account')} disabled={lockedToSplit} className={`${methodBtn('account', 'border-amber-500 bg-amber-50 text-amber-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><HandCoins className="size-4" />Account</button>
                   <button onClick={() => setPaymentMode('mix')} disabled={lockedToSplit} className={`${methodBtn('mix', 'border-orange-500 bg-orange-50 text-orange-700')} disabled:opacity-30 disabled:cursor-not-allowed`}><SplitSquareHorizontal className="size-4" />Mix</button>
@@ -1191,7 +1203,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                       <div key={idx} className="flex items-center gap-2">
                         <select value={entry.method} onChange={e => updateSplit(idx, 'method', e.target.value as MixMethod)}
                           className="flex-none w-24 min-h-10 text-xs border border-orange-200 rounded-lg px-2 py-2 bg-white focus:outline-none" disabled={processing}>
-                          {(['cash','card','qr','account'] as MixMethod[]).map(m => (
+                          {methods.map(m => (
                             <option key={m} value={m} disabled={splits.some((s,i) => i !== idx && s.method === m)}>
                               {m === 'cash' ? '💵 Cash' : m === 'card' ? '💳 Card' : m === 'qr' ? '📱 QR' : '🧾 Account'}
                             </option>
@@ -1311,8 +1323,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
 
                     {splitSelected.size > 0 && (
                       <>
-                        <div className="grid grid-cols-3 gap-1.5 pt-1">
-                          {(['cash', 'card', 'qr'] as SimpleMethod[]).map(m => (
+                        <div className="grid grid-flow-col auto-cols-fr gap-1.5 pt-1">
+                          {methods.filter(m => m !== 'account').map(m => (
                             <button key={m} onClick={() => setSplitMethod(m)}
                               className={`min-h-10 py-1.5 rounded-lg text-sm font-bold border transition-colors ${
                                 splitMethod === m ? 'bg-pink-600 border-pink-600 text-white' : 'bg-white border-pink-200 text-pink-700'
@@ -1422,8 +1434,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
                   onClick={paymentMode === 'split-items' ? handleSplitPay : handlePayment}
                   disabled={
                     paymentMode === 'split-items'
-                      ? (splitProcessing || splitSelected.size === 0)
-                      : (processing || (paymentMode === 'mix' && !splitExact) || (usesAccount && !debtAccountId))
+                      ? (splitProcessing || splitSelected.size === 0 || !splitMethod)
+                      : (processing || !paymentMode || (paymentMode === 'mix' && !splitExact) || (usesAccount && !debtAccountId))
                   }
                   className="flex-1 min-w-0 min-h-12 py-3 sm:py-4 px-3 bg-orange-700 text-white rounded-2xl font-bold hover:bg-orange-800 transition-all shadow-lg shadow-black/10 flex flex-wrap items-center justify-center gap-x-2 text-center disabled:opacity-50 disabled:bg-gray-400"
                 >

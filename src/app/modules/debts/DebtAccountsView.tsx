@@ -10,6 +10,8 @@ import { Card, CardContent } from '../../components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { usePOS } from '../../context/POSContext';
+import { useBranch } from '../../context/BranchContext';
+import { offeredMethods } from '../../models/paymentMethods';
 import { DebtController, DebtAccount, DebtEntry, DebtTerms, DebtKind, DebtPayMethod, DEBT_KIND_LABEL, DEBT_KIND_PCT } from '../../controllers/DebtController';
 import { BillDialog } from '../reports/BillDialog';
 import { fmt } from '../../../lib/currency';
@@ -146,7 +148,9 @@ function AccountDetail({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [payAmount, setPayAmount] = useState('');
-  const [payMethod, setPayMethod] = useState<DebtPayMethod>('cash');
+  const [chosenMethod, setPayMethod] = useState<DebtPayMethod>('cash');
+  const methods = offeredMethods(Object.keys(METHODS) as DebtPayMethod[], useBranch().hasFeature('cardPayments'));
+  const payMethod = methods.includes(chosenMethod) ? chosenMethod : 'cash';
   const [payNote, setPayNote] = useState('');
   const [adjAmount, setAdjAmount] = useState('');
   const [adjNote, setAdjNote] = useState('');
@@ -235,7 +239,7 @@ function AccountDetail({
             <div>
               <Label htmlFor="pay-method">Method</Label>
               <select id="pay-method" value={payMethod} onChange={e => setPayMethod(e.target.value as DebtPayMethod)} className={selectCls}>
-                {(Object.keys(METHODS) as DebtPayMethod[]).map(m => <option key={m} value={m}>{METHODS[m]}</option>)}
+                {methods.map(m => <option key={m} value={m}>{METHODS[m]}</option>)}
               </select>
             </div>
           </div>

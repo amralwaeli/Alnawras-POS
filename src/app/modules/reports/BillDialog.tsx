@@ -13,6 +13,7 @@ import { printReceipt, sendToReceiptPrinters } from '../shared/PaymentModal';
 import { useBranch } from '../../context/BranchContext';
 import { isNativeApp } from '../../../lib/platform';
 import { formatDateTime } from '../../../lib/date';
+import { offeredMethods } from '../../models/paymentMethods';
 
 const time = formatDateTime;   // bills from any day open here
 const METHODS: [RefundMethod, string][] = [['cash', 'Cash'], ['card', 'Card'], ['qr', 'QR'], ['account', 'Account']];
@@ -32,7 +33,7 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [printing, setPrinting] = useState(false);
-  const { businessName, settings } = useBranch();
+  const { businessName, settings, hasFeature } = useBranch();
   const opener = useRef<Element | null>(null);
 
   useEffect(() => {
@@ -53,6 +54,11 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
   const canStillRefund = canRefund && !!b && !!b.completedAt && left.length > 0 && b.total - refunded > 0.005;
   const estimate = b ? refundEstimate(b.total, refunded, b.items, whole ? null : chosen, b.payments) : 0;
 
+  // Card Payments off: a bill that was paid by card can still be refunded to it.
+  const paidByCard = !!b && [b.paymentMethod, ...b.payments.map(p => p.method)].some(m => m?.toLowerCase() === 'card');
+  const methods = offeredMethods(METHODS.map(([m]) => m), hasFeature('cardPayments') || paidByCard);
+  const refundBy = methods.includes(method) ? method : 'cash';
+
   const startRefund = () => {
     const pm = (b?.paymentMethod ?? '').toLowerCase();   // pay_order stores 'CASH', 'CARD', ...
     setMethod((METHODS.some(([m]) => m === pm) ? pm : 'cash') as RefundMethod);   // 'split' bills default to cash
@@ -64,7 +70,7 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
     if (!reason.trim()) return toast.error('Write the reason for the refund');
     setSaving(true);
     const res = await RC.refundBill({
-      branchId: currentUser!.branchId, orderId: orderId!, itemIds: whole ? null : chosen, method,
+      branchId: currentUser!.branchId, orderId: orderId!, itemIds: whole ? null : chosen, method: refundBy,
       reason: reason.trim(), actorId: currentUser!.id, actorName: currentUser!.name,
     });
     setSaving(false);
@@ -123,8 +129,8 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
             )}
             <label className="block space-y-1">
               <span className="text-gray-600">Money given back by</span>
-              <select value={method} onChange={e => setMethod(e.target.value as RefundMethod)} className={input}>
-                {METHODS.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
+              <select value={refundBy} onChange={e => setMethod(e.target.value as RefundMethod)} className={input}>
+                {METHODS.filter(([m]) => methods.includes(m)).map(([m, label]) => <option key={m} value={m}>{label}</option>)}
               </select>
             </label>
             <label className="block space-y-1">

@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { usePOS } from '../../context/POSContext';
-import { TrendingUp, TrendingDown, DollarSign, Download, Plus, X } from 'lucide-react';
-import { fmt, CURRENCY } from '../../../lib/currency';
+import { TrendingUp, TrendingDown, DollarSign, Plus, X } from 'lucide-react';
+import { fmt } from '../../../lib/currency';
 import { supabase } from '../../../lib/supabase';
-import { downloadCsv } from '../../../lib/csv';
+import { downloadExcel } from '../../../lib/excelReport';
+import { ExcelButton } from '../../components/ExcelButton';
 import { toast } from 'sonner';
-import { usePeriod, PeriodPicker } from '../reports/period';
-import { ReportsController } from '../../controllers/ReportsController';
-import { formatDate } from '../../../lib/date';
+import { usePeriod, PeriodPicker, rangeText, archiveNote } from '../reports/period';
+import { ReportsController, MAX_BILLS } from '../../controllers/ReportsController';
+import { formatDate, localDateStr } from '../../../lib/date';
+import { getExpenses, toExpense } from '../../controllers/ExpenseController';
 import { useSearchParams } from 'react-router';
 import { ExpenseForm, EXPENSE_CATEGORIES, categoryLabel } from './ExpenseForm';
 import { ShiftManagementView } from './ShiftManagementView';
@@ -26,9 +28,11 @@ export function AccountingView() {
   // Revenue and expenses for the SAME chosen period (revenue used to be today's,
   // expenses all-time). Revenue comes from the database by date paid (0033).
   const p = usePeriod('month');
-  const [revenue, setRevenue] = useState(0);
+  const [revenue, setRevenue] = useState<number | null>(null);   // null: not loaded for this period
   useEffect(() => {
     if (!currentUser?.branchId) return;
+    setRevenue(null);
+    if (p.invalid) return;
     let cancelled = false;
     ReportsController.getSalesSummary(currentUser.branchId, p.range.from, p.range.to).then(r => {
       if (cancelled) return;
@@ -47,54 +51,49 @@ export function AccountingView() {
       .eq('branch_id', currentUser.branchId)
       .order('date', { ascending: false })
       .then(({ data }) => {
-        if (data) setExpenses(data.map((e: any) => ({
-          id: e.id,
-          branchId: e.branch_id,
-          category: e.category,
-          description: e.description,
-          amount: Number(e.amount),
-          date: new Date(e.date),
-          createdBy: e.created_by,
-          createdByName: e.created_by_name,
-          status: e.status ?? 'approved',
-          receipt: e.receipt,
-          employeeId: e.employee_id ?? undefined,
-          employeeName: e.employee_name ?? undefined,
-          fromDrawer: !!e.from_drawer,
-        })));
+        if (data) setExpenses(data.map(toExpense));
       });
   }, [currentUser?.branchId]);
 
   if (!currentUser) return null;
 
   // ── Totals ────────────────────────────────────────────────────────────────
-  const periodExpenses = expenses.filter(e => new Date(e.date) >= p.range.from && new Date(e.date) < p.range.to);
+  const periodExpenses = p.invalid ? [] : expenses.filter(e => new Date(e.date) >= p.range.from && new Date(e.date) < p.range.to);
   const totalExpenses = periodExpenses.reduce((s, e) => s + e.amount, 0);
   const totalRevenue  = revenue;
-  const netIncome     = totalRevenue - totalExpenses;
+  const netIncome     = (totalRevenue ?? 0) - totalExpenses;
 
-  // ── Export CSV: the period chosen at the top, bills fetched from the database ──
-  const [exporting, setExporting] = useState(false);
-  const exportCSV = async () => {
-    setExporting(true);
+  // ── Export: the period chosen at the top, bills fetched from the database ──
+  const exportExcel = async (step: (text: string) => void) => {
     const { from, to } = p.range;
-    const res = await ReportsController.getCompletedOrders(currentUser.branchId, from, to, 5000);
-    setExporting(false);
-    if (!res.success) { toast.error(`Export failed: ${res.error}`); return; }
-    const rows: string[][] = [['Date', 'Type', 'Description', 'Category', `Amount (${CURRENCY})`]];
-    [...res.data!].reverse().forEach(o => rows.push([
-      formatDate(o.completedAt),
-      'Revenue',
-      `Bill #${o.billNumber ?? '-'} - ${o.orderType === 'dine-in' ? `Table ${o.tableNumber}` : o.orderType}`,
-      'sales',
-      o.total.toFixed(2),
-    ]));
-    [...periodExpenses]
-      .sort((x, y) => new Date(x.date).getTime() - new Date(y.date).getTime())
-      .forEach(e => rows.push([formatDate(e.date), 'Expense', e.employeeName ? `${e.employeeName} — ${e.description}` : e.description, e.category, `-${e.amount.toFixed(2)}`]));
-    const day = (d: Date) => d.toISOString().split('T')[0];
-    downloadCsv(`smartpos-${day(from)}-to-${day(new Date(to.getTime() - 1))}.csv`, rows);
-    toast.success(res.data!.length >= 5000 ? 'Report downloaded (first 5000 bills)' : 'Report downloaded');
+    const res = await ReportsController.getAllBills(currentUser.branchId, from, to, false, n => step(`Loading bills ${n}…`));
+    if (!res.success) throw new Error(res.error);
+    const spent = await getExpenses(currentUser.branchId, from, to);   // from the database: the list on this page stops at 1000
+    if (!spent.success) throw new Error(spent.error);
+    const rows = [
+      ...[...res.data!].reverse().map(o => ({
+        date: o.completedAt, type: 'Revenue', category: 'sales', amount: o.total,
+        description: `Bill #${o.billNumber ?? '-'} - ${o.orderType === 'dine-in' ? `Table ${o.tableNumber}` : o.orderType}`,
+      })),
+      ...[...spent.data!].reverse().map(e => ({
+        date: e.date, type: 'Expense', category: e.category, amount: -e.amount,
+        description: e.employeeName ? `${e.employeeName} — ${e.description}` : e.description,
+      })),
+    ];
+    await downloadExcel(`accounting-${localDateStr(from)}-to-${localDateStr(new Date(to.getTime() - 1))}`, {
+      report: 'Revenue and expenses', dates: rangeText(p.range), by: currentUser.name,
+      sheets: [{ name: 'Revenue and expenses', tables: [{
+        title: 'Revenue and expenses', rows,
+        note: [res.data!.length >= MAX_BILLS ? `Only the latest ${MAX_BILLS.toLocaleString('en-US')} bills are listed. Choose a shorter period to list them all` : 'Expenses are negative. Refunds are not taken off', archiveNote(p.range)].filter(Boolean).join('. '),
+        cols: [
+          { label: 'Date', value: r => r.date, type: 'date' },
+          { label: 'Type', value: r => r.type },
+          { label: 'Description', value: r => r.description },
+          { label: 'Category', value: r => r.category },
+          { label: 'Amount', value: r => r.amount, type: 'money', total: true },
+        ],
+      }] }],
+    });
   };
 
   return (
@@ -120,7 +119,7 @@ export function AccountingView() {
           <div className="bg-emerald-50 rounded-2xl p-5 border border-emerald-100">
             <div className="inline-flex size-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600 mb-3"><TrendingUp className="size-5" /></div>
             <p className="text-sm text-gray-500">Total Revenue</p>
-            <p className="text-2xl font-bold text-emerald-700 break-words">{fmt(totalRevenue)}</p>
+            <p className="text-2xl font-bold text-emerald-700 break-words">{totalRevenue === null ? '—' : fmt(totalRevenue)}</p>
           </div>
           <div className="bg-red-50 rounded-2xl p-5 border border-red-100">
             <div className="inline-flex size-10 items-center justify-center rounded-xl bg-red-100 text-red-600 mb-3"><TrendingDown className="size-5" /></div>
@@ -130,7 +129,7 @@ export function AccountingView() {
           <div className={`${netIncome >= 0 ? 'bg-blue-50 border-blue-100' : 'bg-red-50 border-red-100'} rounded-2xl p-5 border`}>
             <div className={`inline-flex size-10 items-center justify-center rounded-xl ${netIncome >= 0 ? 'bg-blue-100 text-blue-600' : 'bg-red-100 text-red-600'} mb-3`}><DollarSign className="size-5" /></div>
             <p className="text-sm text-gray-500">Net Income</p>
-            <p className={`text-2xl font-bold break-words ${netIncome >= 0 ? 'text-blue-700' : 'text-red-700'}`}>{fmt(netIncome)}</p>
+            <p className={`text-2xl font-bold break-words ${netIncome >= 0 ? 'text-blue-700' : 'text-red-700'}`}>{totalRevenue === null ? '—' : fmt(netIncome)}</p>
           </div>
         </div>
 
@@ -201,14 +200,7 @@ export function AccountingView() {
         <div className="bg-white rounded-2xl border border-gray-100 p-4 sm:p-5">
           <h2 className="font-semibold text-gray-900 mb-1">Export Reports</h2>
           <p className="text-xs text-gray-500 mb-4">Paid bills and expenses for the period chosen at the top</p>
-          <button
-            onClick={() => void exportCSV()}
-            disabled={exporting}
-            className="flex items-center gap-3 min-h-11 p-4 border-2 border-gray-100 rounded-xl hover:border-amber-400 hover:bg-amber-50 transition-all text-left group disabled:opacity-50"
-          >
-            <Download className="size-4 text-gray-500 group-hover:text-amber-600 shrink-0 transition-colors" />
-            <span className="text-sm font-semibold text-gray-800">{exporting ? 'Preparing…' : 'Download CSV for the selected period'}</span>
-          </button>
+          <ExcelButton run={exportExcel} disabled={p.invalid} label="Download Excel for the selected period" />
         </div>
         </TabsContent>
         </Tabs>
@@ -230,7 +222,6 @@ export function AccountingView() {
 
             <ExpenseForm
               defaultCategory="utilities"
-              paidByOptions={['drawer', 'other']}
               showDate
               onCancel={() => setShowModal(false)}
               onSaved={e => { setExpenses(prev => [e, ...prev]); toast.success('Expense added'); setShowModal(false); }}

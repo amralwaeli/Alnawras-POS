@@ -10,6 +10,7 @@
  *   - Fallbacks: Web Share, download, or open in the system browser.
  */
 import { jsPDF } from 'jspdf';
+import { shareNatively } from './saveFile';
 
 /**
  * True when we should build a PDF and share it instead of using the browser
@@ -25,18 +26,6 @@ export function preferGeneratedPdf(): boolean {
     return true;
   }
   return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-}
-
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const s = typeof reader.result === 'string' ? reader.result : '';
-      resolve(s.includes(',') ? s.split(',')[1] : s);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
 }
 
 /** No-reinstall fallback: hand the PDF to the system browser as a data URL,
@@ -67,11 +56,7 @@ async function deliverPdf(doc: jsPDF, filename: string) {
     // Best path: native Filesystem + Share plugins (only present if the APK was
     // rebuilt with them). Reliable "Save to Files / Drive / print".
     try {
-      const base64 = await blobToBase64(blob);
-      const { Filesystem, Directory } = await import('@capacitor/filesystem');
-      const { Share } = await import('@capacitor/share');
-      const written = await Filesystem.writeFile({ path: filename, data: base64, directory: Directory.Cache });
-      try { await Share.share({ title: filename, url: written.uri }); } catch { /* dismissed */ }
+      await shareNatively(blob, filename);
       return;
     } catch (pluginErr) {
       // Plugin not in the installed APK (no reinstall yet) → no-reinstall path:

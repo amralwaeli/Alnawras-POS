@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePOS } from '../../context/POSContext';
@@ -12,9 +12,9 @@ import { billCopyReceipt } from './billCopy';
 import { printReceipt, sendToReceiptPrinters } from '../shared/PaymentModal';
 import { useBranch } from '../../context/BranchContext';
 import { isNativeApp } from '../../../lib/platform';
-import { formatTime } from '../../../lib/date';
+import { formatDateTime } from '../../../lib/date';
 
-const time = formatTime;
+const time = formatDateTime;   // bills from any day open here
 const METHODS: [RefundMethod, string][] = [['cash', 'Cash'], ['card', 'Card'], ['qr', 'QR'], ['account', 'Account']];
 
 /** Full bill (items, who added / cancelled them, payments, refunds), fetched only when opened.
@@ -33,6 +33,7 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
   const [saving, setSaving] = useState(false);
   const [printing, setPrinting] = useState(false);
   const { businessName, settings } = useBranch();
+  const opener = useRef<Element | null>(null);
 
   useEffect(() => {
     if (!orderId) return;
@@ -86,7 +87,10 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
   const input = 'w-full min-h-11 px-3 border border-gray-200 rounded-xl text-sm bg-white';
   return (
     <Dialog open={!!orderId} onOpenChange={o => { if (!o) onClose(); }}>
-      <DialogContent className="p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+      {/* Opened without a DialogTrigger, so hand focus back to the button (maybe in another dialog) ourselves. */}
+      <DialogContent className="p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
+        onOpenAutoFocus={() => { opener.current = document.activeElement; }}
+        onCloseAutoFocus={e => { e.preventDefault(); (opener.current as HTMLElement | null)?.focus(); }}>
         <DialogHeader>
           <DialogTitle className="text-base pr-6">
             {b ? `Bill #${b.billNumber ?? '—'} · ${b.mergedLabel ?? (b.orderType === 'dine-in' ? `Table ${b.tableNumber}` : b.orderType)}${b.completedAt ? ` · paid ${time(b.completedAt)}` : ''}` : 'Bill'}

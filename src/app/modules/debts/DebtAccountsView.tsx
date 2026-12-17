@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../componen
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { usePOS } from '../../context/POSContext';
 import { DebtController, DebtAccount, DebtEntry, DebtTerms, DebtKind, DebtPayMethod, DEBT_KIND_LABEL, DEBT_KIND_PCT } from '../../controllers/DebtController';
+import { BillDialog } from '../reports/BillDialog';
 import { fmt } from '../../../lib/currency';
 import { friendlyError } from '../../../lib/errors';
 import { formatDate, formatDateTime } from '../../../lib/date';
@@ -149,6 +150,7 @@ function AccountDetail({
   const [payNote, setPayNote] = useState('');
   const [adjAmount, setAdjAmount] = useState('');
   const [adjNote, setAdjNote] = useState('');
+  const [openBill, setOpenBill] = useState<string | null>(null);
 
   const loadEntries = useCallback(async () => {
     const res = await DebtController.entries(account.id);
@@ -191,7 +193,8 @@ function AccountDetail({
 
   return (
     <Dialog open onOpenChange={v => { if (!v) onClose(); }}>
-      <DialogContent className="max-w-2xl">
+      {/* min-w-0: a long word in any part wraps instead of making the whole dialog scroll sideways. */}
+      <DialogContent className="max-w-2xl [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2 break-words">
             <span dir="auto" className="min-w-0 break-words">{account.name}</span>
@@ -271,41 +274,37 @@ function AccountDetail({
           ) : entries.length === 0 ? (
             <p className="text-sm text-gray-500 text-center py-4">No history yet</p>
           ) : (
-            <div className="rounded-xl border overflow-x-auto">
-              <table className="w-full min-w-[600px] text-sm">
-                <thead className="bg-gray-50 border-b">
-                  <tr>
-                    <th className="text-left px-3 py-2 font-medium text-gray-600">Date</th>
-                    <th className="text-left px-3 py-2 font-medium text-gray-600">Type</th>
-                    <th className="text-right px-3 py-2 font-medium text-gray-600">Amount</th>
-                    <th className="text-left px-3 py-2 font-medium text-gray-600">Method</th>
-                    <th className="text-left px-3 py-2 font-medium text-gray-600">Note</th>
-                    <th className="text-left px-3 py-2 font-medium text-gray-600">By</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {entries.map(en => {
-                    // Payments lower the debt; charges and positive corrections raise it.
-                    const signed = en.kind === 'payment' ? -en.amount : en.amount;
-                    return (
-                      <tr key={en.id} className="border-b last:border-0">
-                        <td className="px-3 py-2 whitespace-nowrap text-gray-600">{formatDateTime(en.createdAt)}</td>
-                        <td className="px-3 py-2 whitespace-nowrap">{KINDS[en.kind]}</td>
-                        <td className={`px-3 py-2 text-right font-semibold whitespace-nowrap ${signed < 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                          {signed < 0 ? '−' : '+'}{fmt(Math.abs(signed))}
-                        </td>
-                        <td className="px-3 py-2 whitespace-nowrap text-gray-600">{en.method ? METHODS[en.method as DebtPayMethod] ?? en.method : '—'}</td>
-                        <td className="px-3 py-2 text-gray-600 min-w-40 break-words" dir="auto">{en.note || '—'}</td>
-                        <td className="px-3 py-2 whitespace-nowrap text-gray-600">{en.createdByName || '—'}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <ul className="rounded-xl border divide-y">
+              {entries.map(en => {
+                // Payments lower the debt; charges and positive corrections raise it.
+                const signed = en.kind === 'payment' ? -en.amount : en.amount;
+                return (
+                  <li key={en.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-gray-900">{KINDS[en.kind]}{en.method ? ` · ${METHODS[en.method as DebtPayMethod] ?? en.method}` : ''}</p>
+                      {en.note && <p className="text-gray-600 break-words" dir="auto">{en.note}</p>}
+                      <p className="text-xs text-gray-500 break-words">{formatDateTime(en.createdAt)}{en.createdByName && <> · by <span dir="auto">{en.createdByName}</span></>}</p>
+                    </div>
+                    <span className={`font-semibold whitespace-nowrap ${signed < 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                      {signed < 0 ? '−' : '+'}{fmt(Math.abs(signed))}
+                    </span>
+                    <div className="w-14 shrink-0">
+                      {en.orderId && (
+                        <button type="button" onClick={() => setOpenBill(en.orderId)} aria-label={`View the bill: ${en.note || formatDateTime(en.createdAt)}`}
+                          className="w-full min-h-11 text-xs font-semibold bg-white border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50">
+                          View
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
       </DialogContent>
+      {/* A refund made there changes this account, so re-read it on close. */}
+      <BillDialog orderId={openBill} onClose={() => { setOpenBill(null); afterChange(); }} />
     </Dialog>
   );
 }

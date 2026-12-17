@@ -4,13 +4,14 @@ import { HRController } from '../../../controllers/HRController';
 import { WorkforceController } from '../../../controllers/WorkforceController';
 import { AttendanceLog, EmployeeWithUser } from '../../../models/types';
 import { supabase } from '../../../../lib/supabase';
-import { downloadCsv } from '../../../../lib/csv';
+import { downloadExcel } from '../../../../lib/excelReport';
+import { ExcelButton } from '../../../components/ExcelButton';
 import {
   Clock, UserCheck, AlertCircle, RefreshCw,
   Fingerprint, ExternalLink, UserX, TrendingUp, Users,
-  CheckCircle, Search, Download,
+  CheckCircle, Search,
 } from 'lucide-react';
-import { formatTime, formatShift } from '../../../../lib/date';
+import { formatDate, formatTime, formatShift } from '../../../../lib/date';
 
 const fmt = formatTime;
 const todayStr = () => new Date().toISOString().split('T')[0];
@@ -41,10 +42,12 @@ function StatCard({ label, value, icon: Icon, colorText, colorBg, colorIcon, pul
   );
 }
 
-function exportCSV(logs: AttendanceLog[], absentEmps: EmployeeWithUser[], date: string) {
+/** Same columns, order and values as the old CSV, for anyone who loads it into another program. */
+const ATTENDANCE_COLS = ['Employee', 'Employee ID', 'Department', 'Date', 'Scheduled Start', 'Scheduled End',
+  'Check In', 'Check Out', 'Late (min)', 'OT (min)', 'Status', 'Method'];
+
+function exportExcel(logs: AttendanceLog[], absentEmps: EmployeeWithUser[], date: string, by: string) {
   const rows = [
-    ['Employee', 'Employee ID', 'Department', 'Date', 'Scheduled Start', 'Scheduled End',
-     'Check In', 'Check Out', 'Late (min)', 'OT (min)', 'Status', 'Method'],
     ...logs.map(l => [
       l.fullName, l.employeeId, '', l.logDate, l.scheduledStart, l.scheduledEnd,
       l.checkInTime ? formatTime(l.checkInTime) : '',
@@ -56,7 +59,10 @@ function exportCSV(logs: AttendanceLog[], absentEmps: EmployeeWithUser[], date: 
       '', '', '', '', 'absent', '',
     ]),
   ];
-  downloadCsv(`attendance-${date}.csv`, rows);
+  return downloadExcel(`attendance-${date}`, {
+    report: 'Attendance', dates: formatDate(date), by,
+    sheets: [{ name: 'Attendance', tables: [{ title: 'Attendance', rows, cols: ATTENDANCE_COLS.map((label, i) => ({ label, value: r => r[i] })) }] }],
+  });
 }
 
 export function WorkforceAttendanceView() {
@@ -144,12 +150,7 @@ export function WorkforceAttendanceView() {
             <Fingerprint className="size-4" /> Open Kiosk
             <ExternalLink className="size-3.5 opacity-70" />
           </a>
-          <button
-            onClick={() => exportCSV(logs, absentEmps, filterDate)}
-            className="flex items-center gap-2 px-4 py-2 min-h-11 border border-gray-200 text-gray-600 rounded-xl text-sm hover:bg-white transition-colors bg-white"
-          >
-            <Download className="size-4" /> Export
-          </button>
+          <ExcelButton run={() => exportExcel(logs, absentEmps, filterDate, currentUser?.name ?? '')} label="Export Excel" />
         </div>
       </div>
 

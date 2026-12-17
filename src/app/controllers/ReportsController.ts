@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabase';
+import { fetchAll } from '../../lib/fetchAll';
 
 export interface ProductSaleRow {
   productId: string;
@@ -18,7 +19,7 @@ export interface SalesSummary {
 
 export interface CompletedOrderRow {
   id: string; billNumber: string | null; tableNumber: number; orderType: string; mergedLabel?: string;
-  total: number; paymentMethod: string | null; completedAt: Date;
+  total: number; tax: number; discount: number; paymentMethod: string | null; completedAt: Date;
   cashierName: string | null; takenBy: string;
 }
 
@@ -53,6 +54,34 @@ export function fillDiscountCashiers(list: any[], orders: { bill_number?: string
   const byKey = new Map((orders ?? []).map(o => [key(o.bill_number, o.completed_at), cashierNames(o.order_payments)]));
   return list.map(r => ({ ...r, cashier: r.cashier || byKey.get(key(r.bill, r.at)) || null }));
 }
+
+/** Every way a typed bill number may be stored ("#519", "519" and "0519" → "519", "0519"); null when it isn't digits. */
+export function billNumberForms(input: string): string[] | null {
+  const digits = /^#?\s*(\d{1,10})$/.exec(input.trim())?.[1];
+  if (!digits) return null;
+  const n = digits.replace(/^0+(?=\d)/, '');
+  return [...new Set([n, n.padStart(4, '0'), digits])];
+}
+
+/** Filters on the paid-bills list. Method and cashier match any one payment, so a split bill is found by each of its parts. */
+export interface BillFilter { method?: string; orderType?: string; cashier?: string }
+
+const completedOrders = (branchId: string, withStaff: boolean, byPayment = false) => supabase
+  .from('orders')
+  .select('id, bill_number, table_number, order_type, merged_label, total, tax, discount, payment_method, completed_at, cashier_name'
+    + (withStaff ? ', order_items(added_by_name, status), order_payments(cashier_name)' : '')
+    + (byPayment ? ', wanted:order_payments!inner(id)' : ''))   // only filters; the embed above still lists every payment
+  .eq('branch_id', branchId).eq('status', 'completed')
+  .order('completed_at', { ascending: false }).order('id');
+
+const toCompletedRow = (r: any): CompletedOrderRow => ({
+  id: r.id, billNumber: r.bill_number, tableNumber: r.table_number, orderType: r.order_type ?? 'dine-in', mergedLabel: r.merged_label ?? undefined,
+  total: Number(r.total ?? 0), tax: Number(r.tax ?? 0), discount: Number(r.discount ?? 0), paymentMethod: r.payment_method, completedAt: new Date(r.completed_at),
+  cashierName: r.cashier_name || cashierNames(r.order_payments), takenBy: r.order_items ? takenByNames(r.order_items) : '',
+});
+
+/** Most bills one export lists (newest first), so a very long period can't stall a tablet. */
+export const MAX_BILLS = 10_000;
 
 export class ReportsController {
   /** Totals for bills PAID in [from, to) (migration 0033), plus expenses dated
@@ -100,24 +129,35 @@ export class ReportsController {
 
   /** Bills paid in [from, to), newest first (capped; the summary above has the totals).
    *  withStaff embeds each bill's item names/status (two columns) for the "Taken by" column. */
-  static async getCompletedOrders(branchId: string, from: Date, to: Date, limit = 300, withStaff = false): Promise<{ success: boolean; data?: CompletedOrderRow[]; error?: string }> {
-    const { data, error } = await supabase
-      .from('orders')
-      .select('id, bill_number, table_number, order_type, merged_label, total, payment_method, completed_at, cashier_name'
-        + (withStaff ? ', order_items(added_by_name, status), order_payments(cashier_name)' : ''))
-      .eq('branch_id', branchId).eq('status', 'completed')
-      .gte('completed_at', from.toISOString()).lt('completed_at', to.toISOString())
-      .order('completed_at', { ascending: false })
-      .limit(limit);
+  static async getCompletedOrders(branchId: string, from: Date, to: Date, limit = 300, withStaff = false, filter: BillFilter = {}): Promise<{ success: boolean; data?: CompletedOrderRow[]; error?: string }> {
+    let q = completedOrders(branchId, withStaff, !!(filter.method || filter.cashier))
+      .gte('completed_at', from.toISOString()).lt('completed_at', to.toISOString());
+    if (filter.orderType) q = q.eq('order_type', filter.orderType);
+    if (filter.method) q = q.eq('wanted.method', filter.method);
+    // Names are trimmed on screen; some were saved with spaces around them.
+    if (filter.cashier) q = q.filter('wanted.cashier_name', 'match', `^\\s*${filter.cashier.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}\\s*$`);
+    const { data, error } = await q.limit(limit);
     if (error) return { success: false, error: error.message };
-    return {
-      success: true,
-      data: (data ?? []).map((r: any) => ({
-        id: r.id, billNumber: r.bill_number, tableNumber: r.table_number, orderType: r.order_type ?? 'dine-in', mergedLabel: r.merged_label ?? undefined,
-        total: Number(r.total ?? 0), paymentMethod: r.payment_method, completedAt: new Date(r.completed_at),
-        cashierName: r.cashier_name || (withStaff ? cashierNames(r.order_payments) : null), takenBy: withStaff ? takenByNames(r.order_items) : '',
-      })),
-    };
+    return { success: true, data: (data ?? []).map(toCompletedRow) };
+  }
+
+  /** Every bill paid in [from, to), newest first, page by page up to MAX_BILLS (Excel exports). */
+  static async getAllBills(branchId: string, from: Date, to: Date, withStaff: boolean, onProgress?: (loaded: number) => void): Promise<{ success: boolean; data?: CompletedOrderRow[]; error?: string }> {
+    try {
+      const rows = await fetchAll(() => completedOrders(branchId, withStaff)
+        .gte('completed_at', from.toISOString()).lt('completed_at', to.toISOString()), MAX_BILLS, onProgress);
+      // A bill paid while the pages load moves the rest down one, so a page can repeat the last one's bill.
+      return { success: true, data: [...new Map(rows.map(r => [r.id, toCompletedRow(r)])).values()] };
+    } catch (err: any) {
+      return { success: false, error: err?.message };
+    }
+  }
+
+  /** Paid bills with this number on any date, newest first (numbers can repeat over time). */
+  static async findBills(branchId: string, forms: string[]): Promise<{ success: boolean; data?: CompletedOrderRow[]; error?: string }> {
+    const { data, error } = await completedOrders(branchId, true).in('bill_number', forms).limit(50);
+    if (error) return { success: false, error: error.message };
+    return { success: true, data: (data ?? []).map(toCompletedRow) };
   }
 
   /** One paid bill in full (items + payments), loaded when the owner opens it in Reports. */
@@ -129,7 +169,7 @@ export class ReportsController {
         + 'order_payments(id, item_ids, method, amount, cashier_name, created_at), '
         + 'refunds(amount, method, reason, refunded_by_name, created_at)')
       .eq('id', orderId).single();
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: error.code === 'PGRST116' ? 'This bill was not found. Very old bills may have been archived.' : error.message };
     const o: any = r;
     return {
       success: true,

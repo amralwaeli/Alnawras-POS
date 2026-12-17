@@ -9,6 +9,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { fetchAll } from '../../../lib/fetchAll';
 import { ReportsController, SalesSummary } from '../../controllers/ReportsController';
 import { OverviewNumbers } from '../reports/ReportsView';
+import { DeliveryApps } from '../reports/DeliveryApps';
 import { BillDialog } from '../reports/BillDialog';
 import { toast } from 'sonner';
 import { FreePlanUsage } from './FreePlanUsage';
@@ -166,7 +167,7 @@ function WaiterLeaderboard({ orders, users }: { orders: any[]; users: any[] }) {
 
 export function AdminDashboardView() {
   const { orders, products, users, supabase, currentUser } = usePOS();
-  const { businessName } = useBranch();
+  const { businessName, hasFeature } = useBranch();
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
   const [isBackingUp, setIsBackingUp] = useState(false);
 
@@ -176,6 +177,7 @@ export function AdminDashboardView() {
     d.setHours(0, 0, 0, 0);
     return d;
   }, []);
+  const today = useMemo(() => ({ from: todayStart, to: new Date(todayStart.getFullYear(), todayStart.getMonth(), todayStart.getDate() + 1) }), [todayStart]);
   const todayOrders = useMemo(() =>
     orders.filter(o => {
       const date = o.createdAt instanceof Date ? o.createdAt : new Date(o.createdAt);
@@ -192,12 +194,11 @@ export function AdminDashboardView() {
   const [summaryLoading, setSummaryLoading] = useState(true);
   useEffect(() => {
     if (!currentUser?.branchId) return;
-    const to = new Date(todayStart); to.setDate(to.getDate() + 1);
-    ReportsController.getSalesSummary(currentUser.branchId, todayStart, to).then(r => {
+    ReportsController.getSalesSummary(currentUser.branchId, today.from, today.to).then(r => {
       if (r.success) setSummary(r.data!);
       setSummaryLoading(false);
     });
-  }, [currentUser?.branchId, todayStart, paidToday]);
+  }, [currentUser?.branchId, today, paidToday]);
 
   const stats = useMemo(() => {
     const count = todayOrders.length;
@@ -302,6 +303,8 @@ export function AdminDashboardView() {
       {stats.count > 0 && (
         <p className="text-sm text-gray-500">{stats.count} orders today, open ones included · busiest hour {stats.peakHour}:00</p>
       )}
+      {/* Read again whenever a bill is paid, like the numbers above. */}
+      {currentUser && hasFeature('accounting') && <DeliveryApps branchId={currentUser.branchId} range={today} title="Delivery apps today" refresh={paidToday} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
         {/* Left Column: Recent Activity */}

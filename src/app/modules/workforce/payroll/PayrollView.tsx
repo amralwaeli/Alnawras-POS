@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { DollarSign, RefreshCw, TrendingUp, Download, CheckCircle } from 'lucide-react';
+import { DollarSign, RefreshCw, TrendingUp, CheckCircle } from 'lucide-react';
 import { usePOS } from '../../../context/POSContext';
 import { HRController } from '../../../controllers/HRController';
 import { WorkforceController } from '../../../controllers/WorkforceController';
 import { PayrollSummary, EmployeeWithUser, ROLE_PERMISSIONS, permissionsFor } from '../../../models/types';
-import { downloadCsv } from '../../../../lib/csv';
+import { downloadExcel } from '../../../../lib/excelReport';
+import { ExcelButton } from '../../../components/ExcelButton';
 import { friendlyError } from '../../../../lib/errors';
 import { payPeriodLabel } from '../../../../lib/payPeriod';
 
@@ -49,14 +50,27 @@ export function PayrollView() {
     load();
   };
 
-  const exportCSV = () => {
-    const headers = ['Employee', 'Base Salary', 'Present', 'Absent', 'Late (min)', 'OT (min)', 'Deduction', 'Days Off', 'Days Off Deduction', 'Advances', 'OT Bonus', 'Net Salary', 'Status'];
-    const rows = payroll.map(p => [
-      p.fullName, p.monthlySalary, p.presentDays, p.absentDays,
-      p.totalLateMinutes, p.totalOvertimeMinutes,
-      p.lateDeduction, p.daysOff, p.daysOffDeduction, p.salaryAdvances, p.overtimeBonus, p.netSalary, p.status,
-    ]);
-    downloadCsv(`payroll-${year}-${String(month).padStart(2, '0')}.csv`, [headers, ...rows]);
+  // Same columns and order as the old CSV, for anyone who loads it into another program.
+  const exportExcel = () => {
+    const money = (label: string, value: (p: PayrollSummary) => unknown) => ({ label, value, type: 'money' as const, total: true as const });
+    return downloadExcel(`payroll-${year}-${String(month).padStart(2, '0')}`, {
+      report: 'Payroll', dates: `${monthName} ${year}`, by: currentUser?.name ?? '',
+      sheets: [{ name: 'Payroll', tables: [{ title: 'Payroll', note: `Advances ${payPeriodLabel(year, month)}`, rows: payroll, cols: [
+        { label: 'Employee', value: p => p.fullName },
+        money('Base Salary', p => p.monthlySalary),
+        { label: 'Present', value: p => p.presentDays },
+        { label: 'Absent', value: p => p.absentDays },
+        { label: 'Late (min)', value: p => p.totalLateMinutes },
+        { label: 'OT (min)', value: p => p.totalOvertimeMinutes },
+        money('Deduction', p => p.lateDeduction),
+        { label: 'Days Off', value: p => p.daysOff },
+        money('Days Off Deduction', p => p.daysOffDeduction),
+        money('Advances', p => p.salaryAdvances),
+        money('OT Bonus', p => p.overtimeBonus),
+        money('Net Salary', p => p.netSalary),
+        { label: 'Status', value: p => p.status },
+      ] }] }],
+    });
   };
 
   const totalNet   = payroll.reduce((s, p) => s + p.netSalary, 0);
@@ -92,10 +106,7 @@ export function PayrollView() {
             </button>
           )}
           {payroll.length > 0 && (
-            <button onClick={exportCSV}
-              className="flex items-center gap-2 px-4 py-2.5 min-h-11 border border-gray-200 text-gray-600 rounded-xl text-sm hover:bg-gray-50 transition-colors">
-              <Download className="size-4" /> CSV
-            </button>
+            <ExcelButton run={exportExcel} />
           )}
         </div>
       </div>

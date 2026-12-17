@@ -28,7 +28,7 @@ type DateIn = Date | string | number | null | undefined;
 const EMPTY = '—';
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-function toDate(d: DateIn): Date | null {
+export function toDate(d: DateIn): Date | null {
   if (d === null || d === undefined || d === '') return null;
   // A bare "YYYY-MM-DD" is a local calendar day; new Date() would read it as UTC midnight.
   const day = typeof d === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);

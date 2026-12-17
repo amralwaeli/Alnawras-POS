@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { fmt } from '../../../lib/currency';
 import { formatDateTime, formatTime } from '../../../lib/date';
 import type { CompletedOrderRow } from '../../controllers/ReportsController';
 import { BillDialog } from './BillDialog';
+import { billPlace } from './reportColumns';
 
 /** The one paid-bills list (Reports overview, the Shift page, and Paid Bills when accounting is off).
  *  "View" opens the full bill: reprint, and refunds for staff who take payments. */
-export function PaidBillsList({ title, orders, loading, error, emptyText, showDate }: {
+export function PaidBillsList({ title, orders, loading, error, emptyText, showDate, filters, filtered, note }: {
   title: string;
   orders: CompletedOrderRow[];
   loading: boolean;
@@ -14,14 +15,21 @@ export function PaidBillsList({ title, orders, loading, error, emptyText, showDa
   emptyText: string;
   /** Paid at as date + time (Reports periods); otherwise time only. */
   showDate?: boolean;
+  /** Filter controls under the title. */
+  filters?: ReactNode;
+  /** A filter is on, so the totals above are not about these bills. */
+  filtered?: boolean;
+  note?: string;
 }) {
   const [openBill, setOpenBill] = useState<string | null>(null);
   return (
     <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
       <div className="px-5 py-4 border-b border-gray-100">
         <h2 className="font-semibold text-gray-900">{title}</h2>
-        {orders.length >= 300 && <p className="text-xs text-gray-500 mt-0.5">Showing the latest 300 — the totals above include all.</p>}
+        {note && <p className="text-xs text-gray-500 mt-0.5">{note}</p>}
+        {orders.length >= 300 && !filtered && <p className="text-xs text-gray-500 mt-0.5">Showing the latest 300 — the totals above include all.</p>}
         {error && <p className="text-sm text-red-600 mt-1" role="alert">{error}</p>}
+        {filters}
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[860px]">
@@ -36,7 +44,7 @@ export function PaidBillsList({ title, orders, loading, error, emptyText, showDa
             {orders.map(o => (
               <tr key={o.id} className="hover:bg-gray-50 transition-colors">
                 <td className="px-5 py-3.5 text-sm font-mono text-gray-600">#{o.billNumber ?? '—'}</td>
-                <td className="px-5 py-3.5 text-sm font-medium text-gray-900">{o.mergedLabel ?? (o.orderType === 'dine-in' ? `Table ${o.tableNumber}` : o.orderType)}</td>
+                <td className="px-5 py-3.5 text-sm font-medium text-gray-900">{billPlace(o)}</td>
                 <td className="px-5 py-3.5 text-sm text-gray-600 break-words" dir="auto">{o.takenBy}</td>
                 <td className="px-5 py-3.5 text-sm text-gray-600" dir="auto">{o.cashierName ?? '—'}</td>
                 <td className="px-5 py-3.5 text-sm text-gray-600">{o.paymentMethod ?? '—'}</td>

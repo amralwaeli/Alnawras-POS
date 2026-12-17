@@ -26,7 +26,8 @@
   // Register Service Worker for offline resilience + automatic updates.
   // Use BASE_URL so the path is correct under the GitHub Pages sub-path
   // (e.g. /Alnawras-POS/sw.js); '/sw.js' would 404 there and never register.
-  if ('serviceWorker' in navigator) {
+  // Not on the dev server: it would serve old modules (vite.config.ts removes one left there).
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       const swUrl = `${import.meta.env.BASE_URL}sw.js`;
       // Was the page already controlled? If so, a later controllerchange means

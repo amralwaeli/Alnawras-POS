@@ -1,5 +1,37 @@
 import { supabase } from '../../lib/supabase';
+import { fetchAll } from '../../lib/fetchAll';
+import { localDateStr } from '../../lib/date';
 import type { Expense, User } from '../models/types';
+
+export const toExpense = (e: any): Expense => ({
+  id: e.id,
+  branchId: e.branch_id,
+  category: e.category,
+  description: e.description,
+  amount: Number(e.amount),
+  date: new Date(e.date),
+  createdBy: e.created_by,
+  createdByName: e.created_by_name,
+  status: e.status ?? 'approved',
+  receipt: e.receipt,
+  employeeId: e.employee_id ?? undefined,
+  employeeName: e.employee_name ?? undefined,
+  fromDrawer: !!e.from_drawer,
+  paymentMethod: e.payment_method ?? undefined,
+});
+
+/** Every expense dated in [from, to), newest first: the rows get_sales_summary adds up
+ *  (whole local days, any status), so this list always totals the Overview number. */
+export async function getExpenses(branchId: string, from: Date, to: Date): Promise<{ success: boolean; data?: Expense[]; error?: string }> {
+  try {
+    const rows = await fetchAll(() => supabase.from('expenses').select('*').eq('branch_id', branchId)
+      .gte('date', localDateStr(from)).lte('date', localDateStr(new Date(to.getTime() - 1)))
+      .order('date', { ascending: false }).order('id'));
+    return { success: true, data: rows.map(toExpense) };
+  } catch (err: any) {
+    return { success: false, error: err?.message };
+  }
+}
 
 /** Saves one expense (Accounting screen, and the cashier's "Pay out from drawer"). */
 export async function addExpense(
@@ -28,7 +60,7 @@ export async function addExpense(
     expense: {
       id, branchId: user.branchId, category: input.category, description: input.description, amount: input.amount,
       date: new Date(input.date), createdBy: user.id, createdByName: user.name, status: 'approved',
-      employeeId: input.employee?.id, employeeName: input.employee?.name, fromDrawer: input.fromDrawer,
+      employeeId: input.employee?.id, employeeName: input.employee?.name, fromDrawer: input.fromDrawer, paymentMethod: input.paymentMethod,
     },
   };
 }

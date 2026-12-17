@@ -13,6 +13,8 @@ import { formatTime } from '../../../lib/date';
 import { ExpenseForm, categoryLabel } from './ExpenseForm';
 import { useBranch } from '../../context/BranchContext';
 import { cachedPrinters } from '../../controllers/PrinterController';
+import { DELIVERY_APPS, NOT_ENTERED, deliveryChanges, deliveryTotal, type DeliveryAmounts, type DeliveryTyped } from '../../models/deliverySales';
+import { DeliveryFields } from '../reports/DeliveryApps';
 import { PrintService, cleanPrintText, type PrintLine } from '../../services/PrintService';
 
 /** The printed shift report: sales by payment method, the cash drawer count, and every payment
@@ -25,6 +27,8 @@ export function shiftReportLines(r: {
   paidOut: { category: string; description: string; amount: number; employee_name?: string | null; payment_method?: string | null }[];
   /** Refunds made during the shift; only CASH ones came out of the drawer. */
   refunds?: { bill: string | null; method: string; amount: number; reason: string }[];
+  /** Grab / foodpanda sales: printed on their own, never part of the sales or the cash. */
+  delivery?: DeliveryAmounts;
 }): PrintLine[] {
   const when = (d: Date) => d.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true });
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -59,6 +63,12 @@ export function shiftReportLines(r: {
     { text: 'Counted cash', value: fmt(r.countedCash), style: 'bold' },
     { text: 'Difference', value: fmt(r.countedCash - expected), style: 'large' },
   ];
+  const deliverySum = deliveryTotal(r.delivery ?? {});
+  if (deliverySum !== null) {
+    lines.push('rule', { text: 'DELIVERY APPS (NOT IN DRAWER)', style: 'bold' },
+      ...DELIVERY_APPS.map(a => ({ text: a.label, value: r.delivery![a.key] == null ? NOT_ENTERED : fmt(Number(r.delivery![a.key])) })),
+      { text: 'Total delivery apps', value: fmt(deliverySum), style: 'bold' });
+  }
   const listPaidOut = (title: string, items: typeof r.paidOut) => {
     if (!items.length) return;
     lines.push('rule', { text: title, style: 'bold' });
@@ -90,6 +100,9 @@ export function ShiftManagementView() {
   const [loading, setLoading] = useState(true);
   const [cashInput, setCashInput] = useState('');
   const [openOrders, setOpenOrders] = useState<string[]>([]);
+  // Kept here, not in the card: the card is off the screen while the shift is ending, and a failed end must not lose them.
+  const [delivery, setDelivery] = useState<DeliveryTyped>({});
+  const [savingDelivery, setSavingDelivery] = useState(false);
 
   useEffect(() => {
     if (currentUser) {
@@ -123,9 +136,23 @@ export function ShiftManagementView() {
     }
   };
 
+  const handleSaveDelivery = async () => {
+    const r = deliveryChanges(delivery);
+    if ('error' in r) return toast.error(r.error);
+    setSavingDelivery(true);
+    const res = await ShiftController.saveDelivery(currentShift!.id, r.changes, true);
+    setSavingDelivery(false);
+    if (!res.success) return toast.error(friendlyError({ message: res.error, code: res.code }, 'Could not save the delivery sales'));
+    setCurrentShift(res.shift!);
+    setDelivery({});
+    toast.success('Delivery sales saved');
+  };
+
   const handleEndShift = async () => {
     const cash = parseFloat(cashInput);
     if (isNaN(cash)) return toast.error('Enter valid closing cash');
+    const typed = deliveryChanges(delivery);
+    if ('error' in typed) return toast.error(typed.error);
 
     setLoading(true);
     // No closing while a table, takeaway or pickup bill is still open (the server refuses it too, 0078).
@@ -157,24 +184,30 @@ export function ShiftManagementView() {
       .order('created_at');
     if (debtErr || expErr || refErr) { setLoading(false); return toast.error(`Could not total the shift: ${friendlyError(debtErr ?? expErr ?? refErr)}`); }
 
-    const res = await ShiftController.endShift(currentShift!.id, cash, summary.data!.revenue, currentUser!.name);
+    const res = await ShiftController.endShift(currentShift!.id, cash, summary.data!.revenue, currentUser!.name, typed.changes);
     setLoading(false);
 
     if (res.success) {
       const endedShift = res.shift!;
       setCurrentShift(null);
       setCashInput('');
+      setDelivery({});
       toast.success('Shift ended successfully');
       printShiftReport(shiftReportLines({
         businessName, openedBy: endedShift.user_name, closedBy: currentUser!.name, openedAt: new Date(endedShift.opened_at),
         closedAt: new Date(endedShift.closed_at ?? Date.now()), openingCash: Number(endedShift.opening_cash),
         countedCash: Number(endedShift.closing_cash ?? cash), sales: summary.data!,
+        delivery: endedShift,
         debtCash: (debtRows ?? []).reduce((s, r: any) => s + Number(r.amount), 0),
         paidOut: (paidOut ?? []).map((e: any) => ({ ...e, amount: Number(e.amount) })),
         refunds: (refundRows ?? []).map((f: any) => ({ bill: f.orders?.bill_number ?? null, method: f.method, amount: Number(f.amount), reason: f.reason ?? '' })),
       }));
     } else {
-      if (res.alreadyEnded) { setCurrentShift(null); setCashInput(''); }
+      if (res.alreadyEnded) {
+        const unsaved = DELIVERY_APPS.filter(a => typed.changes[a.key] != null).map(a => `${a.label} ${fmt(typed.changes[a.key]!)}`);
+        if (unsaved.length) toast.warning(`Tell the manager to check that the delivery sales were saved: ${unsaved.join(', ')}`, { duration: Infinity });
+        setCurrentShift(null); setCashInput(''); setDelivery({});
+      }
       // A bill opened between the check above and the close: show the fresh list.
       if (res.error?.startsWith("Can't end the shift")) {
         const again = await ShiftController.getOpenOrderLabels(currentUser!.branchId);
@@ -277,6 +310,20 @@ export function ShiftManagementView() {
 
           <PayOutCard shift={currentShift} />
 
+          {/* The columns are missing until migration 0083 is applied. */}
+          {'grab_sales' in currentShift && (
+            <div className="bg-white rounded-[32px] border border-gray-100 p-5 sm:p-8 shadow-sm space-y-4">
+              <div>
+                <h3 className="font-bold text-gray-900">Delivery apps</h3>
+                <p className="text-sm text-gray-500">Sales on each app during this shift. Not part of the cash drawer. The delivery companies pay this separately.</p>
+              </div>
+              <DeliveryFields id="shift" saved={currentShift} typed={delivery} onChange={setDelivery} disabled={savingDelivery} />
+              <button type="button" onClick={handleSaveDelivery} disabled={savingDelivery || !Object.keys(delivery).length} className="w-full min-h-11 px-4 rounded-xl bg-gray-900 text-white text-sm font-bold disabled:opacity-50">
+                {savingDelivery ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          )}
+
           <div className="bg-white rounded-[32px] border border-gray-100 p-5 sm:p-8 shadow-sm space-y-6">
             <div className="flex items-center gap-3 mb-2">
               <AlertCircle className="size-5 text-amber-500" />
@@ -305,6 +352,7 @@ export function ShiftManagementView() {
               </div>
               <button 
                 onClick={handleEndShift}
+                disabled={savingDelivery}
                 className="w-full py-4 px-4 bg-gray-900 text-white rounded-2xl font-black uppercase tracking-wider sm:tracking-widest text-center hover:bg-black transition-all flex items-center justify-center gap-2"
               >
                 End Shift & Print Report <FileText className="size-5" />
@@ -367,7 +415,6 @@ function PayOutCard({ shift }: { shift: Shift }) {
       {open && (
         <ExpenseForm
           defaultCategory="salary"
-          paidByOptions={['drawer', 'transfer']}
           onSaved={(e, method) => {
             setList(l => [...l, { id: e.id, category: e.category, description: e.description, amount: e.amount, employee_name: e.employeeName, payment_method: method }]);
             setOpen(false);

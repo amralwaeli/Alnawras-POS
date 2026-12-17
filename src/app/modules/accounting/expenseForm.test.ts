@@ -16,11 +16,6 @@ describe('the one expense form', () => {
   it('online transfer: listed on the shift report, not from the drawer', () => {
     expect(ok({ paidBy: 'transfer' })).toMatchObject({ fromDrawer: false, paymentMethod: 'transfer' });
   });
-  it('not from the drawer (Accounting): neither, so it stays off the shift report', () => {
-    const i = ok({ paidBy: 'other' });
-    expect(i.fromDrawer).toBe(false);
-    expect(i.paymentMethod).toBeUndefined();
-  });
   it('a salary / advance needs the employee, and no description', () => {
     expect(expenseInput({ ...base, category: 'salary', description: '' }, staff)).toEqual({ error: 'Choose the employee' });
     expect(ok({ category: 'salary', employeeId: 'u1', description: '' })).toMatchObject({

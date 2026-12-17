@@ -12,10 +12,12 @@ export const EXPENSE_CATEGORIES = ['salary', 'supplies', 'maintenance', 'utiliti
 const CATEGORY_LABEL: Record<string, string> = { salary: 'Salary / advance' };
 export const categoryLabel = (c: string) => CATEGORY_LABEL[c] ?? c.charAt(0).toUpperCase() + c.slice(1);
 
-/** How it was paid. The shift report lists drawer pay-outs (subtracted from expected cash) and
- *  transfers (listed only); "other" is neither, so it stays off the shift report. */
-export type PaidBy = 'drawer' | 'transfer' | 'other';
-const PAID_BY_LABEL: Record<PaidBy, string> = { drawer: 'Cash from drawer', transfer: 'Online transfer', other: 'Not from the drawer' };
+/** How it was paid. The shift report lists both, and takes only drawer pay-outs off the expected cash. */
+export type PaidBy = 'drawer' | 'transfer';
+export const PAID_BY_LABEL: Record<PaidBy, string> = { drawer: 'Cash from drawer', transfer: 'Online transfer' };
+
+/** The same for a saved expense. An old one with no way of paying counts as a transfer, so the two always add up to the total. */
+export const paidByOf = (e: Pick<Expense, 'fromDrawer'>): PaidBy => (e.fromDrawer ? 'drawer' : 'transfer');
 
 export type ExpenseFormValues = { category: string; employeeId: string; amount: string; description: string; date: string; paidBy: PaidBy };
 type ExpenseInput = Parameters<typeof addExpense>[0];
@@ -34,14 +36,12 @@ export function expenseInput(f: ExpenseFormValues, staff: { id: string; name: st
     category: f.category, description, amount, date: f.date,
     employee: employee && { id: employee.id, name: employee.name },
     fromDrawer: f.paidBy === 'drawer',
-    paymentMethod: f.paidBy === 'drawer' ? 'cash' : f.paidBy === 'transfer' ? 'transfer' : undefined,
+    paymentMethod: f.paidBy === 'drawer' ? 'cash' : 'transfer',
   } };
 }
 
-export function ExpenseForm({ defaultCategory, paidByOptions, showDate, onSaved, onCancel }: {
+export function ExpenseForm({ defaultCategory, showDate, onSaved, onCancel }: {
   defaultCategory: string;
-  /** First one is the default. */
-  paidByOptions: PaidBy[];
   /** Off: dated today (a shift pay-out happens now). */
   showDate?: boolean;
   onSaved: (e: Expense, paymentMethod?: 'cash' | 'transfer') => void;
@@ -50,7 +50,7 @@ export function ExpenseForm({ defaultCategory, paidByOptions, showDate, onSaved,
   const { currentUser, users } = usePOS();
   const staff = users.filter(u => u.status === 'active' && u.role !== 'admin').sort((a, b) => a.name.localeCompare(b.name));
   const [f, setF] = useState<ExpenseFormValues>({
-    category: defaultCategory, employeeId: '', amount: '', description: '', date: localDateStr(new Date()), paidBy: paidByOptions[0],
+    category: defaultCategory, employeeId: '', amount: '', description: '', date: localDateStr(new Date()), paidBy: 'drawer',
   });
   const [saving, setSaving] = useState(false);
   const set = (patch: Partial<ExpenseFormValues>) => setF(prev => ({ ...prev, ...patch }));
@@ -103,15 +103,15 @@ export function ExpenseForm({ defaultCategory, paidByOptions, showDate, onSaved,
         <input id="exp-desc" type="text" dir="auto" value={f.description} placeholder={f.category === 'salary' ? '' : 'e.g. Electricity bill'}
           onChange={e => set({ description: e.target.value })} className={input} />
       </div>
-      <div role="group" aria-label="Paid by" className={`grid gap-2 ${paidByOptions.length > 2 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2'}`}>
-        {paidByOptions.map(m => (
+      <div role="group" aria-label="Paid by" className="grid gap-2 grid-cols-2">
+        {(Object.keys(PAID_BY_LABEL) as PaidBy[]).map(m => (
           <button key={m} type="button" aria-pressed={f.paidBy === m} onClick={() => set({ paidBy: m })}
             className={`min-h-11 px-3 rounded-xl text-sm font-bold border ${f.paidBy === m ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200'}`}>
             {PAID_BY_LABEL[m]}
           </button>
         ))}
       </div>
-      {paidByOptions.includes('drawer') && <p className="text-xs text-gray-500">Cash from the drawer comes off the shift's expected cash; a transfer is listed on the shift report.</p>}
+      <p className="text-xs text-gray-500">Cash from the drawer comes off the shift's expected cash; a transfer is listed on the shift report.</p>
       <div className="flex gap-3 pt-1">
         {onCancel && (
           <button type="button" onClick={onCancel} className="flex-1 min-h-11 border border-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50">Cancel</button>

@@ -1,38 +1,58 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Download } from 'lucide-react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { usePOS } from '../../context/POSContext';
+import { ExcelButton } from '../../components/ExcelButton';
 import { fmt } from '../../../lib/currency';
-import { downloadCsv } from '../../../lib/csv';
+import { downloadExcel } from '../../../lib/excelReport';
 import { friendlyError } from '../../../lib/errors';
+import { localDateStr } from '../../../lib/date';
 import { ReportsController } from '../../controllers/ReportsController';
-import { usePeriod, PeriodPicker } from './period';
-import { formatDateTime } from '../../../lib/date';
+import { archiveNote, rangeText, type Range } from './period';
+import {
+  CASHIER_NOTE, cancelledBillCols, cancelledItemCols, cashierCols, categoryCols, count, discountCols, money, refundCols, toExcel, waiterCols, type Col,
+} from './reportColumns';
 
-/** The detailed report sections (migration 0047), one tab each, sharing this loader. */
-function useDetail(branchId: string) {
-  const p = usePeriod('today');
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    ReportsController.getDetailReport(branchId, p.range.from, p.range.to).then(res => {
-      if (cancelled) return;
-      if (res.success) { setData(res.data); setError(''); } else setError(friendlyError(res.error, 'Could not load the report'));
-      setLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, [branchId, p.range]);
-  return { p, data, loading, error };
+/** Every report tab shows the one period chosen above the tabs. */
+export type TabProps = { branchId: string; range: Range };
+/** That period, for the heading and name of the Excel files. */
+export const ReportRange = createContext<Range | null>(null);
+
+type Loaded<T> = { keys: unknown[]; data: T | null; error: string };
+/** What may be shown for `keys`: only the answer loaded for exactly them, never another period's. */
+export function shownFor<T>(got: Loaded<T> | null, keys: unknown[]): { data: T | null; loading: boolean; error: string } {
+  const mine = got?.keys.every((k, i) => Object.is(k, keys[i])) ? got : null;
+  return { data: mine?.data ?? null, loading: !mine, error: mine?.error ?? '' };
 }
 
-const day = formatDateTime;
-const where = (r: any) => r.type === 'takeaway' ? `Takeaway${r.bill ? ` #${r.bill}` : ''}` : r.type === 'pickup' ? `Pickup${r.bill ? ` #${r.bill}` : ''}` : `Table ${r.table}`;
-const stamp = () => new Date().toISOString().slice(0, 10);
+/** Loads a report part for `keys` (branch, period, filters). While it loads or after it fails there is no data,
+ *  so old numbers can't be read or exported under new dates. `refresh` reads again and keeps what is shown meanwhile. */
+export function useReport<T>(load: () => Promise<{ success: boolean; data?: T | null; error?: string }>, keys: unknown[], failed: string, refresh?: unknown) {
+  const [got, setGot] = useState<Loaded<T> | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    load().then(r => {
+      if (!cancelled) setGot(r.success ? { keys, data: r.data ?? null, error: '' } : { keys, data: null, error: friendlyError(r.error, failed) });
+    });
+    return () => { cancelled = true; };
+  }, [...keys, refresh]);
+  return shownFor<T>(got, keys);
+}
 
-interface Col { label: string; get: (r: any) => ReactNode; csv?: (r: any) => unknown; right?: boolean }
+/** The detailed report sections (migration 0047), one tab each, sharing this loader. */
+const useDetail = (branchId: string, range: Range) =>
+  useReport<any>(() => ReportsController.getDetailReport(branchId, range.from, range.to), [branchId, range], 'Could not load the report');
 
-/** A titled table with a CSV download; long names wrap, wide tables scroll sideways on phones. */
+/** One table as an Excel file, styled like the full report. */
+export function TableExcel({ title, note, cols, rows, file }: { title: string; note?: string; cols: Col[]; rows: any[]; file: string }) {
+  const { currentUser } = usePOS();
+  const range = useContext(ReportRange);
+  return (
+    <ExcelButton disabled={!rows.length} run={() => downloadExcel(`${file}-${localDateStr(range?.from)}${range ? `-to-${localDateStr(new Date(range.to.getTime() - 1))}` : ''}`, {
+      report: title, dates: range ? rangeText(range) : '', by: currentUser?.name ?? '', sheets: [{ name: title, tables: [toExcel(title, cols, rows, note)] }],
+    })} />
+  );
+}
+
+/** A titled table with an Excel download; long names wrap, wide tables scroll sideways on phones. */
 export function Table({ title, note, cols, rows, file, empty = 'Nothing in this period' }: {
   title: string; note?: string; cols: Col[]; rows: any[]; file: string; empty?: string;
 }) {
@@ -43,11 +63,7 @@ export function Table({ title, note, cols, rows, file, empty = 'Nothing in this 
           <h2 className="font-semibold text-gray-900">{title}</h2>
           {note && <p className="text-xs text-gray-500 mt-0.5">{note}</p>}
         </div>
-        <button onClick={() => downloadCsv(`${file}-${stamp()}.csv`, [cols.map(c => c.label), ...rows.map(r => cols.map(c => (c.csv ?? c.get)(r)))])}
-          disabled={!rows.length}
-          className="min-h-10 inline-flex items-center gap-1.5 px-3 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40">
-          <Download className="size-3.5" /> CSV
-        </button>
+        <TableExcel title={title} note={note} cols={cols} rows={rows} file={file} />
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[520px]">
@@ -70,17 +86,20 @@ export function Table({ title, note, cols, rows, file, empty = 'Nothing in this 
   );
 }
 
-function Shell({ d, children }: { d: ReturnType<typeof useDetail>; children: ReactNode }) {
-  return (
-    <div className="space-y-5">
-      <PeriodPicker p={d.p} />
-      {d.error && <p className="text-sm text-red-600" role="alert">{d.error}</p>}
-      <div className={`space-y-5 ${d.loading ? 'opacity-50' : ''}`}>{d.data && children}</div>
-    </div>
-  );
+/** The error, or "Loading…", or the content: tables and their Excel buttons exist only with their data. */
+export function Shell({ d, children }: { d: ReturnType<typeof shownFor<unknown>>; children: ReactNode }) {
+  if (d.error) return <p className="text-sm text-red-600" role="alert">{d.error}</p>;
+  if (!d.data) return <p className="py-10 text-center text-sm text-gray-600" role="status">Loading…</p>;
+  return <div className="space-y-5">{children}</div>;
 }
 
-function Stat({ label, value, tone = 'text-gray-900' }: { label: string; value: ReactNode; tone?: string }) {
+/** A table made from the bills still in the database: says so when the period reaches back to months that may be archived. */
+function DetailTable({ note, ...t }: Parameters<typeof Table>[0]) {
+  const range = useContext(ReportRange);
+  return <Table {...t} note={[note, range && archiveNote(range)].filter(Boolean).join('. ') || undefined} />;
+}
+
+export function Stat({ label, value, tone = 'text-gray-900' }: { label: string; value: ReactNode; tone?: string }) {
   return (
     <div className="bg-white rounded-2xl border border-gray-100 p-4 min-w-0">
       <p className="text-xs text-gray-500">{label}</p>
@@ -90,7 +109,7 @@ function Stat({ label, value, tone = 'text-gray-900' }: { label: string; value: 
 }
 
 /** Horizontal bars (share of the biggest value) for quick reading. */
-function Bars({ rows, label, value, format }: { rows: any[]; label: (r: any) => string; value: (r: any) => number; format: (n: number) => string }) {
+export function Bars({ rows, label, value, format }: { rows: any[]; label: (r: any) => string; value: (r: any) => number; format: (n: number) => string }) {
   const max = Math.max(1, ...rows.map(value));
   return (
     <div className="bg-white rounded-2xl border border-gray-100 p-4 space-y-2">
@@ -108,23 +127,19 @@ function Bars({ rows, label, value, format }: { rows: any[]; label: (r: any) => 
 
 const n = Number;
 
-export function CategoriesTab({ branchId }: { branchId: string }) {
-  const d = useDetail(branchId);
+export function CategoriesTab({ branchId, range }: TabProps) {
+  const d = useDetail(branchId, range);
   const rows = d.data?.by_category ?? [];
   return (
     <Shell d={d}>
       <Bars rows={rows} label={r => r.category} value={r => n(r.revenue)} format={fmt} />
-      <Table title="Sales by category" note="Item sales before tax and discounts" file="sales-by-category" rows={rows} cols={[
-        { label: 'Category', get: r => r.category },
-        { label: 'Items sold', get: r => n(r.units), right: true },
-        { label: 'Sales', get: r => fmt(n(r.revenue)), csv: r => n(r.revenue), right: true },
-      ]} />
+      <DetailTable title="Sales by category" note="Item sales before tax and discounts" file="sales-by-category" rows={rows} cols={categoryCols} />
     </Shell>
   );
 }
 
-export function HoursTab({ branchId }: { branchId: string }) {
-  const d = useDetail(branchId);
+export function HoursTab({ branchId, range }: TabProps) {
+  const d = useDetail(branchId, range);
   const rows = d.data?.by_hour ?? [];
   const label = (h: number) => `${((h + 11) % 12) + 1} ${h < 12 ? 'am' : 'pm'}`;
   const busiest = [...rows].sort((a, b) => n(b.orders) - n(a.orders))[0];
@@ -132,51 +147,42 @@ export function HoursTab({ branchId }: { branchId: string }) {
     <Shell d={d}>
       {busiest && <p className="text-sm text-gray-600">Busiest hour: <b>{label(n(busiest.hour))}</b> ({n(busiest.orders)} bills, {fmt(n(busiest.revenue))})</p>}
       <Bars rows={rows} label={r => label(n(r.hour))} value={r => n(r.revenue)} format={fmt} />
-      <Table title="Sales by hour" note="When bills were paid" file="sales-by-hour" rows={rows} cols={[
+      <DetailTable title="Sales by hour" note="When bills were paid" file="sales-by-hour" rows={rows} cols={[
         { label: 'Hour', get: r => label(n(r.hour)) },
-        { label: 'Bills', get: r => n(r.orders), right: true },
-        { label: 'Revenue', get: r => fmt(n(r.revenue)), csv: r => n(r.revenue), right: true },
-        { label: 'Average bill', get: r => fmt(n(r.revenue) / Math.max(1, n(r.orders))), csv: r => (n(r.revenue) / Math.max(1, n(r.orders))).toFixed(2), right: true },
+        count('Bills', 'orders'),
+        money('Revenue', 'revenue', { bar: true }),
+        money('Average bill', r => n(r.revenue) / Math.max(1, n(r.orders)), { total: [2, 1] }),
       ]} />
     </Shell>
   );
 }
 
-export function StaffTab({ branchId }: { branchId: string }) {
-  const d = useDetail(branchId);
+export function StaffTab({ branchId, range }: TabProps) {
+  const d = useDetail(branchId, range);
   return (
     <Shell d={d}>
-      <Table title="Sales by waiter / staff" note="Items each person added to bills that were paid" file="sales-by-staff" rows={d.data?.by_waiter ?? []} cols={[
-        { label: 'Staff', get: r => r.name },
-        { label: 'Bills', get: r => n(r.bills), right: true },
-        { label: 'Items', get: r => n(r.items), right: true },
-        { label: 'Sales', get: r => fmt(n(r.revenue)), csv: r => n(r.revenue), right: true },
-      ]} />
-      <Table title="Payments taken by cashier" file="payments-by-cashier" rows={d.data?.by_cashier ?? []} cols={[
-        { label: 'Cashier', get: r => r.name },
-        { label: 'Payments', get: r => n(r.payments), right: true },
-        { label: 'Amount', get: r => fmt(n(r.amount)), csv: r => n(r.amount), right: true },
-      ]} />
+      <DetailTable title="Sales by waiter / staff" note="Items each person added to bills that were paid" file="sales-by-staff" rows={d.data?.by_waiter ?? []} cols={waiterCols} />
+      <DetailTable title="Payments taken by cashier" note={CASHIER_NOTE} file="payments-by-cashier" rows={d.data?.by_cashier ?? []} cols={cashierCols} />
     </Shell>
   );
 }
 
-export function TablesTab({ branchId }: { branchId: string }) {
-  const d = useDetail(branchId);
+export function TablesTab({ branchId, range }: TabProps) {
+  const d = useDetail(branchId, range);
   return (
     <Shell d={d}>
-      <Table title="Sales by table" note="Dine-in bills paid" file="sales-by-table" rows={d.data?.by_table ?? []} cols={[
+      <DetailTable title="Sales by table" note="Dine-in bills paid" file="sales-by-table" rows={d.data?.by_table ?? []} cols={[
         { label: 'Table', get: r => `Table ${r.table}` },
-        { label: 'Bills', get: r => n(r.bills), right: true },
-        { label: 'Revenue', get: r => fmt(n(r.revenue)), csv: r => n(r.revenue), right: true },
-        { label: 'Average bill', get: r => fmt(n(r.revenue) / Math.max(1, n(r.bills))), csv: r => (n(r.revenue) / Math.max(1, n(r.bills))).toFixed(2), right: true },
+        count('Bills', 'bills'),
+        money('Revenue', 'revenue', { bar: true }),
+        money('Average bill', r => n(r.revenue) / Math.max(1, n(r.bills)), { total: [2, 1] }),
       ]} />
     </Shell>
   );
 }
 
-export function DiscountsTab({ branchId }: { branchId: string }) {
-  const d = useDetail(branchId);
+export function DiscountsTab({ branchId, range }: TabProps) {
+  const d = useDetail(branchId, range);
   const x = d.data?.discounts;
   return (
     <Shell d={d}>
@@ -184,20 +190,13 @@ export function DiscountsTab({ branchId }: { branchId: string }) {
         <Stat label="Bills with a discount" value={n(x?.bills ?? 0)} />
         <Stat label="Total discount given" value={fmt(n(x?.total ?? 0))} tone="text-emerald-700" />
       </div>
-      <Table title="Discounted bills" file="discounts" rows={x?.list ?? []} cols={[
-        { label: 'Paid at', get: r => day(r.at) },
-        { label: 'Bill', get: r => `#${r.bill ?? '—'}` },
-        { label: 'Table / type', get: where },
-        { label: 'Cashier', get: r => r.cashier ?? '—' },
-        { label: 'Discount', get: r => fmt(n(r.discount)), csv: r => n(r.discount), right: true },
-        { label: 'Bill total', get: r => fmt(n(r.total)), csv: r => n(r.total), right: true },
-      ]} />
+      <DetailTable title="Discounted bills" file="discounts" rows={x?.list ?? []} cols={discountCols} />
     </Shell>
   );
 }
 
-export function CancellationsTab({ branchId }: { branchId: string }) {
-  const d = useDetail(branchId);
+export function CancellationsTab({ branchId, range }: TabProps) {
+  const d = useDetail(branchId, range);
   const c = d.data?.cancellations;
   return (
     <Shell d={d}>
@@ -207,44 +206,21 @@ export function CancellationsTab({ branchId }: { branchId: string }) {
         <Stat label="Whole bills cancelled" value={n(c?.bills ?? 0)} />
         <Stat label="Value of those bills" value={fmt(n(c?.bills_value ?? 0))} />
       </div>
-      <Table title="Cancelled items" note="Items cancelled after they were sent to the kitchen" file="cancelled-items" rows={c?.list ?? []} cols={[
-        { label: 'When', get: r => day(r.at) },
-        { label: 'Item', get: r => r.product },
-        { label: 'Qty', get: r => n(r.units), right: true },
-        { label: 'Value', get: r => fmt(n(r.value)), csv: r => n(r.value), right: true },
-        { label: 'Table / type', get: where },
-        { label: 'Ordered by', get: r => r.ordered_by ?? '—' },
-        { label: 'Cancelled by', get: r => r.by ?? '—' },
-        { label: 'Reason', get: r => r.reason ?? '—' },
-      ]} />
+      <DetailTable title="Cancelled items" note="Items cancelled after they were sent to the kitchen" file="cancelled-items" rows={c?.list ?? []} cols={cancelledItemCols} />
       <div className="grid lg:grid-cols-2 gap-5">
-        <Table title="Most cancelled items" file="cancelled-by-item" rows={c?.by_item ?? []} cols={[
+        <DetailTable title="Most cancelled items" file="cancelled-by-item" rows={c?.by_item ?? []} cols={[
           { label: 'Item', get: r => r.name },
-          { label: 'Qty', get: r => n(r.units), right: true },
-          { label: 'Value', get: r => fmt(n(r.value)), csv: r => n(r.value), right: true },
+          count('Qty', 'units'),
+          money('Value', 'value'),
         ]} />
-        <Table title="Cancellations by staff" file="cancelled-by-staff" rows={c?.by_staff ?? []} cols={[
+        <DetailTable title="Cancellations by staff" file="cancelled-by-staff" rows={c?.by_staff ?? []} cols={[
           { label: 'Cancelled by', get: r => r.name },
-          { label: 'Items', get: r => n(r.items), right: true },
-          { label: 'Value', get: r => fmt(n(r.value)), csv: r => n(r.value), right: true },
+          count('Items', 'items'),
+          money('Value', 'value'),
         ]} />
       </div>
-      <Table title="Cancelled bills" file="cancelled-bills" rows={c?.bill_list ?? []} cols={[
-        { label: 'Opened', get: r => day(r.at) },
-        { label: 'Bill', get: r => `#${r.bill ?? '—'}` },
-        { label: 'Table / type', get: where },
-        { label: 'Total', get: r => fmt(n(r.total)), csv: r => n(r.total), right: true },
-      ]} />
-      <Table title="Refunds" note={`${n(d.data?.refunds?.count ?? 0)} refunds · ${fmt(n(d.data?.refunds?.total ?? 0))}`} file="refunds" rows={d.data?.refunds?.list ?? []} cols={[
-        { label: 'When', get: r => day(r.at) },
-        { label: 'Bill', get: r => `#${r.bill ?? '—'}` },
-        { label: 'Table / type', get: where },
-        { label: 'Items', get: r => Array.isArray(r.items) ? r.items.join(', ') : (r.items ?? '—') },
-        { label: 'Amount', get: r => fmt(n(r.amount)), csv: r => n(r.amount), right: true },
-        { label: 'Method', get: r => String(r.method ?? '—').toUpperCase() },
-        { label: 'By', get: r => r.by ?? '—' },
-        { label: 'Reason', get: r => r.reason ?? '—' },
-      ]} />
+      <DetailTable title="Cancelled bills" file="cancelled-bills" rows={c?.bill_list ?? []} cols={cancelledBillCols} />
+      <DetailTable title="Refunds" note={`${n(d.data?.refunds?.count ?? 0)} refunds · ${fmt(n(d.data?.refunds?.total ?? 0))}`} file="refunds" rows={d.data?.refunds?.list ?? []} cols={refundCols} />
     </Shell>
   );
 }

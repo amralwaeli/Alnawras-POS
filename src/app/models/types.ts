@@ -250,6 +250,8 @@ export interface Expense {
   employeeName?: string;
   /** Paid out of the cash drawer: the shift report takes it off the expected cash. */
   fromDrawer?: boolean;
+  /** 'cash' | 'transfer' (migration 0062); empty on older rows. */
+  paymentMethod?: string;
 }
 
 // ==================== Multi-tenant: Organizations & Branches ====================

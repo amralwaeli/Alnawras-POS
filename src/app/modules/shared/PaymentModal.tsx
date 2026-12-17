@@ -485,6 +485,9 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   // Card Payments switched off while this window is open: whatever was on Card has to be chosen again.
   useEffect(() => {
     if (!cardOff) return;
+    if (isOpen && !showPrint && (paymentMode === 'card' || (paymentMode === 'split-items' && splitMethod === 'card') || (paymentMode === 'mix' && splits.some(s => s.method === 'card')))) {
+      toast.warning('Card payments were turned off. Choose another method.');
+    }
     setPaymentMode(m => m === 'card' ? null : m);
     setSplitMethod(m => m === 'card' ? null : m);
     setSplits(rows => rows.some(r => r.method === 'card') ? withoutCardRows(rows) : rows);

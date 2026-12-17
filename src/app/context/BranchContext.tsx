@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
-import { User, Branch, BranchFeatures, BranchFeatureKey, ALL_FEATURES_ON, BranchSettings, DEFAULT_BRANCH_SETTINGS } from '../models/types';
-import { BranchController, BranchAccess } from '../controllers/BranchController';
+import { createContext, useContext, useEffect, useMemo, useState, useCallback, ReactNode } from 'react';
+import { User, Branch, BranchFeatures, BranchFeatureKey, BranchSettings, DEFAULT_BRANCH_SETTINGS } from '../models/types';
+import { BranchController, BranchAccess, branchFeatures } from '../controllers/BranchController';
 import { SettingsController } from '../controllers/SettingsController';
 import { setCurrency } from '../../lib/currency';
 import { setBranding } from '../../lib/branding';
@@ -34,8 +34,8 @@ export function BranchProvider({ children, currentUser }: { children: ReactNode;
   const [loading, setLoading] = useState(false);
 
   const refresh = useCallback(async (branchId: string) => {
-    const a = await BranchController.getAccess(branchId);
-    // A failed lookup (internet gone) keeps this branch's last known modules, so a switched-off one doesn't come back.
+    const a = await BranchController.check(branchId);
+    // A failed lookup (internet gone) keeps this branch's last known name and modules.
     setAccess(prev => a.branch || a.reason || prev.branch?.id !== branchId ? a : { ...a, branch: prev.branch });
     setLoading(false);
   }, []);
@@ -58,13 +58,18 @@ export function BranchProvider({ children, currentUser }: { children: ReactNode;
     void refresh(currentUser.branchId);
     void loadSettings(currentUser.branchId);
     const t = setInterval(() => { void refresh(currentUser.branchId); }, RECHECK_MS);
-    return () => clearInterval(t);
+    // Back online: check again once the connection has settled, not up to 5 minutes later.
+    let soon: ReturnType<typeof setTimeout> | undefined;
+    const onOnline = () => { clearTimeout(soon); soon = setTimeout(() => { void refresh(currentUser.branchId); }, 2000); };
+    window.addEventListener('online', onOnline);
+    return () => { clearInterval(t); clearTimeout(soon); window.removeEventListener('online', onOnline); };
   }, [currentUser?.branchId, refresh, loadSettings]);
 
   // Features fail open: an unregistered/legacy branch (no row) keeps every
   // module visible, so this never hides features from a single-tenant install
-  // that hasn't onboarded onto the branches registry yet.
-  const features = access.branch?.features ?? ALL_FEATURES_ON;
+  // that hasn't onboarded onto the branches registry yet. A failed check (internet
+  // gone) shows the modules last read on this device, so a switched-off one doesn't come back.
+  const features = useMemo(() => branchFeatures(currentUser?.branchId, access.branch), [currentUser?.branchId, access]);
   const businessName = settings.businessName || access.branch?.name || 'Restaurant';
   // Non-React code (receipt text, invoice template, fmt) reads these.
   useEffect(() => {

@@ -13,7 +13,7 @@ import { printReceipt, sendToReceiptPrinters } from '../shared/PaymentModal';
 import { useBranch } from '../../context/BranchContext';
 import { isNativeApp } from '../../../lib/platform';
 import { formatDateTime } from '../../../lib/date';
-import { offeredMethods } from '../../models/paymentMethods';
+import { offeredMethods, stillOffered } from '../../models/paymentMethods';
 
 const time = formatDateTime;   // bills from any day open here
 const METHODS: [RefundMethod, string][] = [['cash', 'Cash'], ['card', 'Card'], ['qr', 'QR'], ['account', 'Account']];
@@ -57,7 +57,7 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
   // Card Payments off: a bill that was paid by card can still be refunded to it.
   const paidByCard = !!b && [b.paymentMethod, ...b.payments.map(p => p.method)].some(m => m?.toLowerCase() === 'card');
   const methods = offeredMethods(METHODS.map(([m]) => m), hasFeature('cardPayments') || paidByCard);
-  const refundBy = methods.includes(method) ? method : 'cash';
+  const refundBy = stillOffered(method, methods);
 
   const startRefund = () => {
     const pm = (b?.paymentMethod ?? '').toLowerCase();   // pay_order stores 'CASH', 'CARD', ...
@@ -67,6 +67,7 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
 
   const confirm = async () => {
     if (!whole && !chosen.length) return toast.error('Choose the items to refund');
+    if (!refundBy) return toast.error('Choose a method');
     if (!reason.trim()) return toast.error('Write the reason for the refund');
     setSaving(true);
     const res = await RC.refundBill({
@@ -130,6 +131,7 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
             <label className="block space-y-1">
               <span className="text-gray-600">Money given back by</span>
               <select value={refundBy} onChange={e => setMethod(e.target.value as RefundMethod)} className={input}>
+                {!refundBy && <option value="" disabled>Choose a method</option>}
                 {METHODS.filter(([m]) => methods.includes(m)).map(([m, label]) => <option key={m} value={m}>{label}</option>)}
               </select>
             </label>
@@ -141,7 +143,7 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
             <div className="flex gap-2">
               <button onClick={() => setRefunding(false)} disabled={saving}
                 className="flex-1 min-h-11 rounded-xl border border-gray-200 font-semibold text-gray-700 hover:bg-gray-50">Back</button>
-              <button onClick={confirm} disabled={saving || estimate <= 0}
+              <button onClick={confirm} disabled={saving || !refundBy || estimate <= 0}
                 className="flex-1 min-h-11 rounded-xl bg-red-600 text-white font-bold hover:bg-red-700 disabled:opacity-50">
                 {saving ? 'Refunding…' : 'Confirm refund'}
               </button>

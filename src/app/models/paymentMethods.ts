@@ -5,6 +5,9 @@ export const BILL_METHODS = ['cash', 'card', 'qr', 'account'] as const;
 export const offeredMethods = <T extends string>(methods: readonly T[], card: boolean): T[] =>
   methods.filter(m => card || m !== 'card');
 
+/** The chosen method while it is still offered, else none: never another one the person did not pick. */
+export const stillOffered = <T extends string>(chosen: T, methods: T[]): T | '' => methods.includes(chosen) ? chosen : '';
+
 /** The method a new row of a mixed payment starts with: the first one not used yet. */
 export const nextMixMethod = <T extends string>(used: T[], methods: T[]): T | undefined => methods.find(m => !used.includes(m));
 

@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../componen
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { usePOS } from '../../context/POSContext';
 import { useBranch } from '../../context/BranchContext';
-import { offeredMethods } from '../../models/paymentMethods';
+import { offeredMethods, stillOffered } from '../../models/paymentMethods';
 import { DebtController, DebtAccount, DebtEntry, DebtTerms, DebtKind, DebtPayMethod, DEBT_KIND_LABEL, DEBT_KIND_PCT } from '../../controllers/DebtController';
 import { BillDialog } from '../reports/BillDialog';
 import { fmt } from '../../../lib/currency';
@@ -150,7 +150,7 @@ function AccountDetail({
   const [payAmount, setPayAmount] = useState('');
   const [chosenMethod, setPayMethod] = useState<DebtPayMethod>('cash');
   const methods = offeredMethods(Object.keys(METHODS) as DebtPayMethod[], useBranch().hasFeature('cardPayments'));
-  const payMethod = methods.includes(chosenMethod) ? chosenMethod : 'cash';
+  const payMethod = stillOffered(chosenMethod, methods);
   const [payNote, setPayNote] = useState('');
   const [adjAmount, setAdjAmount] = useState('');
   const [adjNote, setAdjNote] = useState('');
@@ -172,6 +172,7 @@ function AccountDetail({
     e.preventDefault();
     const amount = Number(payAmount);
     if (!Number.isFinite(amount) || amount <= 0) { toast.error('Enter an amount above zero'); return; }
+    if (!payMethod) { toast.error('Choose a method'); return; }
     setBusy(true);
     const res = await DebtController.recordPayment(branchId, account.id, amount, payMethod, payNote.trim(), by);
     setBusy(false);
@@ -239,6 +240,7 @@ function AccountDetail({
             <div>
               <Label htmlFor="pay-method">Method</Label>
               <select id="pay-method" value={payMethod} onChange={e => setPayMethod(e.target.value as DebtPayMethod)} className={selectCls}>
+                {!payMethod && <option value="" disabled>Choose a method</option>}
                 {methods.map(m => <option key={m} value={m}>{METHODS[m]}</option>)}
               </select>
             </div>
@@ -247,7 +249,7 @@ function AccountDetail({
             <Label htmlFor="pay-note">Note (optional)</Label>
             <Input id="pay-note" value={payNote} onChange={e => setPayNote(e.target.value)} maxLength={300} />
           </div>
-          <Button type="submit" disabled={busy || account.balance <= 0} className="w-full sm:w-auto">
+          <Button type="submit" disabled={busy || !payMethod || account.balance <= 0} className="w-full sm:w-auto">
             {busy ? 'Saving…' : 'Record payment'}
           </Button>
         </form>

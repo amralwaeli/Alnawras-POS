@@ -54,13 +54,14 @@ describe('the Excel report', () => {
     expect(result(row(wb.getWorksheet('Expenses')!, 'Total').getCell(6))).toBeCloseTo(spent, 2);
   });
 
-  it('keeps Grab and foodpanda in their own sheet and block, in no other figure', async () => {
+  it('keeps Grab, foodpanda and Shopee in their own sheet and block, in no other figure', async () => {
     const wb = await open(data), without = await open({ ...data, delivery: null });
-    const [d1, , d3] = data.delivery!, total = d1.grab_sales! + d1.foodpanda_sales! + d3.grab_sales!;
+    const [d1, , d3] = data.delivery!, total = d1.grab_sales! + d1.foodpanda_sales! + d1.shopee_sales! + d3.grab_sales!;
     const ws = wb.getWorksheet('Delivery apps')!;
-    expect([5, 6, 7].map(r => [2, 3, 4].map(c => ws.getCell(r, c).value))).toEqual([   // newest day first; 0 and "Not entered" differ
-      [d3.grab_sales, 0, d3.grab_sales], ['Not entered', 'Not entered', 'Not entered'], [d1.grab_sales, d1.foodpanda_sales, round2(d1.grab_sales! + d1.foodpanda_sales!)]]);
-    expect(result(row(ws, 'Total').getCell(4))).toBeCloseTo(total, 2);
+    expect([5, 6, 7].map(r => [2, 3, 4, 5].map(c => ws.getCell(r, c).value))).toEqual([   // newest day first; 0 and "Not entered" differ
+      [d3.grab_sales, 0, 0, d3.grab_sales], ['Not entered', 'Not entered', 'Not entered', 'Not entered'],
+      [d1.grab_sales, d1.foodpanda_sales, d1.shopee_sales, round2(d1.grab_sales! + d1.foodpanda_sales! + d1.shopee_sales!)]]);
+    expect(result(row(ws, 'Total').getCell(5))).toBeCloseTo(total, 2);
 
     const sum = wb.getWorksheet('Summary')!, plain = without.getWorksheet('Summary')!;
     expect(result(row(sum, 'Total delivery apps').getCell(3))).toBeCloseTo(total, 2);
@@ -71,14 +72,14 @@ describe('the Excel report', () => {
   });
 
   it('totals say "Not entered" where nobody entered an amount, and stay formulas where someone did', async () => {
-    const shifts = (grab: number | null) => data.delivery!.map(x => ({ ...x, grab_sales: grab, foodpanda_sales: null }));
+    const shifts = (grab: number | null) => data.delivery!.map(x => ({ ...x, grab_sales: grab, foodpanda_sales: null, shopee_sales: null }));
     const none = await open({ ...data, delivery: shifts(null) }), some = await open({ ...data, delivery: shifts(5) });
     const total = (wb: ExcelJS.Workbook) => row(wb.getWorksheet('Delivery apps')!, 'Total');
     const block = (wb: ExcelJS.Workbook) => row(wb.getWorksheet('Summary')!, 'Total delivery apps').getCell(3);
-    expect([2, 3, 4].map(c => total(none).getCell(c).value)).toEqual(['Not entered', 'Not entered', 'Not entered']);
+    expect([2, 3, 4, 5].map(c => total(none).getCell(c).value)).toEqual(['Not entered', 'Not entered', 'Not entered', 'Not entered']);
     expect(block(none).value).toBe('Not entered');
-    expect(total(some).getCell(3).value).toBe('Not entered');
-    const sums = [total(some).getCell(2), total(some).getCell(4), block(some)];
+    expect([3, 4].map(c => total(some).getCell(c).value)).toEqual(['Not entered', 'Not entered']);
+    const sums = [total(some).getCell(2), total(some).getCell(5), block(some)];
     expect(sums.map(result)).toEqual([15, 15, 15]);
     for (const c of sums) expect(formula(c)).toMatch(/^SU/);
   });

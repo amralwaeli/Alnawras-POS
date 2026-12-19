@@ -1,8 +1,8 @@
 import { supabase } from '../../lib/supabase';
 import { fetchAll } from '../../lib/fetchAll';
-import type { DeliveryAmounts, DeliveryShift } from '../models/deliverySales';
+import { DELIVERY_APPS, type DeliveryAmounts, type DeliveryShift } from '../models/deliverySales';
 
-/** The delivery amounts are absent until migration 0083 is applied. */
+/** The delivery amounts are absent until migrations 0083 and 0085 are applied. */
 export interface Shift extends DeliveryAmounts {
   id: string;
   user_id: string;
@@ -70,7 +70,7 @@ export class ShiftController {
     }
   }
 
-  /** Grab / foodpanda amounts of one shift. whileOpen: refused once the shift has ended (the cashier's
+  /** Grab / foodpanda / Shopee amounts of one shift. whileOpen: refused once the shift has ended (the cashier's
    *  screen); Reports also corrects ended shifts. */
   static async saveDelivery(shiftId: string, amounts: DeliveryAmounts, whileOpen = false): Promise<{ success: boolean; shift?: Shift; error?: string; code?: string }> {
     const q = supabase.from('shifts').update(amounts).eq('id', shiftId);
@@ -80,10 +80,10 @@ export class ShiftController {
     return { success: true, shift: data };
   }
 
-  /** Shifts OPENED in [from, to) with their delivery amounts; null when the columns don't exist yet (before 0083). */
+  /** Shifts OPENED in [from, to) with their delivery amounts; null when the columns don't exist yet (before 0083 / 0085). */
   static async getDeliverySales(branchId: string, from: Date, to: Date): Promise<{ success: boolean; data?: DeliveryShift[] | null; error?: string }> {
     try {
-      const data = await fetchAll<DeliveryShift>(() => supabase.from('shifts').select('id, opened_at, user_name, grab_sales, foodpanda_sales')
+      const data = await fetchAll<DeliveryShift>(() => supabase.from('shifts').select(['id, opened_at, user_name', ...DELIVERY_APPS.map(a => a.key)].join(', '))
         .eq('branch_id', branchId).gte('opened_at', from.toISOString()).lt('opened_at', to.toISOString())
         .order('opened_at').order('id'));
       return { success: true, data };

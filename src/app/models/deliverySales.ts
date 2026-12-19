@@ -1,8 +1,8 @@
 import { localDateStr } from '../../lib/date';
 
-/** Grab and foodpanda sales, typed per shift (migration 0083). The delivery companies settle this money
+/** Grab, foodpanda and Shopee sales, typed per shift (migrations 0083, 0085). The delivery companies settle this money
  *  separately: never add it to revenue, payment methods, expected cash, expenses or total_sales. */
-export const DELIVERY_APPS = [{ key: 'grab_sales', label: 'Grab' }, { key: 'foodpanda_sales', label: 'foodpanda' }] as const;
+export const DELIVERY_APPS = [{ key: 'grab_sales', label: 'Grab' }, { key: 'foodpanda_sales', label: 'foodpanda' }, { key: 'shopee_sales', label: 'Shopee' }] as const;
 export type DeliveryKey = typeof DELIVERY_APPS[number]['key'];
 /** null or missing = not entered; 0 = entered, no sales. */
 export type DeliveryAmounts = Partial<Record<DeliveryKey, number | null>>;
@@ -10,11 +10,11 @@ export type DeliveryAmounts = Partial<Record<DeliveryKey, number | null>>;
 export type DeliveryTyped = Partial<Record<DeliveryKey, string>>;
 
 export const NOT_ENTERED = 'Not entered';
-export const DELIVERY_NOTE = 'Paid separately by Grab and foodpanda. Not included in revenue.';
+export const DELIVERY_NOTE = 'Paid separately by Grab, foodpanda and Shopee. Not included in revenue.';
 
-/** Grab + foodpanda; null when neither was entered. */
+/** All apps added up; null when none was entered. */
 export const deliveryTotal = (a: DeliveryAmounts): number | null =>
-  a.grab_sales == null && a.foodpanda_sales == null ? null : Number(a.grab_sales ?? 0) + Number(a.foodpanda_sales ?? 0);
+  DELIVERY_APPS.every(({ key }) => a[key] == null) ? null : DELIVERY_APPS.reduce((sum, { key }) => sum + Number(a[key] ?? 0), 0);
 
 /** Every box that was touched (an emptied one = not entered), or the message to show. Never compared with the amount
  *  on this screen: that copy may be old, and the typed amount would be dropped. */
@@ -37,7 +37,7 @@ const add = (list: DeliveryAmounts[], key: DeliveryKey) =>
 
 /** Added up per app; an app nobody entered stays null. */
 export const sumDelivery = (list: DeliveryAmounts[]): DeliveryAmounts =>
-  ({ grab_sales: add(list, 'grab_sales'), foodpanda_sales: add(list, 'foodpanda_sales') });
+  Object.fromEntries(DELIVERY_APPS.map(({ key }) => [key, add(list, key)]));
 
 /** One row per local day, newest first. A shift counts on the day it was OPENED: one that ends after midnight is still that day's. */
 export function deliveryDays(shifts: DeliveryShift[]): DeliveryDay[] {

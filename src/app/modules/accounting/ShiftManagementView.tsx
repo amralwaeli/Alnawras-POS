@@ -27,7 +27,7 @@ export function shiftReportLines(r: {
   paidOut: { category: string; description: string; amount: number; employee_name?: string | null; payment_method?: string | null }[];
   /** Refunds made during the shift; only CASH ones came out of the drawer. */
   refunds?: { bill: string | null; method: string; amount: number; reason: string }[];
-  /** Grab / foodpanda sales: printed on their own, never part of the sales or the cash. */
+  /** Grab / foodpanda / Shopee sales: printed on their own, never part of the sales or the cash. */
   delivery?: DeliveryAmounts;
 }): PrintLine[] {
   const when = (d: Date) => d.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true });
@@ -310,8 +310,8 @@ export function ShiftManagementView() {
 
           <PayOutCard shift={currentShift} />
 
-          {/* The columns are missing until migration 0083 is applied. */}
-          {'grab_sales' in currentShift && (
+          {/* The columns are missing until migrations 0083 and 0085 are applied. */}
+          {DELIVERY_APPS.every(a => a.key in currentShift) && (
             <div className="bg-white rounded-[32px] border border-gray-100 p-5 sm:p-8 shadow-sm space-y-4">
               <div>
                 <h3 className="font-bold text-gray-900">Delivery apps</h3>

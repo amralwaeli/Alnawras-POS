@@ -63,15 +63,15 @@ describe('shift report', () => {
     expect(value(online, 'Total paid online')).toBe('RM 250.00');
   });
 
-  it('prints Grab and foodpanda apart, only when entered, and they change nothing above them', () => {
+  it('prints Grab, foodpanda and Shopee apart, only when entered, and they change nothing above them', () => {
     const report = (delivery?: object) => shiftReportLines({
       businessName: 'B', openedBy: 'A', closedBy: 'A', openedAt: new Date(2026, 11, 1, 9), closedAt: new Date(2026, 11, 1, 23),
       openingCash: 100, countedCash: 190, debtCash: 0, sales: { revenue: 100, discount: 0, orders: 1, byMethod: { cash: 100 } }, paidOut: [], delivery,
     });
-    const without = report(), above = without.slice(0, -1), withApps = report({ grab_sales: 400.5, foodpanda_sales: null });
+    const without = report(), above = without.slice(0, -1), withApps = report({ grab_sales: 400.5, foodpanda_sales: null, shopee_sales: 20 });
     expect(withApps.slice(0, above.length)).toEqual(above);   // expected cash, difference and sales included
     expect(withApps.slice(above.length)).toEqual(['rule', { text: 'DELIVERY APPS (NOT IN DRAWER)', style: 'bold' },
-      { text: 'Grab', value: 'RM 400.50' }, { text: 'foodpanda', value: 'Not entered' }, { text: 'Total delivery apps', value: 'RM 400.50', style: 'bold' }, 'rule']);
+      { text: 'Grab', value: 'RM 400.50' }, { text: 'foodpanda', value: 'Not entered' }, { text: 'Shopee', value: 'RM 20.00' }, { text: 'Total delivery apps', value: 'RM 420.50', style: 'bold' }, 'rule']);
     expect(report({ grab_sales: null, foodpanda_sales: null })).toEqual(without);
     expect(value(report({ grab_sales: 0, foodpanda_sales: 0 }), 'Total delivery apps')).toBe('RM 0.00');
   });

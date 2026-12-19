@@ -40,10 +40,10 @@ export function sampleReport(days: number): ReportData {
   const total = (list: typeof bills) => round2(list.reduce((a, b) => a + b.total, 0));
   const group = (key: (b: typeof bills[number]) => string) => [...new Set(bills.map(key))].map(k => [k, bills.filter(b => key(b) === k)] as const);
   const refund = bills[3];
-  // Day 2: entered nothing. Day 3: Grab only, foodpanda 0. Each shift ends after midnight, and counts on the day it opened.
+  // Day 2: entered nothing. Day 3: Grab only, foodpanda and Shopee 0. Each shift ends after midnight, and counts on the day it opened.
   const delivery = Array.from({ length: days }, (_, i) => ({
     id: `s${i}`, opened_at: new Date(2026, 11, i + 1, 10, 30).toISOString(), user_name: pick(cashiers),
-    grab_sales: i === 1 ? null : round2(180 + rnd(26000) / 100), foodpanda_sales: i === 1 ? null : i === 2 ? 0 : round2(90 + rnd(18000) / 100),
+    grab_sales: i === 1 ? null : round2(180 + rnd(26000) / 100), foodpanda_sales: i === 1 ? null : i === 2 ? 0 : round2(90 + rnd(18000) / 100), shopee_sales: i === 1 ? null : i === 2 ? 0 : 55.5,
   }));
   return {
     summary: {

@@ -31,7 +31,8 @@ describe('adding up', () => {
   it('not entered is not 0', () => {
     expect(deliveryTotal({})).toBeNull();
     expect(deliveryTotal({ grab_sales: 0, foodpanda_sales: null })).toBe(0);
-    expect(sumDelivery([{ grab_sales: null, foodpanda_sales: 0 }, { grab_sales: null, foodpanda_sales: 3 }])).toEqual({ grab_sales: null, foodpanda_sales: 3 });
+    expect(sumDelivery([{ grab_sales: null, foodpanda_sales: 0 }, { grab_sales: null, foodpanda_sales: 3 }])).toEqual({ grab_sales: null, foodpanda_sales: 3, shopee_sales: null });
+    expect(deliveryTotal({ grab_sales: 1, foodpanda_sales: null, shopee_sales: 2.5 })).toBe(3.5);
   });
   it('a shift counts on the local day it was opened, also when it ends after midnight', () => {
     const at = (d: number, h: number) => new Date(2026, 11, d, h, 30).toISOString();

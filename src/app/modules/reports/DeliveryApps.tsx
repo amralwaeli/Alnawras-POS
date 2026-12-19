@@ -14,12 +14,12 @@ import type { Range } from './period';
 
 const amount = (v: number | null | undefined) => (v == null ? NOT_ENTERED : fmt(Number(v)));
 
-/** The two money boxes: on the shift screen, and when correcting a past day in Reports. */
+/** The money boxes: on the shift screen, and when correcting a past day in Reports. */
 export function DeliveryFields({ id, saved, typed, onChange, disabled }: {
   id: string; saved: DeliveryAmounts; typed: DeliveryTyped; onChange: (t: DeliveryTyped) => void; disabled?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
       {DELIVERY_APPS.map(({ key, label }) => (
         <div key={key}>
           <label htmlFor={`${id}-${key}`} className="block text-sm font-medium text-gray-700 mb-1">{label} ({CURRENCY})</label>
@@ -68,7 +68,7 @@ function EditDay({ day, onSaved, onCancel }: { day: DeliveryDay; onSaved: () => 
   );
 }
 
-/** Grab and foodpanda sales of the period, apart from the restaurant's own numbers. With `list`, also day by day.
+/** Grab, foodpanda and Shopee sales of the period, apart from the restaurant's own numbers. With `list`, also day by day.
  *  Shows nothing while the database has no place for them (before migration 0083). */
 export function DeliveryApps({ branchId, range, title, list, canEdit, refresh }: {
   branchId: string; range: Range; title: string; list?: boolean; canEdit?: boolean;
@@ -92,9 +92,9 @@ export function DeliveryApps({ branchId, range, title, list, canEdit, refresh }:
         </div>
         {list && <TableExcel title="Delivery apps" note={DELIVERY_NOTE} file="delivery-apps" cols={deliveryCols} rows={days} />}
       </div>
-      <dl className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 gap-3">
+      <dl className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-4 gap-3">
         {[...DELIVERY_APPS.map(a => ({ label: a.label as string, value: sums[a.key] })), { label: 'Total', value: deliveryTotal(sums) }].map(x => (
-          <div key={x.label} className="bg-white rounded-xl border border-gray-200 p-3 min-w-0 last:col-span-full sm:last:col-span-1">
+          <div key={x.label} className="bg-white rounded-xl border border-gray-200 p-3 min-w-0">
             <dt className="text-xs text-gray-600">{x.label}</dt>
             <dd className={`font-bold break-words ${x.value == null ? 'text-sm text-gray-600 mt-1' : 'text-lg text-gray-900'}`}>{amount(x.value)}</dd>
           </div>

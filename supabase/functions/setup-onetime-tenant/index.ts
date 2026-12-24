@@ -7,7 +7,8 @@
 //   3. creates the restaurant, its branch and the branch sign-in (temporary password);
 //   4. signs a licence for that one project with LICENSE_PRIVATE_KEY and stores it there;
 //   5. records the customer in onetime_tenants, so devices find the server by email.
-// Safe to run again for the same project: finished steps are skipped.
+// Safe to run again for the same project: finished steps are skipped, and the sign-in of a
+// registered customer is never changed.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { MIGRATIONS } from "./migrations.ts";
 
@@ -34,6 +35,7 @@ function tempPassword(): string {
   return s + "@7";
 }
 const uid = (p: string) => `${p}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+const quote = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const fromB64 = (s: string) => Uint8Array.from(atob(s.trim()), (c) => c.charCodeAt(0));
 
@@ -69,10 +71,12 @@ Deno.serve(async (req) => {
 
     const main = createClient(mainUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     step = "checking the register";
-    const [{ data: byEmail }, { data: byRef }] = await Promise.all([
+    const [{ data: byEmail, error: eErr }, { data: byRef, error: fErr }] = await Promise.all([
       main.from("onetime_tenants").select("project_ref, email").eq("email", email),
       main.from("onetime_tenants").select("project_ref, email").eq("project_ref", ref),
     ]);
+    // An unread register must not look like a new customer: that would reset a live password.
+    if (eErr || fErr) throw new Error((eErr ?? fErr)!.message);
     const existing = [...(byEmail ?? []), ...(byRef ?? [])].filter((r, i, all) => all.findIndex((x) => x.project_ref === r.project_ref) === i);
     const sameCustomer = existing?.length === 1 && existing[0].email === email && existing[0].project_ref === ref;
     if (existing?.length && !sameCustomer) {
@@ -103,12 +107,18 @@ Deno.serve(async (req) => {
       CREATE TABLE IF NOT EXISTS smartpos_admin.migrations (name text PRIMARY KEY, applied_at timestamptz DEFAULT now());`);
     const doneRows: { name: string }[] = await sql("SELECT name FROM smartpos_admin.migrations");
     const done = new Set((doneRows ?? []).map((r) => r.name));
+    // New Supabase projects no longer let the API roles use new tables; the migrations rely on that
+    // default. First run only: 0032 takes it away from anon again.
+    if (!done.size) {
+      await sql(["TABLES", "SEQUENCES", "FUNCTIONS"].map((kind) =>
+        `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ${kind} TO anon, authenticated, service_role;`).join("\n"));
+    }
     let applied = 0;
     for (const m of MIGRATIONS) {
       if (done.has(m.name)) continue;
       step = `setting up the database (${m.name})`;
-      await sql(m.sql);
-      await sql(`INSERT INTO smartpos_admin.migrations(name) VALUES ('${m.name.replace(/'/g, "''")}') ON CONFLICT DO NOTHING`);
+      // One request per migration: the Management API allows 120 a minute.
+      await sql(`${m.sql}\n;INSERT INTO smartpos_admin.migrations(name) VALUES ('${m.name.replace(/'/g, "''")}') ON CONFLICT DO NOTHING`);
       applied++;
     }
 
@@ -120,23 +130,32 @@ Deno.serve(async (req) => {
     const customer = createClient(projectUrl, serviceKey, { auth: { persistSession: false } });
     let password: string | null = null;
     step = "creating the restaurant";
-    const { data: branches } = await customer.from("branches").select("id").limit(1);
-    if (!branches?.length) {
-      password = tempPassword();
-      const { data: created, error: cErr } = await customer.auth.admin.createUser({ email, password, email_confirm: true });
-      if (cErr || !created?.user) throw new Error(cErr?.message || "could not create the branch sign-in");
-      const orgId = uid("org"), branchId = uid("branch");
-      for (const [table, row] of [
-        ["organizations", { id: orgId, name: tenantName, owner_email: email, status: "active" }],
-        ["branches", { id: branchId, org_id: orgId, name: tenantName, status: "active", enabled_features: {} }],
-        ["branch_logins", { auth_uid: created.user.id, branch_id: branchId, email, label: tenantName }],
-        ["branch_settings", { branch_id: branchId, business_name: tenantName }],
-      ] as const) {
-        const { error } = await customer.from(table).insert(row as Record<string, unknown>);
-        if (error) throw new Error(`${table}: ${error.message}`);
-      }
+    // Not `branches`: 0018 puts a placeholder branch in every empty database.
+    const [found] = await sql(`SELECT l.auth_uid, l.branch_id,
+        GREATEST(u.last_sign_in_at, (SELECT max(last_sign_in_at) FROM auth.users WHERE lower(email) = ${quote(email)})) AS last_sign_in_at,
+        COALESCE((SELECT id::text FROM auth.users WHERE lower(email) = ${quote(email)} LIMIT 1), u.id::text) AS user_id
+      FROM (SELECT 1) one LEFT JOIN public.branch_logins l ON true LEFT JOIN auth.users u ON u.id::text = l.auth_uid
+      ORDER BY u.last_sign_in_at DESC NULLS LAST LIMIT 1`);
+    if (found.auth_uid && sameCustomer) {
+      warnings.push("The restaurant was already set up on this project; its sign-in and password were kept.");
     } else {
-      warnings.push("The restaurant was already set up on this project; its sign-in was kept.");
+      // Not registered yet, so an earlier run stopped half-way and its password was never shown: set a new one.
+      if (found.last_sign_in_at) throw new Error("this project already has a sign-in in use, so its password was not changed");
+      password = tempPassword();
+      const login = { email, password, email_confirm: true };
+      const { data: saved, error: uErr } = found.user_id
+        ? await customer.auth.admin.updateUserById(found.user_id, login)
+        : await customer.auth.admin.createUser(login);
+      if (uErr || !saved?.user) throw new Error(uErr?.message || "could not create the branch sign-in");
+      const orgId = uid("org"), branchId = found.branch_id ?? uid("branch"), name = quote(tenantName);
+      // One request, so all of it is saved or none.
+      await sql((found.auth_uid
+        ? `UPDATE public.branch_logins SET auth_uid = ${quote(saved.user.id)}, email = ${quote(email)} WHERE auth_uid = ${quote(found.auth_uid)};`
+        : `INSERT INTO public.organizations(id, name, owner_email, status) VALUES (${quote(orgId)}, ${name}, ${quote(email)}, 'active');
+           INSERT INTO public.branches(id, org_id, name, status, enabled_features) VALUES (${quote(branchId)}, ${quote(orgId)}, ${name}, 'active', '{}');
+           INSERT INTO public.branch_logins(auth_uid, branch_id, email, label) VALUES (${quote(saved.user.id)}, ${quote(branchId)}, ${quote(email)}, ${name});`)
+        + `INSERT INTO public.branch_settings(branch_id, business_name) VALUES (${quote(branchId)}, ${name})
+           ON CONFLICT (branch_id) DO UPDATE SET business_name = EXCLUDED.business_name;`);
     }
 
     step = "signing the licence";

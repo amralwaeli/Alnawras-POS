@@ -43,6 +43,8 @@ changes the database, run this for each one-time customer (it only applies what'
 node scripts/customer.mjs <project-ref>
 ```
 
+Always start a new customer from the super-admin panel, never with `scripts/customer.mjs` on an empty project.
+
 When you add a migration, also refresh the copy used for new customers and redeploy:
 
 ```bash

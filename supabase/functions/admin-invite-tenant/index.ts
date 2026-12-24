@@ -10,18 +10,18 @@
 //      their own password (temp password included as a fallback).
 //
 // The invite email is sent with the SAME Gmail SMTP as send-pickup-ready
-// (GMAIL_APP_PASSWORD), so it doesn't depend on Supabase's rate-limited auth mailer.
+// (GMAIL_USER + GMAIL_APP_PASSWORD), so it doesn't depend on Supabase's rate-limited auth mailer.
 //
 // SETUP:  supabase functions deploy admin-invite-tenant
-//   Reuses GMAIL_APP_PASSWORD. SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY /
+//   Reuses GMAIL_USER and GMAIL_APP_PASSWORD, the owner's own Gmail account (setup
+//   steps in send-pickup-ready); without both, no email is sent. SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY /
 //   SUPABASE_ANON_KEY are injected automatically. Optional: APP_SITE_URL.
 
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
 const SITE = (Deno.env.get("APP_SITE_URL") ?? "https://amralwaeli.github.io/Alnawras-POS").replace(/\/+$/, "");
-const FROM_EMAIL = "alnawrasrestaurant23@gmail.com";
-const FROM_NAME = "Alnawras POS";
+const FROM_NAME = "SmartPos";
 const INVITE_TTL_HOURS = 72;
 
 const ALLOWED_ORIGINS = (Deno.env.get("APP_ALLOWED_ORIGINS") ??
@@ -143,25 +143,26 @@ Deno.serve(async (req) => {
     //    goes by e-mail; the temporary password is shown to the super-admin in the
     //    panel as a fallback, never sent in clear text.
     let emailSent = false;
+    const gmailUser = Deno.env.get("GMAIL_USER");
     const gmailPass = Deno.env.get("GMAIL_APP_PASSWORD");
-    if (gmailPass) {
+    if (gmailUser && gmailPass) {
       try {
         const safeTenant = escapeHtml(tenantName);
         const html = `
           <div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto;color:#222">
-            <h2 style="color:#f97316;margin:0 0 8px">Welcome to Alnawras POS</h2>
+            <h2 style="color:#f97316;margin:0 0 8px">Welcome to SmartPos</h2>
             <p>An account has been created for <b>${safeTenant}</b>.</p>
             <p><a href="${setUrl}" style="display:inline-block;background:#f97316;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:bold">Set your password</a></p>
             <p style="color:#888;font-size:12px;margin-top:24px">This set-password link expires in ${INVITE_TTL_HOURS} hours.</p>
           </div>`;
         const client = new SMTPClient({
-          connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: FROM_EMAIL, password: gmailPass } },
+          connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password: gmailPass } },
         });
         await client.send({
-          from: `${FROM_NAME} <${FROM_EMAIL}>`,
+          from: `${FROM_NAME} <${gmailUser}>`,
           to: email,
-          subject: "Your Alnawras POS account",
-          content: `Welcome to Alnawras POS. Set your password: ${setUrl}\nThe link expires in ${INVITE_TTL_HOURS} hours and can be used once.`,
+          subject: "Your SmartPos account",
+          content: `Welcome to SmartPos. Set your password: ${setUrl}\nThe link expires in ${INVITE_TTL_HOURS} hours and can be used once.`,
           html,
         });
         await client.close();

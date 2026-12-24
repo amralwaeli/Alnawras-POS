@@ -1,6 +1,7 @@
 // supabase/functions/send-pickup-ready/index.ts
 //
-// Sends the "your pickup order is READY" email from the restaurant's Gmail.
+// Sends the "your pickup order is READY" email from the owner's Gmail, in the
+// name of the restaurant (looked up from the signed-in branch device).
 // Called by the app (PickupController.setPickupStatus) with ONLY an { orderId },
 // under the signed-in branch device's session (supabase-js sends its token).
 //
@@ -13,13 +14,15 @@
 //   order is emailed at most once; the recipient, name and bill number come from
 //   that row. Only if the send itself fails is the claim released (service role),
 //   so the next Mark Ready can retry.
-//   Every interpolated value is HTML-escaped. CORS is restricted to the app
+//   The restaurant name is read before the claim, so a failed lookup cannot use up
+//   the one email; without a name the wording is neutral.
+//   Every interpolated value is HTML-escaped (message.ts). CORS is restricted to the app
 //   origins, and a small in-memory rate limit blunts bursts.
 //
-// SETUP (one time):
-//   1. On alnawrasrestaurant23@gmail.com enable 2-Step Verification, then create
-//      an App Password (Google Account → Security → App passwords).
-//   2. supabase secrets set GMAIL_APP_PASSWORD="the-16-char-app-password"
+// SETUP (one time; until both Gmail secrets are set, no email is sent):
+//   1. On your own Gmail account enable 2-Step Verification, then create an
+//      App Password (Google Account → Security → App passwords).
+//   2. supabase secrets set GMAIL_USER="your-own-address@gmail.com" GMAIL_APP_PASSWORD="the-16-char-app-password"
 //      (optional) supabase secrets set APP_ALLOWED_ORIGINS="https://amralwaeli.github.io,capacitor://localhost,http://localhost:5173"
 //   3. supabase functions deploy send-pickup-ready
 //
@@ -27,9 +30,7 @@
 
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
-
-const FROM_EMAIL = "alnawrasrestaurant23@gmail.com";
-const FROM_NAME = "Alnawras Restaurant";
+import { buildReadyMessage } from "./message.ts";
 
 // Origins allowed to call this function (comma-separated via APP_ALLOWED_ORIGINS).
 // Defaults cover the deployed site, the Capacitor APK, and local dev.
@@ -61,12 +62,6 @@ function corsHeaders(origin: string | null): Record<string, string> {
   };
 }
 
-function escapeHtml(v: unknown): string {
-  return String(v ?? "")
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-
 Deno.serve(async (req) => {
   const cors = corsHeaders(req.headers.get("origin"));
   const json = (body: unknown, status = 200) =>
@@ -83,8 +78,9 @@ Deno.serve(async (req) => {
     const orderId = body?.orderId;
     if (!orderId || typeof orderId !== "string") return json({ error: "Missing orderId" }, 400);
 
+    const gmailUser = Deno.env.get("GMAIL_USER");
     const password = Deno.env.get("GMAIL_APP_PASSWORD");
-    if (!password) return json({ error: "Email is not configured" }, 500);
+    if (!gmailUser || !password) return json({ success: true, skipped: "email is not configured" });
 
     // Act as the caller: a signed-in branch device, limited to its own branch.
     const authHeader = req.headers.get("Authorization") ?? "";
@@ -93,6 +89,10 @@ Deno.serve(async (req) => {
       global: { headers: { Authorization: authHeader } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    // The branch's own business name. A failed lookup leaves it empty and the email still goes out.
+    const { data: branchId } = await supabase.rpc("current_device_branch");
+    const { data: profile } = await supabase.rpc("branch_profile", { p_branch_id: branchId });
+
     // Claim the email once: only a ready pickup of this device's branch that was never emailed.
     // Resolve the recipient SERVER-SIDE from the order — never from the caller.
     const { data: order, error } = await supabase.rpc("claim_pickup_ready_email", { p_order_id: orderId });
@@ -101,29 +101,19 @@ Deno.serve(async (req) => {
     if (!order.customer_email) return json({ success: true, skipped: "no email on order" });
 
     const to = String(order.customer_email);
-    const safeName = escapeHtml(order.customer_name) || "there";
-    const plainName = order.customer_name ? String(order.customer_name) : "there";
-    const billRef = order.bill_number ? ` #${order.bill_number}` : "";
-    const safeBillRef = order.bill_number ? ` #${escapeHtml(order.bill_number)}` : "";
-
-    const html = `
-      <div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto;color:#222">
-        <h2 style="color:#f97316;margin:0 0 8px">Your order is READY 🎉</h2>
-        <p>Hi ${safeName},</p>
-        <p>Your pickup order${safeBillRef} at <b>Alnawras Restaurant</b> is now <b>READY</b>.</p>
-        <p>You may now arrange <b>Grab Express</b>, <b>Lalamove</b>, or collect it yourself.</p>
-        <p style="color:#888;font-size:12px;margin-top:24px">Thank you for ordering with Alnawras Restaurant.</p>
-      </div>`;
+    const { fromName, subject, content, html } = buildReadyMessage(profile?.business_name, order);
 
     const client = new SMTPClient({
-      connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: FROM_EMAIL, password } },
+      connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password } },
+      // Set here because denomailer breaks a long non-ASCII name passed in `from`.
+      client: { preprocessors: [(mail) => { mail.from.name = fromName; return mail; }] },
     });
     try {
       await client.send({
-        from: `${FROM_NAME} <${FROM_EMAIL}>`,
+        from: gmailUser,
         to,
-        subject: `Your pickup order${billRef} is READY`,
-        content: `Hi ${plainName}, your pickup order${billRef} is now READY. You may arrange Grab Express, Lalamove, or collect it yourself.`,
+        subject,
+        content,
         html,
       });
     } catch (sendErr) {

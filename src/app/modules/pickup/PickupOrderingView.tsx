@@ -83,7 +83,7 @@ interface CartItem { id: string; productId: string; productName: string; price: 
 type Method = 'grab' | 'lalamove' | 'self';
 type PayType = 'cash' | 'online';
 
-const NOTICE = 'Please DO NOT book Grab Express or Lalamove until the restaurant marks your order as READY. You will receive an email notification once the order is ready for collection.';
+const NOTICE = 'Please DO NOT book Grab Express or Lalamove until your order is READY. The restaurant will contact you when it is ready.';
 
 function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId: string; taxSettings: PickupToken['tax'] }) {
   const businessName = useBranchProfile(branchId);
@@ -175,15 +175,15 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
   const setQty = (id: string, delta: number) => setCart(prev => prev.map(i => i.id === id ? { ...i, quantity: Math.max(0, i.quantity + delta) } : i).filter(i => i.quantity > 0));
   const setNotes = (id: string, notes: string) => setCart(prev => prev.map(i => i.id === id ? { ...i, notes } : i));
 
-  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  const canSubmit = cart.length > 0 && name.trim() && phone.trim() && emailValid && method && payType
+  const emailValid = !email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const canSubmit = cart.length > 0 && name.trim() && phone.trim() && method && payType
     && (payType === 'cash' || receipt) && ack;
 
   const submit = async () => {
     setError('');
     if (cart.length === 0) { setError('Add at least one item.'); return; }
     if (!name.trim() || !phone.trim()) { setError('Please enter your name and phone number.'); return; }
-    if (!emailValid) { setError('Please enter a valid email address for status updates.'); return; }
+    if (!emailValid) { setError('Please enter a valid email address, or leave it empty.'); return; }
     if (!method) { setError('Please choose a pickup method.'); return; }
     if (!payType) { setError('Please choose a payment option.'); return; }
     if (payType === 'online' && !receipt) { setError('Please upload your payment receipt.'); return; }
@@ -204,7 +204,7 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
       const res = await PickupController.submitPickupOrder({
         token, branchId,
         items: cart.map(i => ({ productId: i.productId, productName: i.productName, quantity: i.quantity, price: i.price, notes: i.notes, station: i.station as any, modifiers: i.modifiers })),
-        method: method!, payType: payType!, customerName: name.trim(), customerPhone: phone.trim(), customerEmail: email.trim(), receiptUrl,
+        method: method!, payType: payType!, customerName: name.trim(), customerPhone: phone.trim(), customerEmail: email.trim() || undefined, receiptUrl,
       });
       if (!res.success) { setError(friendlyError(res.error, 'Could not place order.')); setSubmitting(false); return; }
       setDone(true);
@@ -225,7 +225,7 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
             {payType === 'online'
               ? 'Your payment is being verified by the restaurant. '
               : 'Please pay when you collect your order. '}
-            You'll be notified once it's <b>READY</b> for collection.
+            The restaurant will contact you when it is <b>READY</b>.
           </p>
           <div className="mt-4 bg-amber-50 border border-amber-200 rounded-2xl p-3 text-xs text-amber-800 text-left">{NOTICE}</div>
         </div>
@@ -350,7 +350,7 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
           <Section title="Your Details">
             <Field label="Full Name *"><input dir="auto" value={name} onChange={e => setName(e.target.value)} className={inputCls} placeholder="e.g. Ahmad" /></Field>
             <Field label="Phone Number *"><input value={phone} onChange={e => setPhone(e.target.value)} inputMode="tel" className={inputCls} placeholder="e.g. 012-3456789" /></Field>
-            <Field label="Email (for status updates)" required><input value={email} onChange={e => setEmail(e.target.value)} inputMode="email" type="email" className={inputCls} placeholder="you@email.com" required /></Field>
+            <Field label="Email (optional)"><input value={email} onChange={e => setEmail(e.target.value)} inputMode="email" type="email" className={inputCls} placeholder="you@email.com" /></Field>
           </Section>
 
           {/* Pickup method */}
@@ -436,8 +436,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     </div>
   );
 }
-function Field({ label, children, required }: { label: string; children: React.ReactNode; required?: boolean }) {
-  return <div><label className="block text-xs font-bold text-gray-500 mb-1">{label}{required && <span className="text-red-500"> *</span>}</label>{children}</div>;
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div><label className="block text-xs font-bold text-gray-500 mb-1">{label}</label>{children}</div>;
 }
 function Row({ k, v }: { k: string; v: string }) {
   return <div className="flex justify-between gap-2 text-sm text-gray-600"><span className="min-w-0">{k}</span><span className="whitespace-nowrap">{v}</span></div>;

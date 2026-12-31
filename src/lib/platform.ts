@@ -17,3 +17,25 @@ export function isNativeApp(): boolean {
     return false;
   }
 }
+
+export const STAFF_PHONE_KEY = 'smartpos_staff_phone';
+
+/** An iPhone/iPad using the website as the app does: signed in once to the branch, then a PIN per person. */
+export function isStaffPhone(): boolean {
+  try { return !isNativeApp() && localStorage.getItem(STAFF_PHONE_KEY) === '1'; } catch { return false; }
+}
+
+export function setStaffPhone(on: boolean) {
+  try { on ? localStorage.setItem(STAFF_PHONE_KEY, '1') : localStorage.removeItem(STAFF_PHONE_KEY); } catch { /* storage blocked */ }
+}
+
+/** A device bound to a branch, where staff sign in with their PIN (never the web admin). */
+export const isStaffDevice = () => isNativeApp() || isStaffPhone();
+
+// Only Safari's engine has navigator.standalone; touch points leave a Mac out.
+const iosStandalone = (): boolean | undefined =>
+  !isNativeApp() && navigator.maxTouchPoints > 0 ? (navigator as any).standalone : undefined;
+/** Opened from the icon on an iPhone/iPad home screen. */
+export const onIosHomeScreen = () => iosStandalone() === true;
+/** An iPhone/iPad browser tab. */
+export const inIosBrowser = () => iosStandalone() === false;

@@ -1,10 +1,10 @@
 import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
-import { supabase, mainServer, currentServerUrl, clientFor } from '../../lib/supabase';
+import { supabase, mainServer, currentServerUrl, clientFor, enterStaffPhone, leaveStaffPhone, forgetLogins } from '../../lib/supabase';
 import { switchServer } from '../../lib/serverConfig';
 import { projectRef } from '../../lib/license';
-import { isNativeApp } from '../../lib/platform';
+import { isStaffDevice, isStaffPhone } from '../../lib/platform';
 import { clearOfflinePins } from '../../lib/offlinePins';
-import { checkDeactivated, forgetDeactivated, isBannedError, DEACTIVATED_MESSAGE } from '../../lib/deactivation';
+import { checkDeactivated, forgetDeactivated, isDeactivated, isBannedError, DEACTIVATED_MESSAGE } from '../../lib/deactivation';
 
 /**
  * DeviceAuthController — the branch/terminal login layer.
@@ -28,10 +28,34 @@ const rememberBranch = (b: string) => { try { localStorage.setItem(BRANCH_KEY, b
 const forgetBranch = () => { try { localStorage.removeItem(BRANCH_KEY); } catch { /* ignore */ } clearOfflinePins(); };
 
 export class DeviceAuthController {
+  static forgetBranch = forgetBranch;
+
+  /** Signs a login out that may not be used here, also when the server can't be told. */
+  static async refuseLogin(): Promise<void> {
+    await supabase.auth.signOut({ scope: 'local' });
+    forgetLogins();
+  }
+
+  /** signInBranch, on a phone staff will share when `staffPhone`: set before the login is saved, so it
+   *  is never kept as an owner's, and undone if the sign-in fails. */
+  static async signIn(email: string, password: string, staffPhone = false): ReturnType<typeof DeviceAuthController.signInBranch> {
+    const undo = staffPhone && !isStaffPhone();
+    if (undo && !enterStaffPhone()) return { success: false, error: 'This device could not save the setting.' };
+    let ok = false;
+    try {
+      const res = await DeviceAuthController.signInBranch(email, password);
+      ok = res.success;
+      return res;
+    } finally {
+      // A switched-off tenant may stay signed in, behind the block screen (see signInBranch).
+      if (undo && !ok && !isDeactivated()) leaveStaffPhone();
+    }
+  }
+
   /** Sign the device into a branch account. Rejects any Supabase account that
    *  isn't a registered device login (e.g. a super-admin), signing it back out
    *  so a stray session can't half-unlock the device. */
-  static async signIn(email: string, password: string): Promise<{ success: boolean; role?: 'superadmin' | 'branch'; error?: string }> {
+  private static async signInBranch(email: string, password: string): Promise<{ success: boolean; role?: 'superadmin' | 'branch'; error?: string }> {
     // A one-time customer's email lives on their own server: sign in there, then switch to it.
     // (If the lookup can't be made, e.g. offline, sign in on the current server as before.)
     const { data: found } = await mainServer.rpc('find_server', { p_email: email.trim() }).then(r => r, () => ({ data: null }));
@@ -52,7 +76,11 @@ export class DeviceAuthController {
 
     // Super-admins log in from the same screen and are routed to the panel.
     const { data: isSA } = await supabase.rpc('is_current_user_super_admin');
-    if (isSA === true) return { success: true, role: 'superadmin' };
+    if (isSA === true) {
+      if (!isStaffPhone()) return { success: true, role: 'superadmin' };
+      await DeviceAuthController.refuseLogin();
+      return { success: false, error: "This login can't be used on a staff phone. Use it in Safari instead." };
+    }
 
     // Otherwise the account must be a branch/tenant login.
     const branchId = await DeviceAuthController.getDeviceBranch();
@@ -62,7 +90,7 @@ export class DeviceAuthController {
     // the block screen and resumes by itself once the tenant is switched back on.
     if (await checkDeactivated()) return { success: false, error: DEACTIVATED_MESSAGE };
 
-    await supabase.auth.signOut({ scope: 'local' });
+    await DeviceAuthController.refuseLogin();
     return { success: false, error: 'This account is not set up to log in here.' };
   }
 
@@ -73,6 +101,7 @@ export class DeviceAuthController {
     await supabase.auth.signOut({ scope: 'local' });
     forgetBranch();
     forgetDeactivated();
+    if (isStaffPhone()) leaveStaffPhone(true);
   }
 
   /** Is the device-login gate active (has any branch device account been set up)?
@@ -84,12 +113,12 @@ export class DeviceAuthController {
     return data === true;
   }
 
-  /** The session, and whether a tablet is signed in but offline: its token expired and could not be
-   *  refreshed for lack of network (the stored session is kept). Tablets only — on the website no
+  /** The session, and whether a staff device is signed in but offline: its token expired and could not be
+   *  refreshed for lack of network (the stored session is kept). Staff devices only — on the website no
    *  session means signed out (it would be admin). */
   static async session(): Promise<{ session: Session | null; offline: boolean }> {
     const { data, error } = await supabase.auth.getSession();
-    const offline = !data.session && isNativeApp() && !!lastBranch()
+    const offline = !data.session && isStaffDevice() && !!lastBranch()
       && (!navigator.onLine || isAuthRetryableFetchError(error));
     return { session: data.session, offline };
   }

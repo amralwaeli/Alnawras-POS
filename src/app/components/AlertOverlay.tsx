@@ -8,6 +8,7 @@
 import { useEffect } from 'react';
 import { Bell, Package, Check, Ban, Printer as PrinterIcon, RotateCcw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { isStaffPhone } from '../../lib/platform';
 import { AlertService, useAlerts, startBeeping, stopBeeping, unlockAudio, AppAlert } from '../services/AlertService';
 
 export function AlertOverlay() {
@@ -21,8 +22,11 @@ export function AlertOverlay() {
   // Unlock audio on the first user interaction so the beep can play later.
   useEffect(() => {
     const unlock = () => unlockAudio();
+    // iPhones allow sound from the end of a touch, not from pointerdown.
+    const unlockPhone = () => { if (isStaffPhone()) unlockAudio(); };
     document.addEventListener('pointerdown', unlock);
-    return () => document.removeEventListener('pointerdown', unlock);
+    document.addEventListener('touchend', unlockPhone);
+    return () => { document.removeEventListener('pointerdown', unlock); document.removeEventListener('touchend', unlockPhone); };
   }, []);
 
   if (alerts.length === 0) return null;

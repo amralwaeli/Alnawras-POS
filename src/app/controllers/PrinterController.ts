@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabase';
+import { isStaffPhone } from '../../lib/platform';
 import { seenUsbPrinters } from '../services/PrintService';
 import type { Printer, Result } from '../models/types';
 
@@ -23,8 +24,10 @@ export function activePrinters(branchId: string): Printer[] {
 }
 
 /** The active printers this device can print to: the network ones, and USB ones that were plugged into
- *  this device (the list is shared, a USB printer hangs on one tablet). ipAddress holds the USB address. */
+ *  this device (the list is shared, a USB printer hangs on one tablet). ipAddress holds the USB address.
+ *  None on a staff phone: a web page can't reach a printer, the print station prints its tickets. */
 export function reachablePrinters(branchId: string): Printer[] {
+  if (isStaffPhone()) return [];
   const usb = seenUsbPrinters();
   return activePrinters(branchId)
     .filter(p => p.type === 'network' || usb.includes(p.usbPath!))

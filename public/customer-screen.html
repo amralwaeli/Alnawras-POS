@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'none'" />
+    <title>SmartPos customer screen</title>
+    <!-- Shown by the Android app on the POS's customer-facing display (CustomerDisplayPlugin.java). -->
+    <style>
+      /* 22px at least: a small 7-inch screen is read from as far away as a big one. */
+      html { font-size: max(22px, 2.9vmin); }
+      * { box-sizing: border-box; margin: 0; }
+      [hidden] { display: none !important; }
+      body { height: 100vh; overflow: hidden; font-family: system-ui, sans-serif; background: #0B0E14; color: #fff; }
+      section { height: 100%; }
+
+      #welcome, #paid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; padding: 1.5rem; text-align: center; }
+      #welcome img { max-width: 60vw; max-height: 35vh; margin-bottom: .8rem; border-radius: 1rem; }
+      #welcome p { font-size: 1.4rem; color: #9ca3af; }
+      h1 { max-width: 100%; font-size: clamp(2rem, 7vw, 4.5rem); line-height: 1.15; font-weight: 900; overflow-wrap: anywhere; }
+      #name { color: #f97316; }
+      .tick { width: 4rem; height: 4rem; border-radius: 50%; background: #047857; font-size: 2.4rem; line-height: 4rem; }
+      #change { padding: .6rem 1.6rem; margin-top: .6rem; border-radius: 1rem; background: #161B22; font-size: 1.2rem; color: #d1d5db; }
+      #change b { display: block; font-size: clamp(2rem, 7vw, 4rem); line-height: 1.2; color: #f97316; }
+
+      #bill { display: flex; background: #f9fafb; color: #111827; }
+      .order { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 1rem; }
+      h2 { padding-bottom: .5rem; border-bottom: .2rem solid #f97316; font-size: 1.3rem; font-weight: 900; }
+      ul { flex: 1; min-height: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: none; }
+      ul::-webkit-scrollbar { display: none; }
+      li { display: flex; gap: .6rem; padding: .4rem 0; font-size: min(1.5rem, 3.4vw); line-height: 1.25; border-bottom: 1px solid #e5e7eb; font-weight: 600; }
+      li .qty { flex: none; min-width: 1.8rem; color: #c2410c; font-weight: 800; }
+      li .item { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+      .price { flex: none; white-space: nowrap; font-weight: 800; }
+      .pay { width: 36%; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: .6rem; padding: 1rem; background: #fff; border-left: 2px solid #e5e7eb; }
+      #qr { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: .3rem; font-size: 1.1rem; font-weight: 800; }
+      #qr img { flex: 1; min-height: 0; max-width: 100%; aspect-ratio: 1; object-fit: contain; }
+      #qr img[src^="data:"] { image-rendering: pixelated; }
+      #rows div { display: flex; justify-content: space-between; gap: .6rem; line-height: 1.5; color: #4b5563; }
+      .total { padding-top: .4rem; border-top: 2px dashed #d1d5db; font-weight: 900; }
+      .total b { display: block; font-size: clamp(1.6rem, 4.2vw, 3rem); line-height: 1.15; white-space: nowrap; color: #c2410c; }
+
+      @media (orientation: portrait) {
+        #bill { flex-direction: column; }
+        li { font-size: min(1.5rem, 5.2vw); }
+        .pay { width: 100%; border-left: 0; border-top: 2px solid #e5e7eb; }
+        #qr { flex: none; }
+        #qr img { flex: none; height: 32vh; }
+        .total { display: flex; align-items: baseline; justify-content: space-between; }
+        .total b { font-size: clamp(1.6rem, 8vw, 3rem); }
+      }
+    </style>
+  </head>
+  <body>
+    <section id="welcome">
+      <img id="logo" alt="" hidden />
+      <p id="to">Welcome to</p>
+      <h1 id="name" dir="auto"></h1>
+    </section>
+    <section id="bill" hidden>
+      <div class="order">
+        <h2>Your bill</h2>
+        <ul id="items"></ul>
+      </div>
+      <div class="pay">
+        <div id="qr" hidden><img id="qrImage" alt="Payment QR" />Scan to pay</div>
+        <div id="rows"></div>
+        <div class="total">Total <b id="total"></b></div>
+      </div>
+    </section>
+    <section id="paid" hidden>
+      <div class="tick" aria-hidden="true">&#10003;</div>
+      <h1>Thank you</h1>
+      <div id="change">Your change <b id="changeAmount"></b></div>
+    </section>
+    <script src="customer-screen.js"></script>
+  </body>
+</html>

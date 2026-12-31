@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { buildChoices, defaultFollowUps } from './ModifierPickerModal';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ModifierPickerModal, buildChoices, defaultFollowUps, startingPick } from './ModifierPickerModal';
 import { choicesText, rpcChoices } from '../models/modifierLines';
 import type { ModifierGroup, ModifierOption } from '../models/types';
 
@@ -40,5 +42,33 @@ describe('modifier picker follow-ups', () => {
     const { chosen } = buildChoices([drink], { drink: new Set(['water']) }, { mojito: { ice: 'ice-x' } }, { mojito: 'cold' });
     expect(chosen).toEqual([{ groupId: 'drink', groupName: 'Free drink', optionId: 'water', optionName: 'Water', price: 0 }]);
     expect(rpcChoices(chosen)).toEqual({ option_ids: ['water'] });
+  });
+});
+
+describe('what a pick-one group starts on', () => {
+  const start = (...options: Partial<ModifierOption>[]) =>
+    startingPick(group('g', 'Type', options.map((o, i) => opt(`o${i}`, 'g', `O${i}`, o))))?.id;
+
+  it('starts empty when the options differ in price and none is the default', () => {
+    expect(start({}, { addOnPrice: 9 })).toBeUndefined();
+    expect(start({}, {}, { addOnPrice: 3 })).toBeUndefined();
+  });
+
+  it('keeps the default, and the first option when all cost the same', () => {
+    expect(start({}, { addOnPrice: 9, isDefault: true })).toBe('o1');
+    expect(start({}, {})).toBe('o0');
+    expect(start({ addOnPrice: 2 }, { addOnPrice: 2 })).toBe('o0');
+  });
+
+  it('still starts empty for a drink choice, and copes with a group without options', () => {
+    expect(start({ askNote: true }, {})).toBeUndefined();
+    expect(start()).toBeUndefined();
+  });
+
+  it('a group without options does not block Add; an unanswered one does', () => {
+    const blocked = (options: ModifierOption[]) => renderToStaticMarkup(createElement(ModifierPickerModal,
+      { productName: 'P', groups: [group('g', 'Type', options)], onConfirm: () => {}, onClose: () => {} })).includes('disabled=""');
+    expect(blocked([])).toBe(false);
+    expect(blocked([opt('a', 'g', 'A'), opt('b', 'g', 'B', { addOnPrice: 9 })])).toBe(true);
   });
 });

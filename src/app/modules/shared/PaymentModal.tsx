@@ -21,6 +21,7 @@ import { cachedPrinters, reachablePrinters } from '../../controllers/PrinterCont
 import type { Customer, DiscountPreset } from '../../models/types';
 import { ROLE_PERMISSIONS, permissionsFor } from '../../models/types';
 import { DeviceService } from '../../services/DeviceService';
+import { showBill, showPaid, billClosed } from '../../services/CustomerDisplay';
 import { PrintService, cleanPrintText, type PrintLine, type ReceiptLine } from '../../services/PrintService';
 import { useBranch } from '../../context/BranchContext';
 import { BILL_METHODS, METHOD_LABELS, offeredMethods, nextMixMethod, offeredRows, type BillMethod as MixMethod } from '../../models/paymentMethods';
@@ -30,7 +31,7 @@ import { mapOrder } from '../../models/mappers';
 import { merchantQrUrl } from '../../services/PickupService';
 import QRCode from 'qrcode';
 import { friendlyError } from '../../../lib/errors';
-import { isNativeApp } from '../../../lib/platform';
+import { isNativeApp, isStaffPhone } from '../../../lib/platform';
 import { choicesText } from '../../models/modifierLines';
 import { takeawaySuffix } from '../../models/takeawayLines';
 import { formatTime } from '../../../lib/date';
@@ -186,6 +187,8 @@ export async function sendToReceiptPrinters(branchId: string, lines: ReceiptLine
 
 /** The browser print page (no receipt printer): the receipt as the thermal printer draws it (PrintService.preview). */
 export function printReceipt(lines: ReceiptLine[], billNo: string) {
+  // Opened from the iPhone home screen a print page may stay blank with no way back.
+  if (isStaffPhone()) { toast.info('Print it on the cashier tablet'); return false; }
   let src: string;
   try { src = PrintService.preview(lines, 80, { margin: true }); }
   catch { toast.error('Receipt not printed: this browser cannot draw it'); return false; }
@@ -536,9 +539,9 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     [splitSelectedTotal, discKind, discText, branchSettings]
   );
   // What is still owed on the bill before any guest's discount (each guest's share is rounded separately).
-  const splitLeftDue = useMemo(
+  const { tax: splitLeftTax, due: splitLeftDue } = useMemo(
     () => splitDue(unpaidItems.reduce((s, i) => s + Number(i.price ?? 0) * Number(i.quantity ?? 1), 0), null,
-      branchSettings.taxEnabled, branchSettings.taxRate, branchSettings.taxInclusive).due,
+      branchSettings.taxEnabled, branchSettings.taxRate, branchSettings.taxInclusive),
     [unpaidItems, branchSettings]
   );
 
@@ -652,6 +655,28 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
     if (!payQrText) { setPayQrImage(null); return; }
     QRCode.toDataURL(payQrText, { width: 150, margin: 1 }).then(setPayQrImage, () => setPayQrImage(null));
   }, [payQrText]);
+
+  // The Android POS's customer-facing screen. Split by item: the chosen items, else all that is still unpaid.
+  // Not while paying or on the print prompt: "Thank you" is showing there.
+  const settling = processing || splitProcessing || showPrint || !!guestReceipt;
+  useEffect(() => {
+    if (!order || !isOpen || settling) return;
+    const split = paymentMode === 'split-items';
+    const picked = split ? unpaidItems.filter(i => splitSelected.has(i.id)) : [];
+    const rows = picked.length ? picked : unpaidItems;
+    showBill({
+      items: rows.map(i => ({
+        name: i.productName || i.product_name || 'Item', price: Number(i.price ?? 0),
+        quantity: picked.length ? splitLineQty(i.quantity ?? 1, splitQty[i.id]) : Number(i.quantity ?? 1),
+      })),
+      ...(!split ? totals
+        : picked.length ? { subtotal: splitSelectedTotal, discount: splitSelectedDisc, tax: splitSelectedTax, total: splitSelectedDue }
+        : { subtotal: rows.reduce((s, i) => s + Number(i.price ?? 0) * Number(i.quantity ?? 1), 0), discount: 0, tax: splitLeftTax, total: splitLeftDue }),
+      taxLabel: `${branchSettings.taxLabel}${branchSettings.taxInclusive ? ' (incl.)' : ''}`,
+      qr: staticQrUrl ? (staticQrMissing ? null : staticQrUrl) : payQrImage,
+    });
+  }, [isOpen, settling, paymentMode, unpaidItems, splitSelected, splitQty, totals, splitSelectedDisc, splitSelectedDue, staticQrUrl, staticQrMissing, payQrImage]);
+  useEffect(() => isOpen ? billClosed : undefined, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -792,6 +817,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
       }
 
       toast.success(`Payment of ${fmt(paid.total)} processed via ${summary}`);
+      showPaid(paymentMode === 'cash' ? (parseFloat(amountReceived) || 0) - paid.total : 0);
       await finalizeCompletedOrder(billNo, summary, paid);
     };
 
@@ -916,6 +942,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
 
       setPaidItemIds(prev => new Set([...prev, ...payIds]));
       toast.success(`Paid ${fmt(Number(row.amount))} via ${splitMethod.toUpperCase()}`);
+      showPaid((received ?? 0) - Number(row.amount));
       setSplitSelected(new Set());
       setSplitQty({});
       setSplitAmountReceived('');

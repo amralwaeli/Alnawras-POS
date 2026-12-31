@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const print = vi.fn(async (_o: any) => {});
 let plugged: { address: string; name: string }[] = [];
 vi.mock('@capacitor/core', () => ({ registerPlugin: () => ({ print: (o: any) => print(o), listUsb: async () => ({ printers: plugged }) }) }));
-vi.mock('../../lib/platform', () => ({ isNativeApp: () => true }));
+let staffPhone = false;
+vi.mock('../../lib/platform', () => ({ isNativeApp: () => true, isStaffPhone: () => staffPhone }));
 vi.mock('../../lib/supabase', () => ({ supabase: {} }));
 const store: Record<string, string> = {};
 vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } });
@@ -31,6 +32,13 @@ describe('reachablePrinters', () => {
 
   it('leaves out a USB printer never plugged into this device, and inactive ones', () => {
     expect(reachablePrinters('b1')).toEqual([net]);
+  });
+
+  it('is empty on a staff phone, where the branch still has printers', () => {
+    staffPhone = true;
+    expect(reachablePrinters('b1')).toEqual([]);
+    expect(activePrinters('b1')).toEqual([net, usb]);
+    staffPhone = false;
   });
 
   it('has a USB printer seen here, also after it is unplugged, and its tickets go to the USB address', async () => {

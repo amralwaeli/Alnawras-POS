@@ -1,5 +1,5 @@
 /**
- * Offline staff PIN sign-in (Android app only — see AuthContext.login).
+ * Offline staff PIN sign-in (Android app and staff phones only — see AuthContext.login).
  *
  * After a staff member signs in ONLINE on this device, a slow PBKDF2 hash of their
  * PIN is kept here, with their profile, so they can sign in on this device while

@@ -5,7 +5,7 @@ import { DeviceAuthProvider, useDeviceAuth } from './context/DeviceAuthContext';
 import { router } from './routes';
 import { LoginView, DeviceLoginView } from './modules/auth';
 import { AlertOverlay } from './components/AlertOverlay';
-import { isNativeApp } from '../lib/platform';
+import { deviceGate, WEB_ADMIN_ID } from './deviceGate';
 import { startPrintStation, stopPrintStation } from './services/PrintStation';
 import { User } from './models/types';
 import { Toaster } from 'sonner';
@@ -25,7 +25,7 @@ function isPublicRoute(): boolean {
  *  successful device sign-in becomes an admin session directly (no PIN pad). */
 function makeDeviceAdmin(branchId: string): User {
   return {
-    id: `web-admin-${branchId}`,
+    id: `${WEB_ADMIN_ID}${branchId}`,
     name: 'Administrator',
     employmentNumber: '',
     role: 'admin',
@@ -75,9 +75,10 @@ function DeactivatedView({ offline, onSignOut, onRetry }: { offline: boolean; on
 
 function AppContent() {
   const { currentUser, authLoading, setCurrentUser } = usePOS();
-  const { loading: deviceLoading, deviceUnlocked, deviceBranchId, isSuperAdmin, deactivated, offlineTooLong, signOutDevice, recheck } = useDeviceAuth();
+  const { loading: deviceLoading, deviceUnlocked, deviceBranchId, staffDevice, isSuperAdmin, deactivated, offlineTooLong, signOutDevice, recheck } = useDeviceAuth();
   // The customer display keeps showing while offline; a switched-off tenant is locked everywhere.
   const locked = deactivated || (offlineTooLong && !window.location.hash.startsWith('#/customer-monitor'));
+  const gate = deviceGate(staffDevice, deviceUnlocked, currentUser?.id);
   const [, bumpOnHashChange] = useState(0);
 
   // Re-render on hash changes so a programmatic redirect (e.g. to the super-admin
@@ -100,18 +101,17 @@ function AppContent() {
   }, [deviceUnlocked, deviceBranchId]);
 
   // WEB: the branch email+password is the tenant admin — once the branch session
-  // is present, log straight in as admin (the website never shows the PIN pad),
+  // is present, log straight in as admin (no PIN pad, except on a staff phone),
   // and land on the admin dashboard rather than a leftover staff-kiosk route
   // (#/check-in / #/fingerprint-checkin only belong in the installed app).
   useEffect(() => {
-    if (isNativeApp()) return;
-    if (currentUser || !deviceUnlocked || !deviceBranchId) return;
+    if (gate !== 'web-admin' || !deviceBranchId) return;
     setCurrentUser(makeDeviceAdmin(deviceBranchId));
     const hash = window.location.hash;
     if (hash.startsWith('#/check-in') || hash.startsWith('#/fingerprint-checkin')) {
       window.location.hash = '#/';
     }
-  }, [currentUser, deviceUnlocked, deviceBranchId, setCurrentUser]);
+  }, [gate, deviceBranchId, setCurrentUser]);
 
   // A signed-in super-admin belongs in the super-admin panel — send them there
   // from wherever they land (they log in from the same email+password screen).
@@ -134,17 +134,11 @@ function AppContent() {
     // A super-admin session is being redirected to the panel (effect above).
     if (isSuperAdmin) return <NeutralLoader />;
 
-    if (!isNativeApp()) {
-      // WEBSITE: email + password is the default front door — no PIN here, and
-      // it's always shown until a branch session exists (super-admins log in here too).
-      if (!deviceUnlocked) return <DeviceLoginView />;
-      if (!currentUser) return <NeutralLoader />; // the web-admin effect is signing in
-    } else {
-      // INSTALLED APP: branch email+password (dormant until provisioned) then PIN.
-      // Always required: with row-level security every staff request needs the branch session.
-      if (!deviceUnlocked) return <DeviceLoginView />;
-      if (!currentUser) return <LoginView onLoginSuccess={() => {}} />;
-    }
+    // Email + password first, always: with row-level security every staff request needs the
+    // branch session (super-admins log in here too). Then a PIN on a staff device.
+    if (gate === 'sign-in') return <DeviceLoginView />;
+    if (gate === 'web-admin') return <NeutralLoader />; // the web-admin effect is signing in
+    if (gate === 'pin') return <LoginView onLoginSuccess={() => {}} />;
   }
 
   return <RouterProvider router={router} />;

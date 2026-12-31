@@ -7,7 +7,7 @@ import {
 import { usePOS } from '../context/POSContext';
 import { useBranch } from '../context/BranchContext';
 import { useDeviceAuth } from '../context/DeviceAuthContext';
-import { isNativeApp } from '../../lib/platform';
+import { isStaffDevice } from '../../lib/platform';
 import { permissionsFor, switchableRoles } from '../models/types';
 import { visibleNavGroups } from './adminNav';
 import { RoleSwitcher } from './RoleSwitcher';
@@ -114,7 +114,7 @@ export function Layout() {
   const handleLogout = async () => {
     // On the website the branch/super-admin login IS the session, so Logout must
     // clear it; in the installed app, Logout just drops the staff PIN.
-    if (!isNativeApp()) await signOutDevice();
+    if (!isStaffDevice()) await signOutDevice();
     logout();
   };
 
@@ -305,10 +305,10 @@ export function Layout() {
             </button>
           </div>
 
-          {/* App only, admin only: unbind this device from its branch account.
+          {/* App and staff phones only, admin only: unbind this device from its branch account.
               (On the website, Logout above already signs the device out.) Shown
               only when the device-login gate is active. */}
-          {isNativeApp() && currentUser.role === 'admin' && deviceUnlocked && (
+          {isStaffDevice() && currentUser.role === 'admin' && deviceUnlocked && (
             <button
               onClick={handleDeviceSignOut}
               title="Sign this device out of the branch account"

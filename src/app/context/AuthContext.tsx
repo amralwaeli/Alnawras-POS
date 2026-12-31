@@ -6,7 +6,7 @@ import { mapStaff } from '../models/mappers';
 import { supabase } from '../../lib/supabase';
 import { DeviceService } from '../services/DeviceService';
 import { PrinterController } from '../controllers/PrinterController';
-import { isNativeApp } from '../../lib/platform';
+import { isStaffDevice } from '../../lib/platform';
 import { isNetworkError } from '../services/OfflineSyncEngine';
 import { rememberOfflinePin, checkOfflinePin, pruneOfflinePins } from '../../lib/offlinePins';
 
@@ -56,7 +56,7 @@ export function AuthProvider({ children, onLogout }: { children: ReactNode; onLo
       if (!res.success || !res.data) return;
       setUsers(res.data);
       // Staff no longer active can't keep signing in offline on this device.
-      if (isNativeApp()) pruneOfflinePins(res.data.filter(u => u.status === 'active').map(u => u.id));
+      if (isStaffDevice()) pruneOfflinePins(res.data.filter(u => u.status === 'active').map(u => u.id));
     });
   }, [currentUser?.id]);
 
@@ -80,7 +80,7 @@ export function AuthProvider({ children, onLogout }: { children: ReactNode; onLo
 
     // No internet: the app signs in staff who signed in on this device before (lib/offlinePins).
     const offline = async () => {
-      if (!isNativeApp()) return { success: false, error: 'No internet — PIN sign-in needs a connection.' };
+      if (!isStaffDevice()) return { success: false, error: 'No internet — PIN sign-in needs a connection.' };
       const res = await checkOfflinePin(pin);
       if (!res.user) return { success: false, error: res.error };
       const refused = stationRefusal(res.user);
@@ -116,7 +116,7 @@ export function AuthProvider({ children, onLogout }: { children: ReactNode; onLo
       const refused = stationRefusal(user);
       if (refused) return { success: false, error: refused };
 
-      if (isNativeApp()) rememberOfflinePin(pin, user).catch(() => { /* offline sign-in just won't be available */ });
+      if (isStaffDevice()) rememberOfflinePin(pin, user).catch(() => { /* offline sign-in just won't be available */ });
       setCurrentUser(user);
       return { success: true, user };
   };

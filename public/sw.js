@@ -12,7 +12,8 @@
  *  - On activate       → delete caches from previous versions and take control
  *    of open pages immediately (skipWaiting + clients.claim).
  *
- * Bump CACHE_NAME whenever this file changes to flush the old cache.
+ * Keep CACHE_NAME when this file changes: a new name deletes every file saved for offline use, and a
+ * tablet that then restarts without internet shows a blank page.
  */
 const CACHE_NAME = 'smartpos-v4';
 
@@ -35,6 +36,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      // The old worker may have saved the customer page as index.html.
+      .then(() => caches.open(CACHE_NAME)).then((c) => c.add(SHELL_URL)).catch(() => {})
       .then(() => self.clients.claim())
   );
 });
@@ -73,6 +76,23 @@ self.addEventListener('fetch', (event) => {
   // Never touch cross-origin requests (Supabase, QR API, etc.) — let them hit
   // the network directly so data is never served stale.
   if (url.origin !== self.location.origin) return;
+
+  // The customer-facing display's page: always the released one when online. Kept under its own
+  // name: as a page navigation (below) it would replace the app's own offline index.html.
+  if (url.pathname.startsWith(BASE + 'customer-screen')) {
+    event.respondWith(
+      fetch(req.url, { cache: 'no-cache' })
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req.url, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req.url))
+    );
+    return;
+  }
 
   // Network-first for page navigations so the latest shell always wins online.
   if (req.mode === 'navigate') {

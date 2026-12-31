@@ -1,10 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback, ReactNode } from 'react';
-import { User, Branch, BranchFeatures, BranchFeatureKey, BranchSettings, DEFAULT_BRANCH_SETTINGS } from '../models/types';
+import { User, Branch, BranchFeatures, BranchFeatureKey, BranchSettings, DEFAULT_BRANCH_SETTINGS, permissionsFor } from '../models/types';
 import { BranchController, BranchAccess, branchFeatures } from '../controllers/BranchController';
 import { SettingsController } from '../controllers/SettingsController';
 import { setCurrency } from '../../lib/currency';
 import { setBranding } from '../../lib/branding';
 import { preloadPrintLogo } from '../services/PrintService';
+import { setDisplayBrand, startCustomerDisplay } from '../services/CustomerDisplay';
+import { DeviceService } from '../services/DeviceService';
 
 interface BranchContextType {
   branch: Branch | null;
@@ -70,13 +72,19 @@ export function BranchProvider({ children, currentUser }: { children: ReactNode;
   // that hasn't onboarded onto the branches registry yet. A failed check (internet
   // gone) shows the modules last read on this device, so a switched-off one doesn't come back.
   const features = useMemo(() => branchFeatures(currentUser?.branchId, access.branch), [currentUser?.branchId, access]);
-  const businessName = settings.businessName || access.branch?.name || 'Restaurant';
+  const knownName = settings.businessName || access.branch?.name;
+  const businessName = knownName || 'Restaurant';
   // Non-React code (receipt text, invoice template, fmt) reads these.
   useEffect(() => {
     setCurrency(settings.currency);
     setBranding({ businessName, payTo: settings.payTo, invoiceFrom: settings.invoiceFrom, logoUrl: settings.logoUrl });
   }, [settings.currency, settings.payTo, settings.invoiceFrom, settings.logoUrl, businessName]);
   useEffect(() => { preloadPrintLogo(settings.logoUrl); }, [settings.logoUrl]);
+  useEffect(() => {
+    // Only a till: a kitchen tablet on a TV keeps showing its orders there.
+    if (currentUser && permissionsFor(currentUser)?.canProcessPayments && DeviceService.isAuthorized('payment')) startCustomerDisplay();
+    setDisplayBrand(knownName, settings.logoUrl);
+  }, [currentUser, knownName, settings.logoUrl]);
 
   const value: BranchContextType = {
     branch: access.branch,

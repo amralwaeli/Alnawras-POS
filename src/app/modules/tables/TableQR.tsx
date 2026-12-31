@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import QRCode from 'qrcode';
 import { Printer, RefreshCw, Clock } from 'lucide-react';
 import { toast } from 'sonner';
+import { isStaffPhone } from '../../../lib/platform';
 import { ensureTableQrToken, rotateTableQrToken, buildGroupOrderUrl } from '../../services/GroupOrderService';
 
 /** QR codes for customer self-ordering, shown and printed from Manage Tables (admin + group ordering on). */
 
 /** One printable sheet per table (same layout as a single print), all in one print window. */
 export async function printAllTableQRs(tables: { id: string; number: number }[]) {
+  if (isStaffPhone()) { toast.info('Print QR codes from a computer'); return; }   // as printReceipt (PaymentModal)
   // Open first: a window opened after awaits is blocked as a popup.
   const w = window.open('', '', 'width=800,height=600');
   if (!w) { toast.error('Allow pop-ups to print the QR codes'); return; }
@@ -83,6 +85,7 @@ export function TableQRCard({
 
   const handlePrintSingle = () => {
     if (!canvasRef.current) return;
+    if (isStaffPhone()) { toast.info('Print QR codes from a computer'); return; }
     const printWindow = window.open('', '', 'width=800,height=600');
     if (!printWindow) return;
     const qrDataUrl = canvasRef.current.toDataURL();

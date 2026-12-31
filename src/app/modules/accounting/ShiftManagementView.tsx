@@ -1,4 +1,4 @@
-import { isNativeApp } from '../../../lib/platform';
+import { isNativeApp, isStaffPhone } from '../../../lib/platform';
 import { useState, useEffect } from 'react';
 import { usePOS } from '../../context/POSContext';
 import { ShiftController, Shift, openOrdersMessage } from '../../controllers/ShiftController';
@@ -231,6 +231,8 @@ export function ShiftManagementView() {
           : `<div class="r${l.align === 'center' ? ' c' : ''}${l.style ? ' b' : ''}"><span>${esc(l.text)}</span>${l.value ? `<span>${esc(l.value)}</span>` : ''}</div>`).join('')}</body></html>`);
       win.document.close();
     };
+    // As printReceipt (PaymentModal). This report can't be printed again later, so no "print it on the tablet".
+    if (isStaffPhone()) return toast.info('Shift report not printed: end the shift on the cashier tablet to print it');
     // In the app a browser page opens Chrome on top of SmartPos: only the receipt printer there.
     if (!isNativeApp()) return browserPrint();
     if (!printers.length) return toast.error('No receipt printer set up — add one in Printers (station: Receipts)');

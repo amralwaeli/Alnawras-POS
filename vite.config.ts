@@ -25,6 +25,7 @@ function precacheList() {
     apply: 'build' as const,
     generateBundle(_: unknown, bundle: Record<string, unknown>) {
       const files = Object.keys(bundle).filter(f => f.startsWith('assets/') && !f.includes('exceljs'))
+        .concat('customer-screen.html', 'customer-screen.js')   // public/: the POS's customer-facing display
       this.emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify(files) })
     },
   }

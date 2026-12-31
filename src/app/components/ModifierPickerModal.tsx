@@ -15,6 +15,10 @@ const entry = (g: ModifierGroup, o: ModifierOption): SelectedModifier => ({
   ...(g.printDefault === false && o.isDefault ? { hideOnTicket: true } : {}),
 });
 
+/** What a pick-one group starts on: its default, else its first option. Empty when options differ in price or ask more, so nobody is charged for a choice they did not make. */
+export const startingPick = (g: ModifierGroup): ModifierOption | undefined =>
+  g.options.find(o => o.isDefault) ?? (g.options.some(o => asksMore(o) || o.addOnPrice !== g.options[0].addOnPrice) ? undefined : g.options[0]);
+
 /** Each follow-up group starts on its default (else its first) option. */
 export const defaultFollowUps = (o: ModifierOption): Record<string, string> =>
   Object.fromEntries(followGroups(o).flatMap(g => {
@@ -64,7 +68,7 @@ export function ModifierPickerModal({
       const defaults = g.options.filter(o => o.isDefault);
       if (g.type === 'single') {
         // A drink choice (options with follow-ups or a note) starts empty: tapping a drink opens its second step.
-        const pick = defaults[0] ?? (g.options.some(asksMore) ? undefined : g.options[0]);
+        const pick = startingPick(g);
         if (pick) set.add(pick.id);
       } else {
         for (const o of defaults) set.add(o.id);
@@ -110,7 +114,7 @@ export function ModifierPickerModal({
   const { chosen, extra } = useMemo(() => buildChoices(groups, selected, follow, notes), [groups, selected, follow, notes]);
 
   // single-choice groups must have a selection
-  const missing = groups.filter(g => g.type === 'single' && !(selected[g.id]?.size));
+  const missing = groups.filter(g => g.type === 'single' && g.options.length > 0 && !(selected[g.id]?.size));
   const canConfirm = missing.length === 0;
 
   const summary = (o: ModifierOption) => [

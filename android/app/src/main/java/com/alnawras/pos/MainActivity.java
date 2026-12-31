@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(LanPrinterPlugin.class); // direct printing to Ethernet printers
+        registerPlugin(CustomerDisplayPlugin.class); // the customer-facing second display
         super.onCreate(savedInstanceState);
     }
 }

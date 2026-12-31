@@ -128,6 +128,30 @@ export function preloadPrintLogo(url: string | null | undefined): Promise<void> 
   return printLogoLoad;
 }
 
+/** Pilot branches: customer receipts (`margin`) print as the picture draw() makes, not as printer text. */
+let pictureReceipts = false;
+let receiptFont = 'sans-serif';   // until (and unless) Arimo has loaded
+let receiptFontLoad: Promise<void> | null = null;
+
+/** Loads Arimo (Arial's letter widths; Android has no Arial). Never waited for when printing: a receipt is drawn in
+ *  the device's sans-serif until it is there. After a failed load the next receipt tries again. */
+export function loadReceiptFont(): Promise<void> {
+  if (typeof FontFace === 'undefined') return Promise.resolve();
+  return receiptFontLoad ??= Promise.all([
+    new FontFace('Arimo', `url(${new URL('../../assets/fonts/arimo-latin-400-normal.woff2', import.meta.url).href})`, { weight: '400' }).load(),
+    new FontFace('Arimo', `url(${new URL('../../assets/fonts/arimo-latin-700-normal.woff2', import.meta.url).href})`, { weight: '700' }).load(),
+  ]).then(faces => {
+    for (const f of faces) document.fonts.add(f);
+    receiptFont = 'Arimo, sans-serif';
+  }).catch(() => { receiptFontLoad = null; });
+}
+
+/** BranchContext: whether this branch is a pilot one. */
+export function setPictureReceipts(on: boolean) {
+  pictureReceipts = on;
+  if (on) void loadReceiptFont();
+}
+
 /** Receipt line: also 'logo', the restaurant logo (see preloadPrintLogo), skipped when none is loaded. */
 export type ReceiptLine = PrintLine | 'logo';
 
@@ -151,8 +175,26 @@ const concat = (parts: ArrayLike<number>[]) => {
   return out;
 };
 
-/** GS v 0 raster bands (at most 255 rows each) for 1-bit pixels, without init or cut. */
-export function rasterBands(pixels: Uint8Array, width: number, height: number): Uint8Array {
+/** A whole receipt image as a job. Gaps of 8 or more blank rows are sent one byte wide, the rest only as wide as
+ *  its ink: about half of the full image's bytes, so a slow printer keeps up. */
+export function receiptToEscPos(pixels: Uint8Array, width: number, height: number): Uint8Array {
+  const ink = (y: number) => pixels.subarray(y * width, (y + 1) * width).lastIndexOf(1) + 1;
+  const parts: ArrayLike<number>[] = [INIT];
+  for (let y0 = 0; y0 < height;) {
+    let y1 = y0, w = 1, blank = 0;
+    while (y1 < height && !ink(y1)) y1++;
+    if (y1 - y0 < 8) {   // not a gap: the ink up to the next one
+      for (; y1 < height && blank < 8; y1++) { const i = ink(y1); w = Math.max(w, i); blank = i ? 0 : blank + 1; }
+      if (blank === 8) y1 -= 8;
+    }
+    parts.push(rasterBands(pixels.subarray(y0 * width), Math.ceil(w / 8) * 8, y1 - y0, width));
+    y0 = y1;
+  }
+  return concat([...parts, FEED_CUT]);
+}
+
+/** GS v 0 raster bands (at most 255 rows each) for 1-bit pixels, without init or cut. `stride`: pixels per row in `pixels`, when more than `width`. */
+export function rasterBands(pixels: Uint8Array, width: number, height: number, stride = width): Uint8Array {
   const wb = Math.ceil(width / 8);
   const bands = Math.ceil(height / 255);
   const out = new Uint8Array(bands * 8 + wb * height);
@@ -162,7 +204,7 @@ export function rasterBands(pixels: Uint8Array, width: number, height: number): 
     out.set([0x1d, 0x76, 0x30, 0x00, wb & 0xff, wb >> 8, rows, 0], o); o += 8;
     for (let y = y0; y < y0 + rows; y++) {
       for (let x = 0; x < width; x++) {
-        if (pixels[y * width + x]) out[o + (x >> 3)] |= 0x80 >> (x & 7);
+        if (pixels[y * stride + x]) out[o + (x >> 3)] |= 0x80 >> (x & 7);
       }
       o += wb;
     }
@@ -252,8 +294,8 @@ export function buildEscPos(
 
 /** How long a printer needs to print `bytes` after the socket closes (the app's write only fills
  *  the network buffer): ~11 KB/s (a cheap printer's 115200-baud internal link), between 0.3 s and 8 s. The next job
- *  to that printer waits this long. */
-export const drainMs = (bytes: number) => Math.min(8000, Math.max(300, (bytes / 11000) * 1000));
+ *  to that printer waits this long. `cap`: more than 8 s for a long receipt picture (pilot). */
+export const drainMs = (bytes: number, cap = 8000) => Math.min(cap, Math.max(300, (bytes / 11000) * 1000));
 
 /** Greedy word wrap; keeps leading spaces (indents). shortcut: a single word wider than the paper is clipped, fine for menu names. */
 /** Right-to-left only when the FIRST letter is Arabic/Hebrew (the usual rule for mixed text):
@@ -276,6 +318,12 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[
 
 // A printer that accepts the connection but never takes the ticket must not freeze the print station.
 const PRINT_TIMEOUT_MS = 10_000;
+// Receipt pictures (pilot), by their bytes: only these get the longer times below, kitchen tickets never do.
+const pictureJobs = new WeakSet<Uint8Array>();
+const jobDrainMs = (b: Uint8Array) => drainMs(b.length, pictureJobs.has(b) ? 20_000 : undefined);
+// A picture: connecting (up to 4 s) + 1.5 x its printing time, so a slow printer is not reported as failed and then
+// prints anyway. Up to 44 KB that is still 10 s.
+const sendLimitMs = (b: Uint8Array) => pictureJobs.has(b) ? Math.max(PRINT_TIMEOUT_MS, 4000 + 1.5 * jobDrainMs(b)) : PRINT_TIMEOUT_MS;
 // Printers (ip:port) with a timed-out send still running. A slow printer still prints that ticket
 // later, so a retry or fallback sent to it meanwhile would come out twice.
 const busyPrinters = new Set<string>();
@@ -286,7 +334,7 @@ const BUSY = { success: false, error: 'Printer is still busy with the last ticke
 
 export class PrintService {
   /** Sends a print job after earlier sends to the same printer settle; each send settles within
-   *  PRINT_TIMEOUT_MS of starting (a late native result is ignored). While an earlier timed-out
+   *  sendLimitMs of starting (a late native result is ignored). While an earlier timed-out
    *  send to that printer is still unfinished, fails at once without sending. */
   static sendToPrinter(job: PrintJob): Promise<{ success: boolean; error?: string }> {
     const key = `${job.printerIp}:${job.printerPort || 9100}`;
@@ -295,7 +343,7 @@ export class PrintService {
       .then(() => (busyPrinters.has(key) ? BUSY : PrintService.sendNow(job, key)));
     // After a successful send the printer is still printing what it buffered: the next job to it
     // waits (a plain timer, so it can't hang). Two streams at once print image bytes as garbage.
-    const tail = run.then(r => r.success ? new Promise<void>(ok => setTimeout(ok, drainMs(job.bytes.length))) : undefined, () => {});
+    const tail = run.then(r => r.success ? new Promise<void>(ok => setTimeout(ok, jobDrainMs(job.bytes))) : undefined, () => {});
     printerQueue.set(key, tail);
     void tail.then(() => { if (printerQueue.get(key) === tail) printerQueue.delete(key); });
     return run;
@@ -309,7 +357,7 @@ export class PrintService {
       timer = setTimeout(() => {
         if (!settled) busyPrinters.add(key);
         resolve({ success: false, error: 'Printer did not answer in time' });
-      }, PRINT_TIMEOUT_MS);
+      }, sendLimitMs(job.bytes));
     });
     return Promise.race([attempt, timeout]).finally(() => clearTimeout(timer));
   }
@@ -367,6 +415,12 @@ export class PrintService {
   /** The ESC/POS job for a ticket (see PRINT_MODE). Browser/WebView only (needs a DOM). */
   /** `margin`: customer receipts keep a blank edge on both sides (see buildEscPos). */
   static render(lines: ReceiptLine[], paperWidth: 58 | 80 = 80, { margin = false } = {}): Uint8Array {
+    if (margin && pictureReceipts) {
+      const { pixels, width, height } = PrintService.draw(lines, paperWidth, undefined, true, true);
+      const job = receiptToEscPos(pixels, width, height);
+      pictureJobs.add(job);
+      return job;
+    }
     if (PRINT_MODE === 'image') {
       const { pixels, width, height } = PrintService.draw(lines, paperWidth, undefined, margin);
       return rasterToEscPos(pixels, width, height);
@@ -376,9 +430,10 @@ export class PrintService {
   }
 
   /** The ticket for the screen or the browser print page: draw()'s 1-bit pixels as a PNG data URL.
-   *  `logo`: a logo from loadPrintLogo instead of the printing one (Business Settings' unsaved logo); `margin` as render. */
-  static preview(lines: ReceiptLine[], paperWidth: 58 | 80 = 80, { logo, margin = false }: { logo?: HTMLCanvasElement | null; margin?: boolean } = {}): string {
-    const { pixels, width, height } = PrintService.draw(lines, paperWidth, logo, margin);
+   *  `logo`: a logo from loadPrintLogo instead of the printing one (Business Settings' unsaved logo); `margin` as render.
+   *  `picture`: Business Settings passes the branch's switch itself, so its picture follows it at once. */
+  static preview(lines: ReceiptLine[], paperWidth: 58 | 80 = 80, { logo, margin = false, picture = margin && pictureReceipts }: { logo?: HTMLCanvasElement | null; margin?: boolean; picture?: boolean } = {}): string {
+    const { pixels, width, height } = PrintService.draw(lines, paperWidth, logo, margin, picture);
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -398,8 +453,9 @@ export class PrintService {
    * Draws lines on a canvas at the paper width (80 mm = 576 dots, 58 mm = 384) as 1-bit
    * pixels. The browser shapes Arabic and lays out right-to-left text, which the
    * printer's own text mode can't.
+   * `picture` (pilot receipts): the same layout in Arimo, and a value that does not fit beside its label goes below it.
    */
-  private static draw(lines: ReceiptLine[], paperWidth: 58 | 80 = 80, logo: HTMLCanvasElement | null = printLogo, margin = false): { pixels: Uint8Array; width: number; height: number } {
+  private static draw(lines: ReceiptLine[], paperWidth: 58 | 80 = 80, logo: HTMLCanvasElement | null = printLogo, margin = false, picture = false): { pixels: Uint8Array; width: number; height: number } {
     const width = paperWidth === 58 ? 384 : 576;
     // 58 mm stays at 20 px, not 16: smaller Arabic is hard to read on thermal paper.
     const [smallPx, normalPx, mediumPx, largePx] = paperWidth === 58 ? [16, 20, 25, 30] : [18, 24, 30, 36];
@@ -411,24 +467,33 @@ export class PrintService {
     if (!ctx) throw new Error('Canvas is not available for printing');
 
     // Layout pass: wrap every line to the paper width and total the height.
-    type Row = { text: string; value?: string; font: string; h: number; align: 'left' | 'center' | 'right'; rtl: boolean };
+    type Row = { text: string; value?: string; font: string; px: number; h: number; align: 'left' | 'center' | 'right'; rtl: boolean };
     const rows: (Row | 'rule' | 'logo')[] = [];
     const logoS = logo ? Math.min(1, (width * 0.45) / logo.width) : 0;
     const logoH = logo ? Math.round(logo.height * logoS) + gap : 0;
     let height = pad * 2;
+    if (picture) void loadReceiptFont();   // tried again here when it could not load before
     for (const l of lines) {
       if (l === 'rule') { rows.push('rule'); height += ruleH; continue; }
       if (l === 'logo') { if (logo) { rows.push('logo'); height += logoH; } continue; }
       const px = l.style === 'large' ? largePx : l.style === 'medium' ? mediumPx : l.style === 'small' ? smallPx : normalPx;
-      const font = `${l.style && l.style !== 'small' ? 'bold ' : ''}${px}px sans-serif`;
+      const font = `${l.style && l.style !== 'small' ? 'bold ' : ''}${px}px ${picture ? receiptFont : 'sans-serif'}`;
       const rtl = startsRtl(l.text);
       // Arabic lines read right-to-left from the right edge unless explicitly centered.
       const align = l.align === 'center' ? 'center' : rtl ? 'right' : (l.align ?? 'left');
       ctx.font = font;
       const valueW = l.value ? ctx.measureText(l.value).width + gap : 0;
       const h = Math.round(px * 1.35);
-      wrap(ctx, l.text, Math.max(max / 3, max - valueW)).forEach((text, i) => {
-        rows.push({ text, value: i === 0 ? l.value : undefined, font, h, align, rtl });
+      const texts = wrap(ctx, l.text, Math.max(max / 3, max - valueW));
+      if (picture && l.value && ctx.measureText(texts[0]).width > max - valueW) {
+        const label = wrap(ctx, l.text, max), below = wrap(ctx, l.value, max);
+        for (const text of label) rows.push({ text, font, px, h, align, rtl });
+        for (const text of below) rows.push({ text, font, px, h, align: align === 'right' ? 'left' : 'right', rtl: startsRtl(text) });
+        height += h * (label.length + below.length);
+        continue;
+      }
+      texts.forEach((text, i) => {
+        rows.push({ text, value: i === 0 ? l.value : undefined, font, px, h, align, rtl });
         height += h;
       });
     }
@@ -438,7 +503,9 @@ export class PrintService {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = '#000';
-    ctx.textBaseline = 'middle';
+    ctx.textBaseline = picture ? 'alphabetic' : 'middle';
+    // picture: the line of Arial's 'middle' (0.2756 em), as each font has its own 'middle' (Arimo's prints 1-3 dots lower).
+    const textY = (r: Row) => picture ? Math.round(y + r.h / 2 + r.px * 0.2756) : y + r.h / 2;
     let y = pad;
     for (const r of rows) {
       if (r === 'logo') {
@@ -450,12 +517,12 @@ export class PrintService {
       ctx.font = r.font;
       ctx.direction = r.rtl ? 'rtl' : 'ltr';
       ctx.textAlign = r.align;
-      ctx.fillText(r.text, r.align === 'center' ? width / 2 : r.align === 'right' ? width - edge : edge, y + r.h / 2);
+      ctx.fillText(r.text, r.align === 'center' ? width / 2 : r.align === 'right' ? width - edge : edge, textY(r));
       if (r.value) {
         const onLeft = r.align === 'right';
         ctx.direction = startsRtl(r.value) ? 'rtl' : 'ltr';
         ctx.textAlign = onLeft ? 'left' : 'right';
-        ctx.fillText(r.value, onLeft ? edge : width - edge, y + r.h / 2);
+        ctx.fillText(r.value, onLeft ? edge : width - edge, textY(r));
       }
       y += r.h;
     }

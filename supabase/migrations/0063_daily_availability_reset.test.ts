@@ -83,6 +83,14 @@ describe('0063 reset_station_availability', () => {
       db.query(`UPDATE shifts SET status = 'closed' WHERE id = '00000000-0000-0000-0000-00000000000a'`));
     expect(await available()).toEqual(['b1']);
   });
+
+  it('a branch device can save its own hours (Business Settings), not another branch\'s', async () => {
+    const save = `INSERT INTO branch_settings(branch_id, opens_at, closes_at) VALUES ($1, '17:30', '02:15')
+      ON CONFLICT (branch_id) DO UPDATE SET opens_at = EXCLUDED.opens_at, closes_at = EXCLUDED.closes_at`;
+    expect(await as(db, 'authenticated', DEV_A, () => fails(db, save, ['A']))).toBeNull();
+    expect(await as(db, 'authenticated', DEV_A, () => fails(db, save, ['B']))).toMatch(/row-level security/);
+    expect(await one(db, `SELECT opens_at || '|' || closes_at FROM branch_settings WHERE branch_id = 'A'`)).toBe('17:30:00|02:15:00');
+  });
 });
 
 describe('0063 on apply', () => {

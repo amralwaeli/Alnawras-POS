@@ -4,7 +4,7 @@ import { BranchController, BranchAccess, branchFeatures } from '../controllers/B
 import { SettingsController } from '../controllers/SettingsController';
 import { setCurrency } from '../../lib/currency';
 import { setBranding } from '../../lib/branding';
-import { preloadPrintLogo } from '../services/PrintService';
+import { preloadPrintLogo, setPictureReceipts } from '../services/PrintService';
 import { setDisplayBrand, startCustomerDisplay } from '../services/CustomerDisplay';
 import { DeviceService } from '../services/DeviceService';
 
@@ -80,6 +80,7 @@ export function BranchProvider({ children, currentUser }: { children: ReactNode;
     setBranding({ businessName, payTo: settings.payTo, invoiceFrom: settings.invoiceFrom, logoUrl: settings.logoUrl });
   }, [settings.currency, settings.payTo, settings.invoiceFrom, settings.logoUrl, businessName]);
   useEffect(() => { preloadPrintLogo(settings.logoUrl); }, [settings.logoUrl]);
+  useEffect(() => { setPictureReceipts(features.pilot); }, [features.pilot]);
   useEffect(() => {
     // Only a till: a kitchen tablet on a TV keeps showing its orders there.
     if (currentUser && permissionsFor(currentUser)?.canProcessPayments && DeviceService.isAuthorized('payment')) startCustomerDisplay();

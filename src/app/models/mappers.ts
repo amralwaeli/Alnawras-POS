@@ -52,6 +52,8 @@ export const mapBranchSettings = (row: any): BranchSettings => {
     // newer key still yields a complete settings object.
     loyalty: { ...DEFAULT_LOYALTY_SETTINGS, ...(row.loyalty ?? {}) },
     receiptFormat: mergeReceiptFormat(row.receipt_format),   // pre-0077 row: the defaults
+    opensAt: row.opens_at?.slice(0, 5) ?? DEFAULT_BRANCH_SETTINGS.opensAt,   // Postgres TIME is 'HH:MM:SS'
+    closesAt: row.closes_at?.slice(0, 5) ?? DEFAULT_BRANCH_SETTINGS.closesAt,
   };
 };
 

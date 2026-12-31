@@ -19,16 +19,19 @@ export function BusinessSettingsView() {
   const { reloadSettings, hasFeature } = useBranch();
   const [s, setS] = useState<BranchSettings>(DEFAULT_BRANCH_SETTINGS);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
 
-  useEffect(() => {
+  const load = async () => {
     if (!currentUser?.branchId) return;
-    SettingsController.getSettings(currentUser.branchId).then(loaded => {
-      setS(loaded);
-      setLoading(false);
-    });
-  }, [currentUser?.branchId]);
+    setLoading(true);
+    setLoadError('');
+    try { setS(await SettingsController.loadSettings(currentUser.branchId)); }
+    catch (err) { setLoadError(friendlyError(err, 'Could not load the settings.')); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { void load(); }, [currentUser?.branchId]);
 
   if (!currentUser) return null;
 
@@ -64,6 +67,7 @@ export function BusinessSettingsView() {
       if (p.type === 'percentage' && p.value > 100) { toast.error(`"${p.label}" percentage can't exceed 100%`); return; }
     }
     if (s.taxEnabled && !(s.taxRate >= 0)) { toast.error('Enter a valid tax rate'); return; }
+    if (!s.opensAt || !s.closesAt) { toast.error('Enter an opening time and a closing time'); return; }
 
     setSaving(true);
     const res = await SettingsController.saveSettings(currentUser.branchId, s);
@@ -74,6 +78,16 @@ export function BusinessSettingsView() {
 
   if (loading) {
     return <div className="h-full flex items-center justify-center bg-gray-50"><Loader2 className="size-8 text-gray-400 animate-spin" /></div>;
+  }
+
+  // No form without the saved settings: Save would write the defaults over them.
+  if (loadError) {
+    return (
+      <div role="alert" className="h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-gray-50">
+        <p className="text-sm text-gray-700">{loadError}</p>
+        <button onClick={load} className="min-h-11 px-5 py-2.5 bg-orange-700 text-white rounded-xl font-semibold text-sm hover:bg-orange-800">Try again</button>
+      </div>
+    );
   }
 
   return (
@@ -101,6 +115,22 @@ export function BusinessSettingsView() {
               <label htmlFor="bs-cur" className="block text-xs font-medium text-gray-500 mb-1">Currency symbol</label>
               <input id="bs-cur" value={s.currency} maxLength={5} onChange={e => setS(p => ({ ...p, currency: e.target.value }))}
                 placeholder="RM" className="w-full min-h-11 px-3 py-2 border border-input rounded-xl text-sm" />
+            </div>
+            <div className="sm:col-span-2 grid grid-cols-2 gap-x-4">
+              <div className="min-w-0">
+                <label htmlFor="bs-open" className="block text-xs font-medium text-gray-500 mb-1">Opens at</label>
+                <input id="bs-open" type="time" required aria-describedby="bs-hours" value={s.opensAt} onChange={e => set('opensAt', e.target.value)}
+                  className="w-full min-h-11 px-3 py-2 border border-input rounded-xl text-sm" />
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="bs-close" className="block text-xs font-medium text-gray-500 mb-1">Closes at</label>
+                <input id="bs-close" type="time" required aria-describedby="bs-hours" value={s.closesAt} onChange={e => set('closesAt', e.target.value)}
+                  className="w-full min-h-11 px-3 py-2 border border-input rounded-xl text-sm" />
+              </div>
+              {/* "up to": the job runs on the hour, so opening at 10:30 brings items back at 10:00. */}
+              <p id="bs-hours" className="col-span-2 text-xs text-gray-500 mt-1.5">
+                Items marked "not available" come back on sale up to one hour before opening. Closing time is saved for information only and does not stop orders.
+              </p>
             </div>
             <div>
               <label htmlFor="bs-wa" className="block text-xs font-medium text-gray-500 mb-1">Owner WhatsApp (kitchen ingredient requests)</label>

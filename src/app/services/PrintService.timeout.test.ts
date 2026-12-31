@@ -4,7 +4,7 @@ const print = vi.fn();
 vi.mock('@capacitor/core', () => ({ registerPlugin: () => ({ print: (o: unknown) => print(o) }) }));
 vi.mock('../../lib/platform', () => ({ isNativeApp: () => true }));
 
-import { PrintService } from './PrintService';
+import { PrintService, setPictureReceipts } from './PrintService';
 
 const job = { printerIp: '10.0.0.5', printerPort: 9100, bytes: new Uint8Array([0x1b, 0x40]) };
 const other = { ...job, printerIp: '10.0.0.6' };
@@ -81,5 +81,35 @@ describe('PrintService.sendToPrinter timeout', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(print).toHaveBeenCalledTimes(3);   // no hold after the failure
     await expect(after).resolves.toEqual({ success: true });
+  });
+
+  it('pilot: a long receipt picture gets connecting + its printing time; a normal one and kitchen tickets keep 10 s', async () => {
+    const ctx = { measureText: () => ({ width: 10 }), fillRect: () => {}, fillText: () => {}, getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) };
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
+    setPictureReceipts(true);
+    const receipt = (n: number) => PrintService.render(Array(n).fill({ text: 'x' }), 80, { margin: true });
+    const long = receipt(38), normal = receipt(18);   // solid black: 72 bytes a row
+    setPictureReceipts(false);
+    vi.unstubAllGlobals();
+    expect([Math.round(long.length / 1000), Math.round(normal.length / 1000)]).toEqual([88, 42]);
+    for (const [bytes, limit, hold] of [[long, 16_024, 8016], [normal, 10_000, 3825], [new Uint8Array(long), 10_000, 8000]] as const) {
+      const hung = deferred();
+      print.mockReset().mockReturnValueOnce(hung.p).mockResolvedValue(undefined);
+      let done = false;
+      const res = PrintService.sendToPrinter({ ...job, bytes }).finally(() => { done = true; });
+      await vi.advanceTimersByTimeAsync(limit - 20);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(40);
+      await expect(res).resolves.toEqual({ success: false, error: 'Printer did not answer in time' });
+      hung.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      await PrintService.sendToPrinter({ ...job, bytes });
+      void PrintService.sendToPrinter(job);
+      await vi.advanceTimersByTimeAsync(hold - 20);
+      expect(print).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(40);
+      expect(print).toHaveBeenCalledTimes(3);
+      await vi.runAllTimersAsync();
+    }
   });
 });

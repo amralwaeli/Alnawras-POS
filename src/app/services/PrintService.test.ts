@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { createHash } from 'node:crypto';
 
 vi.mock('@capacitor/core', () => ({ registerPlugin: () => ({}) }));
 vi.mock('../../lib/platform', () => ({ isNativeApp: () => false }));
@@ -28,7 +29,7 @@ describe('rasterToEscPos', () => {
   });
 });
 
-import { buildEscPos, drainMs, PrintService, type ReceiptLine } from './PrintService';
+import { buildEscPos, drainMs, loadReceiptFont, PrintService, receiptToEscPos, setPictureReceipts, type ReceiptLine } from './PrintService';
 
 // Stand-in for the canvas: the same row heights as PrintService.draw (80 mm), no wrapping.
 const draw = (run: ReceiptLine[]) => {
@@ -184,5 +185,115 @@ describe('draw margin (customer receipts)', () => {
     expect(plain.texts).toEqual([572, 4, 572]);   // Arabic from the right edge; label left, value right
     expect(wide.texts).toEqual([560, 16, 560]);
     expect([plain.firstDash, wide.firstDash]).toEqual([4, 16]);
+  });
+});
+
+// 80 mm: receipt bytes, receipt picture, kitchen ticket bytes; then the same for 58 mm.
+const RELEASED = ['cb7493f0470aed92', '36ca1bc345f2f75e', 'fe70e52e01141f43', '5c9a75c8ea9597a4', '537ed237f93bc0da', '607fcd9ef4751874'];
+
+describe('customer receipts: as released, and as a picture (pilot)', () => {
+  // A stand-in canvas: text is half its size wide per character; every fillText is one ink row of that width.
+  const ops: { t: string; x: number; y: number; font: string }[] = [];
+  const canvas = () => {
+    const c: any = { width: 0, height: 0 };
+    const ctx: any = {
+      font: '',
+      measureText: (t: string) => ({ width: t.length * Number(/(\d+)px/.exec(ctx.font)![1]) / 2 }),
+      fillRect: () => {}, drawImage: () => {},
+      fillText: (t: string, x: number, y: number) => ops.push({ t, x, y, font: ctx.font }),
+      getImageData: () => {
+        const data = new Uint8ClampedArray(c.width * c.height * 4).fill(255);
+        for (const o of ops) data.fill(0, Math.floor(o.y) * c.width * 4, (Math.floor(o.y) * c.width + 100) * 4);
+        return { data };
+      },
+    };
+    c.getContext = () => ctx;
+    return c;
+  };
+  const receipt: ReceiptLine[] = [
+    'logo', { text: 'GOLDEN HARVEST GRILL HOUSE', style: 'large', align: 'center' }, { text: '12 Sample Road', align: 'center' }, 'rule',
+    { text: 'Bill #', value: '0042' }, 'rule',
+    { text: '2 x Chicken Mandi', value: 'RM 36.00' }, { text: '1 x Mojito موهيتو', value: 'RM 9.00' }, { text: '     + فراولة' }, 'rule',
+    { text: 'DISCOUNT', value: 'RM 0.00' }, { text: 'TOTAL', value: 'RM 45.00', style: 'large' }, 'rule',
+    { text: 'Powered by SmartPos', style: 'small', align: 'center' },
+  ];
+  const kitchen = () => PrintService.formatKitchenTicket({ tableNumber: 5 }, [{ quantity: 2, productName: 'Shawarma شاورما', notes: 'no pickles' }], 'kitchen').filter(l => l === 'rule' || !/\d\d:|:\d\d/.test(l.text));
+  const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex').slice(0, 16);
+  const run = <T,>(f: () => T): T => {
+    ops.length = 0;
+    vi.stubGlobal('document', { createElement: canvas });
+    try { return f(); } finally { vi.unstubAllGlobals(); }
+  };
+  const draw = (picture: boolean, w: 58 | 80 = 80, lines = receipt) => run(() => (PrintService as any).draw(lines, w, null, true, picture));
+  afterEach(() => setPictureReceipts(false));
+
+  it('pilot off: the bytes and the picture are the ones of the last release (hashes made with that code)', () => {
+    const got = ([80, 58] as const).flatMap(w => [
+      sha(run(() => PrintService.render(receipt, w, { margin: true }))),
+      (draw(false, w), sha(JSON.stringify(ops))),
+      sha(run(() => PrintService.render(kitchen(), w))),
+    ]);
+    expect(got).toEqual(RELEASED);
+  });
+
+  it('pilot on: only customer receipts change; kitchen tickets keep their bytes', () => {
+    setPictureReceipts(true);
+    expect(sha(run(() => PrintService.render(kitchen(), 80)))).toBe(RELEASED[2]);
+    expect(sha(run(() => PrintService.render(receipt, 80, { margin: true })))).not.toBe(RELEASED[0]);
+  });
+
+  it('pilot on: the paper is the released picture', () => {
+    setPictureReceipts(true);
+    for (const w of [80, 58] as const) {
+      draw(false, w);
+      // Same words, places and sizes; the baseline is where Arial's is, whatever the font.
+      const released = ops.map(o => ({ ...o, y: Math.round(o.y + Number(/(\d+)px/.exec(o.font)![1]) * 0.2756) }));
+      const { pixels, width, height } = draw(true, w);
+      expect(ops).toEqual(released);
+      expect(run(() => PrintService.render(receipt, w, { margin: true }))).toEqual(receiptToEscPos(pixels, width, height));
+    }
+  });
+
+  it.each([80, 58] as const)('pilot on, %i mm: a value never prints over its label or off the paper', w => {
+    const max = (w === 80 ? 576 : 384) - 32, px = w === 80 ? 24 : 20;
+    const rows: [string, string][] = [['PAYMENT', 'CASH 20.00 + CARD 25.00'], ['PAYMENT', 'CASH 120.00 + CARD 100.00 + QR 25.00'], ['Cashier', 'Muhammad Abdul Rahman'], ['دفع', 'CASH 120.00 + CARD 100.00 + QR 25.00']];
+    for (const [text, value] of rows) {
+      const { height } = draw(true, w, [{ text, value }]);
+      const ys = [...new Set(ops.map(o => o.y))], byY = ys.map(y => ops.filter(o => o.y === y));
+      for (const row of byY) expect(row.reduce((n, o) => n + o.t.length * px / 2, (row.length - 1) * 12)).toBeLessThanOrEqual(max);
+      expect(ops.map(o => o.t).join(' ')).toBe(`${text} ${value}`);
+      expect(height).toBe(8 + byY.length * Math.round(px * 1.35));
+      if ((text.length + value.length) * px / 2 + 12 <= max) expect(byY.length).toBe(1);
+      else expect(ops[1].x).toBe(text === 'دفع' ? 16 : max + 16);   // below, at the value's own edge
+    }
+  });
+
+  it('a receipt job holds every pixel, in fewer bytes, and nothing but images, feeds and the cut', () => {
+    const width = 576, height = 700, px = new Uint8Array(width * height);
+    for (const [x, y] of [[0, 0], [575, 3], [40, 5], [9, 300], [200, 560], [3, 699]]) px[y * width + x] = 1;
+    const job = receiptToEscPos(px, width, height), back = new Uint8Array(width * height);
+    let i = 2, y = 0;
+    while (job[i] === 0x1d && job[i + 1] === 0x76) {
+      const wb = job[i + 4], rows = job[i + 6];
+      for (let r = 0; r < rows; r++, y++) for (let x = 0; x < wb * 8; x++) if (job[i + 8 + r * wb + (x >> 3)] & (0x80 >> (x & 7))) back[y * width + x] = 1;
+      i += 8 + wb * rows;
+    }
+    expect(y).toBe(height);
+    expect(back).toEqual(px);
+    expect(Array.from(job.slice(0, 2))).toEqual([0x1b, 0x40]);
+    expect(Array.from(job.slice(i))).toEqual([0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x42, 0x00]);
+    expect(job.length).toBeLessThan(rasterToEscPos(px, width, height).length / 10);
+  });
+
+  it('a font that cannot load never stops a receipt: it is drawn in sans-serif, and the next one tries again', async () => {
+    const load = vi.fn(() => Promise.reject(new Error('offline')));
+    vi.stubGlobal('FontFace', class { load = load; });
+    await loadReceiptFont();
+    vi.stubGlobal('FontFace', class { load = load; });
+    setPictureReceipts(true);
+    await loadReceiptFont();
+    expect(load).toHaveBeenCalledTimes(4);
+    expect(run(() => PrintService.render(receipt, 80, { margin: true })).length).toBeGreaterThan(100);
+    expect(ops[0].font).toMatch(/px sans-serif$/);
   });
 });

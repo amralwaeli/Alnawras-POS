@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ReceiptText } from 'lucide-react';
 import { useBranch } from '../../context/BranchContext';
 import { Switch } from '../../components/ui/switch';
-import { PrintService, loadPrintLogo } from '../../services/PrintService';
+import { PrintService, loadPrintLogo, loadReceiptFont } from '../../services/PrintService';
 import type { BranchSettings } from '../../models/types';
 import { buildReceiptLines } from '../shared/PaymentModal';
 import { mergeReceiptFormat, type ReceiptFormat } from '../../../lib/billFormat';
@@ -44,7 +44,10 @@ export function ReceiptFormatSection({ settings, onChange }: {
   onChange: (f: ReceiptFormat) => void;
 }) {
   const value = settings.receiptFormat;
-  const { branch } = useBranch();
+  const { branch, hasFeature } = useBranch();
+  const picture = hasFeature('pilot');
+  const [fontReady, setFontReady] = useState(false);   // draws the picture again in the receipt font
+  useEffect(() => { if (picture) void loadReceiptFont().then(() => setFontReady(true)); }, [picture]);
   const [paper, setPaper] = useState<58 | 80>(80);
   const [paid, setPaid] = useState(true);
   // Its own copy of the logo: the printing one (preloadPrintLogo) stays the saved logo.
@@ -72,9 +75,9 @@ export function ReceiptFormatSection({ settings, onChange }: {
           { text: 'RECEIVED', value: fmt(received) },
           { text: 'CHANGE', value: fmt(received - total) },
         ] : undefined,
-      }), paper, { logo, margin: true });
+      }), paper, { logo, margin: true, picture });
     } catch { return ''; }
-  }, [deferred, paper, paid, logo, branch?.name]);
+  }, [deferred, paper, paid, logo, branch?.name, picture, fontReady]);
 
   const set = (patch: Partial<ReceiptFormat>) => onChange({ ...value, ...patch });
 
@@ -131,7 +134,7 @@ export function ReceiptFormatSection({ settings, onChange }: {
               ? <img src={preview} alt="Receipt preview" className="mx-auto bg-white shadow-sm" style={{ width: paper === 58 ? '67%' : '100%', maxWidth: paper === 58 ? 384 : 576 }} />
               : <p className="text-xs text-gray-500 text-center py-8">Preview not available on this device.</p>}
           </div>
-          <p className="text-xs text-gray-500">The printer prints English text in its own font, so letters may look slightly different. The layout is the same.</p>
+          <p className="text-xs text-gray-500">{picture ? 'The receipt prints as this picture. Letters may look slightly different on a tablet that has not loaded the receipt font yet, and in Arabic.' : 'The printer prints English text in its own font, so letters may look slightly different. The layout is the same.'}</p>
         </div>
       </div>
     </div>

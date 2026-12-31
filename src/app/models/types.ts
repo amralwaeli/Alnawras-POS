@@ -352,6 +352,9 @@ export interface BranchSettings {
   logoUrl: string;
   /** The printed customer receipt's labels and optional lines (migration 0077). */
   receiptFormat: ReceiptFormat;
+  /** Opening and closing time, 'HH:MM' (migration 0063). Closing may be after midnight, so earlier than opening. */
+  opensAt: string;
+  closesAt: string;
 }
 
 export const DEFAULT_BRANCH_SETTINGS: BranchSettings = {
@@ -367,6 +370,8 @@ export const DEFAULT_BRANCH_SETTINGS: BranchSettings = {
   invoiceFrom: '',
   logoUrl: '',
   receiptFormat: DEFAULT_RECEIPT_FORMAT,
+  opensAt: '10:00',   // the column defaults (0063)
+  closesAt: '00:00',
   // Inlined (not the DEFAULT_LOYALTY_SETTINGS const, which is declared later in
   // this module — referencing it here would hit the temporal dead zone).
   loyalty: {

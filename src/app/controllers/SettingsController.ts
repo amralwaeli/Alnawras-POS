@@ -8,21 +8,23 @@ import { mergeReceiptFormat } from '../../lib/billFormat';
  * own admin controls. Stored in `branch_settings` (migration 0020).
  */
 export class SettingsController {
-  /** Load a branch's settings. Falls back to safe defaults (tax off, no
-   *  presets) if the row or table is absent, so the app runs unchanged before
-   *  0020 is applied. */
+  /** Load a branch's settings for editing (defaults if it has no row yet). Throws when the
+   *  lookup fails: defaults shown then would be saved over the real settings. */
+  static async loadSettings(branchId: string): Promise<BranchSettings> {
+    const { data, error } = await supabase
+      .from('branch_settings')
+      .select('*')
+      .eq('branch_id', branchId)
+      .maybeSingle();
+    if (error) throw error;
+    return mapBranchSettings(data);
+  }
+
+  /** Load a branch's settings for running the app. Falls back to safe defaults (tax off, no
+   *  presets) if the lookup fails, so the app keeps working. */
   static async getSettings(branchId: string): Promise<BranchSettings> {
     try {
-      const { data, error } = await supabase
-        .from('branch_settings')
-        .select('*')
-        .eq('branch_id', branchId)
-        .maybeSingle();
-      if (error) {
-        console.warn('[SettingsController] branch_settings lookup failed (migration 0020 applied?)', error.message);
-        return { ...DEFAULT_BRANCH_SETTINGS };
-      }
-      return mapBranchSettings(data);
+      return await this.loadSettings(branchId);
     } catch (err: any) {
       console.warn('[SettingsController] getSettings error — using defaults', err?.message);
       return { ...DEFAULT_BRANCH_SETTINGS };
@@ -47,6 +49,8 @@ export class SettingsController {
         pay_to: s.payTo.trim() || null,
         invoice_from: s.invoiceFrom.trim() || null,
         logo_url: s.logoUrl.trim() || null,
+        opens_at: s.opensAt,
+        closes_at: s.closesAt,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'branch_id' });
       if (error) throw error;

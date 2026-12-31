@@ -10,9 +10,9 @@ describe('mapBranch features', () => {
   it('the super admin can turn it off', () => {
     expect(mapBranch({ id: 'b', org_id: 'o', name: 'B', enabled_features: { kitchen: false } }).features.kitchen).toBe(false);
   });
-  it('an existing branch row without the dynamicQr key keeps the generated payment QR on', () => {
-    expect(mapBranch({ id: 'b', org_id: 'o', name: 'B', enabled_features: { kitchen: false } }).features.dynamicQr).toBe(true);
-    expect(mapBranch({ id: 'b', org_id: 'o', name: 'B', enabled_features: { dynamicQr: false } }).features.dynamicQr).toBe(false);
+  it('without the dynamicQr key the uploaded payment QR picture is used; the super admin can switch the generated one on', () => {
+    expect(mapBranch({ id: 'b', org_id: 'o', name: 'B', enabled_features: {} }).features.dynamicQr).toBe(false);
+    expect(mapBranch({ id: 'b', org_id: 'o', name: 'B', enabled_features: { dynamicQr: true } }).features.dynamicQr).toBe(true);
   });
   it('an existing branch row without the cardPayments and bankPayments keys keeps Card and Bank on', () => {
     expect(mapBranch({ id: 'b', org_id: 'o', name: 'B', enabled_features: { kitchen: false } }).features).toMatchObject({ cardPayments: true, bankPayments: true });

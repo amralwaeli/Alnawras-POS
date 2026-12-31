@@ -27,6 +27,10 @@ describe('modules after a failed branch check', () => {
     expect(await shown(failed)).toEqual({ ...ALL_FEATURES_ON, cardPayments: false });
     expect(branchFeatures('b1', null).cardPayments).toBe(false);
   });
+  it('keep a module that is off by default but switched on for this branch', async () => {
+    await shown(row({ dynamicQr: true }));
+    expect(await shown(failed)).toEqual({ ...ALL_FEATURES_ON, dynamicQr: true });
+  });
   it('are never those of another branch', async () => {
     answer = row({ cardPayments: false });
     const other = (await BranchController.check('b1')).branch;

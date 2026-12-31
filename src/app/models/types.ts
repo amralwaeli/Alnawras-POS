@@ -257,7 +257,7 @@ export interface Expense {
 // ==================== Multi-tenant: Organizations & Branches ====================
 
 /** The set of feature modules that can be toggled on/off per branch by the
- *  super-admin. Absent key = enabled (fail-open for older rows). */
+ *  super-admin. Absent key = enabled (fail-open for older rows), except dynamicQr. */
 export interface BranchFeatures {
   loyalty: boolean;
   workforce: boolean;
@@ -279,10 +279,11 @@ export interface BranchFeatures {
 
 export type BranchFeatureKey = keyof BranchFeatures;
 
+/** The default: all on, but dynamicQr. No bank app can pay the QR it draws, so the uploaded picture shows unless it is switched on. */
 export const ALL_FEATURES_ON: BranchFeatures = {
   loyalty: true, workforce: true, biometrics: true, invoices: true,
   pickup: true, groupOrdering: true, reports: true, accounting: true,
-  kitchen: true, dynamicQr: true, cardPayments: true, bankPayments: true,
+  kitchen: true, dynamicQr: false, cardPayments: true, bankPayments: true,
 };
 
 /** Human labels for the super-admin feature toggles. */

@@ -19,6 +19,7 @@ const POLL_MS = 15_000;
 let running: { branchId: string; stop: () => void } | null = null;
 let busy = false;
 let again = false;
+let watching = 0;   // sends whose tickets watchPrinting is still checking
 let wakeTimer: ReturnType<typeof setTimeout> | undefined;
 // The branch whose order_items feed RealtimeSyncEngine has live (a staff member is signed in).
 let staffFeed: string | null = null;
@@ -33,6 +34,10 @@ const coolingOff = (id: string) => (cancelFailedAt.get(id) ?? 0) > Date.now() - 
 const unconfirmed = new Map<string, string>();
 const unreleased = new Map<string, string>();
 const owed = (m: Map<string, string>, branchId: string) => [...m].filter(([, b]) => b === branchId).map(([id]) => id);
+
+/** A round is running, an answer is still owed to the server, or a send is being checked: a reload would lose it. */
+export const printWorkPending = () => busy || watching > 0 || unconfirmed.size > 0 || unreleased.size > 0;
+
 const failedCall = (res: any) => !!res?.error;
 
 export const isPrintStation = () => {
@@ -305,6 +310,7 @@ export function watchPrinting(o: {
 }) {
   const started = Date.now();
   let pending = [...o.ids];
+  watching++;
   const check = async () => {
     const { data, error } = await supabase.from('order_items')
       .select('id, printed_at, print_error, product_name, quantity').in('id', pending);
@@ -325,9 +331,14 @@ export function watchPrinting(o: {
         }
       }
     }
-    if (pending.length && Date.now() - started < 30 * 60_000) setTimeout(check, error ? 5000 : 3000);
+    if (pending.length && Date.now() - started < 30 * 60_000) return setTimeout(run, error ? 5000 : 3000);
   };
-  setTimeout(check, 2500);
+  // Counted until no further check is coming, also when one throws.
+  const run = async () => {
+    let next: unknown;
+    try { next = await check(); } finally { if (!next) watching--; }
+  };
+  setTimeout(run, 2500);
 }
 
 /** Each line under its own reason: only the stations a reason names are missing it (a meal's kitchen ticket may have printed). */

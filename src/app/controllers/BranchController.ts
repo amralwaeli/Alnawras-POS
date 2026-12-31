@@ -28,7 +28,7 @@ export function branchFeatures(branchId: string | undefined, branch: Branch | nu
   const features = { ...ALL_FEATURES_ON };
   try {
     const saved = JSON.parse(localStorage.getItem(featuresKey(branchId)) || 'null');
-    for (const k of Object.keys(features) as BranchFeatureKey[]) if (saved?.[k] === false) features[k] = false;
+    for (const k of Object.keys(features) as BranchFeatureKey[]) if (typeof saved?.[k] === 'boolean') features[k] = saved[k];
   } catch { /* no usable copy: all on */ }
   return features;
 }

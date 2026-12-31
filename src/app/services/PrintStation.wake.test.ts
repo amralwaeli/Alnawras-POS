@@ -2,10 +2,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const rpc = vi.fn();
+const from = vi.fn();
 const channels: string[] = [];
 vi.mock('../../lib/supabase', () => ({
   supabase: {
     rpc: (...a: any[]) => rpc(...a),
+    from: () => ({ select: () => ({ in: () => from() }) }),
     channel: (name: string) => { channels.push(name); const c: any = { on: () => c, subscribe: () => c, name }; return c; },
     removeChannel: async (c: any) => { channels.splice(channels.indexOf(c.name), 1); },
   },
@@ -25,7 +27,7 @@ vi.stubGlobal('localStorage', { getItem: () => '1', setItem: () => {}, removeIte
 vi.stubGlobal('navigator', { onLine: true });
 vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () => {} });
 
-import { needsStation, wakePrintStation, startPrintStation, stopPrintStation, setStaffFeed, printClaimed } from './PrintStation';
+import { needsStation, wakePrintStation, startPrintStation, stopPrintStation, setStaffFeed, printClaimed, printWorkPending, watchPrinting } from './PrintStation';
 import { PrintService } from './PrintService';
 
 const item = (id: string) => ({ id, order_id: 'o1', created_at: id, product_name: 'Fish', quantity: 1, station: 'kitchen', table_number: 5 });
@@ -94,6 +96,36 @@ describe('instant pickup', () => {
     const printed = vi.mocked(PrintService.sendToPrinter).mock.calls.length;
     expect(printed).toBe(2);                               // i1 once, i2 once
     expect(rpc.mock.calls.filter(c => c[0] === 'confirm_print_jobs').map(c => c[1].p_item_ids)).toEqual([['i1'], ['i2']]);
+  });
+
+  it('printWorkPending: an update reload waits while a round runs, not between rounds', async () => {
+    expect(printWorkPending()).toBe(false);
+    startPrintStation('A');
+    expect(printWorkPending()).toBe(true);                 // claimed: a cancel claimed now has no lease
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(printWorkPending()).toBe(false);
+  });
+
+  it('printWorkPending: also until a send is known to be printed', async () => {
+    from.mockResolvedValueOnce({ data: [{ id: 'i1', printed_at: null }], error: null })
+      .mockResolvedValueOnce({ data: [{ id: 'i1', printed_at: 't' }], error: null });
+    watchPrinting({ branchId: 'A', orderId: 'o1', ids: ['i1'], label: 'Table 5', dropEmptyBill: false, resend: vi.fn() });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(printWorkPending()).toBe(true);                 // checked once, not printed yet
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(printWorkPending()).toBe(false);
+  });
+
+  it('printWorkPending: a check that throws ends the watch, so the till can still update', async () => {
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    from.mockRejectedValueOnce(new Error('broken answer'));
+    watchPrinting({ branchId: 'A', orderId: 'o1', ids: ['i1'], label: 'Table 5', dropEmptyBill: false, resend: vi.fn() });
+    const firstCheck = timers.mock.calls[0][0] as () => Promise<void>;
+    timers.mockRestore();
+    vi.clearAllTimers();                                   // run it here, to see its error
+    expect(printWorkPending()).toBe(true);
+    await expect(firstCheck()).rejects.toThrow('broken answer');
+    expect(printWorkPending()).toBe(false);
   });
 
   it('a wake for another branch, or with the station off, does nothing', async () => {

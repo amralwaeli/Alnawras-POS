@@ -99,6 +99,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
+          // An error page must not replace the saved app, nor be shown instead of it.
+          if (!res.ok) return caches.match(SHELL_URL).then((saved) => saved || res);
           const copy = res.clone();
           caches.open(CACHE_NAME).then((c) => c.put(SHELL_URL, copy));
           return res;
@@ -107,6 +109,9 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+
+  // An open page reading index.html is looking for a newer build (main.tsx): the network answers, never the saved copy.
+  if (url.pathname === SHELL_URL) return;
 
   // Cache-first for hashed static assets (fast + works offline).
   event.respondWith(

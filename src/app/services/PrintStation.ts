@@ -2,7 +2,7 @@ import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { isNativeApp } from '../../lib/platform';
 import { PrintService, keepStationRunning, type PrintLine } from './PrintService';
-import { cachedPrinters } from '../controllers/PrinterController';
+import { activePrinters, reachablePrinters } from '../controllers/PrinterController';
 import { AlertService } from './AlertService';
 import { followUpName } from '../models/modifierLines';
 
@@ -219,7 +219,10 @@ export async function printClaimed(branchId: string, items: any[], cancels: any[
     }))),
   ];
 
-  const printers = cachedPrinters(branchId).filter(p => p.isActive && p.type === 'network' && p.ipAddress);
+  const printers = reachablePrinters(branchId);
+  // For `covered` below. A USB printer on another tablet counts too: its tickets go to the cashier or back, never
+  // confirmed unprinted. Read now: the list can be refreshed while the tickets are being sent.
+  const all = activePrinters(branchId);
   const printedOk = new Set<Job>();
   // Printers in parallel, one job at a time per printer (most take a single connection).
   await Promise.all(printers.map(async p => {
@@ -236,7 +239,7 @@ export async function printClaimed(branchId: string, items: any[], cancels: any[
   // printer has nothing to print (e.g. a kitchen screen). The rest go back, with the reason
   // the waiter sees, and are tried again on the next round.
   // An item printed on several tickets is printed only when all of them printed.
-  const covered = (j: Job) => printers.some(p => stationsOf(p).includes(j.station));
+  const covered = (j: Job) => all.some(p => stationsOf(p).includes(j.station));
 
   // A station printer that did not take its ticket (e.g. the shawarma printer dropped off
   // the network): print it at the cashier with a banner saying where to take it.
@@ -255,6 +258,9 @@ export async function printClaimed(branchId: string, items: any[], cancels: any[
   for (const [k, t] of printedHere) if (t < now - 12 * 3600_000) printedHere.delete(k);   // claims only go back 12 hours
   for (const j of printedOk) if (!j.cancel) for (const id of j.ids) printedHere.set(`${j.station}|${id}`, now);
   const failed = jobs.filter(j => covered(j) && !printedOk.has(j));
+  for (const { station } of failed) if (!printers.some(p => stationsOf(p).includes(station))) {
+    toast.error(`${stationName(station)} printer is plugged into another tablet`, { id: `print-elsewhere-${station}` });
+  }
   for (const [k, t] of cancelFailedAt) if (t < now - RETRY_MS) cancelFailedAt.delete(k);
   for (const j of failed) if (j.cancel) for (const id of j.ids) cancelFailedAt.set(id, now);
   const failedItems = new Set(failed.filter(j => !j.cancel).flatMap(j => j.ids));

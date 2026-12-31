@@ -19,8 +19,10 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: v
 import { toast } from 'sonner';
 let native = true;
 vi.mock('../../lib/platform', () => ({ isNativeApp: () => native }));
+let list: { here: any[]; branch: any[] } | null = null;         // null: the one network printer
 vi.mock('./PrinterController', () => ({
-  cachedPrinters: () => [{ id: 'k', isActive: true, type: 'network', ipAddress: '10.0.0.1', stations: ['kitchen'] }],
+  reachablePrinters: () => list?.here ?? printers,
+  activePrinters: () => list?.branch ?? printers,
 }));
 vi.mock('../services/PrintStation', () => ({ watchPrinting: vi.fn() }));
 vi.mock('../services/PrintService', () => ({
@@ -58,6 +60,7 @@ const serve = () => rpc.mockImplementation((fn: string, args: any) =>
 beforeEach(async () => {
   vi.useFakeTimers();
   native = true;
+  list = null;
   serverAhead = 0;
   db.length = 0;
   for (const k of Object.keys(store)) delete store[k];
@@ -354,5 +357,40 @@ describe('what the waiter is told', () => {
     vi.mocked(toast.success).mockClear();
     await order(); await flush();
     expect(vi.mocked(toast.success).mock.calls.some(c => /Printed directly/.test(String(c[0])))).toBe(false);
+  });
+});
+
+describe('USB printers', () => {
+  const usb = { id: 'u', isActive: true, type: 'usb', ipAddress: 'usb:04b8:0202', stations: ['kitchen'] };
+
+  it('one plugged into another tablet: this device still watches that its order printed', async () => {
+    list = { here: [], branch: [usb] };
+    expect((await order()).success).toBe(true);
+    expect(watchPrinting).toHaveBeenCalledTimes(1);
+    expect(PrintService.sendToPrinter).not.toHaveBeenCalled();
+  });
+
+  it('the same for a send made offline, once its replay reached the server', async () => {
+    list = { here: [], branch: [usb] };
+    submit = () => Promise.reject(new TypeError('Failed to fetch'));
+    expect((await order()).success).toBe(true);
+    await flush();
+    expect(watchPrinting).not.toHaveBeenCalled();
+    submit = () => answer({ data: [], error: null });
+    await OfflineSyncEngine.sync();
+    expect(watchPrinting).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(watchPrinting).mock.calls[0][0].ids).toHaveLength(2);
+  });
+
+  it('an offline print on one marks the lines printed, but says nothing about the shop network', async () => {
+    list = { here: [usb, { ...printers[0], stations: ['juice'] }], branch: [] };
+    list.branch = list.here;
+    delete store['alnawras_lan_ok_at'];
+    vi.mocked(PrintService.sendToPrinter).mockImplementation(async (j: any) => ({ success: j.printerIp === usb.ipAddress }));
+    submit = () => Promise.reject(new TypeError('Failed to fetch'));
+    expect((await order()).success).toBe(true);
+    await flush();
+    expect(queue()[0].items.every((i: any) => i.printed)).toBe(true);
+    expect(store['alnawras_lan_ok_at']).toBeUndefined();
   });
 });

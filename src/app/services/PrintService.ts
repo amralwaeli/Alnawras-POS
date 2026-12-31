@@ -13,10 +13,12 @@ import { cleanPrintText } from '../../lib/billFormat';
 
 /** Native socket printing in the Android app (LanPrinterPlugin.java). */
 export interface FoundPrinter { ip: string; port: number }
+export interface UsbPrinter { address: string; name: string }   // address: "usb:vvvv:pppp"
 
 const LanPrinter = registerPlugin<{
   print(o: { host: string; port: number; data: string }): Promise<void>;
   discover(): Promise<{ printers: FoundPrinter[]; networks: string[] }>;
+  listUsb(): Promise<{ printers: UsbPrinter[] }>;
   startStation(): Promise<void>;
   stopStation(): Promise<void>;
 }>('LanPrinter');
@@ -28,6 +30,22 @@ export const keepStationRunning = (on: boolean) =>
 
 /** Android app only: printers answering on port 9100 on the tablet's own network. */
 export const findPrinters = () => LanPrinter.discover();
+
+const USB_KEY = 'alnawras_usb_printers';
+/** USB printers this device has had plugged in. Kept when unplugged: printing then says so instead of skipping it. */
+export function seenUsbPrinters(): string[] {
+  try {
+    const seen = JSON.parse(localStorage.getItem(USB_KEY) || '[]');
+    return Array.isArray(seen) ? seen : [];
+  } catch { return []; }
+}
+
+/** Android app 1.5+: printers plugged into this device's USB port (an older app rejects with UNIMPLEMENTED). */
+export async function findUsbPrinters(): Promise<UsbPrinter[]> {
+  const { printers } = await LanPrinter.listUsb();
+  try { localStorage.setItem(USB_KEY, JSON.stringify([...new Set([...seenUsbPrinters(), ...printers.map(p => p.address)])])); } catch { /* storage blocked */ }
+  return printers;
+}
 
 function toBase64(bytes: Uint8Array): string {
   let s = '';

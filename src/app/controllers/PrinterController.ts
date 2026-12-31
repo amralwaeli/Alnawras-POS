@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabase';
+import { seenUsbPrinters } from '../services/PrintService';
 import type { Printer, Result } from '../models/types';
 
 /**
@@ -13,6 +14,21 @@ export function cachedPrinters(branchId: string): Printer[] {
     const all: Printer[] = JSON.parse(localStorage.getItem(KEY) || '[]');
     return Array.isArray(all) ? all.filter(p => p.branchId === branchId) : [];
   } catch { return []; }
+}
+
+/** The branch's active printers, on whatever device. A USB path typed by hand ("COM3", older versions) never printed: left out. */
+export function activePrinters(branchId: string): Printer[] {
+  return cachedPrinters(branchId)
+    .filter(p => p.isActive && (p.type === 'network' ? p.ipAddress : /^usb:[0-9a-f]{4}:[0-9a-f]{4}$/.test(p.usbPath ?? '')));
+}
+
+/** The active printers this device can print to: the network ones, and USB ones that were plugged into
+ *  this device (the list is shared, a USB printer hangs on one tablet). ipAddress holds the USB address. */
+export function reachablePrinters(branchId: string): Printer[] {
+  const usb = seenUsbPrinters();
+  return activePrinters(branchId)
+    .filter(p => p.type === 'network' || usb.includes(p.usbPath!))
+    .map(p => (p.type === 'usb' ? { ...p, ipAddress: p.usbPath } : p));
 }
 
 function writeCache(branchId: string, printers: Printer[]) {

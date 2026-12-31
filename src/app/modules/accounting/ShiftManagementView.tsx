@@ -12,7 +12,7 @@ import { supabase } from '../../../lib/supabase';
 import { formatTime } from '../../../lib/date';
 import { ExpenseForm, categoryLabel } from './ExpenseForm';
 import { useBranch } from '../../context/BranchContext';
-import { cachedPrinters } from '../../controllers/PrinterController';
+import { reachablePrinters } from '../../controllers/PrinterController';
 import { DELIVERY_APPS, NOT_ENTERED, deliveryChanges, deliveryTotal, type DeliveryAmounts, type DeliveryTyped } from '../../models/deliverySales';
 import { DeliveryFields } from '../reports/DeliveryApps';
 import { PrintService, cleanPrintText, type PrintLine } from '../../services/PrintService';
@@ -219,8 +219,8 @@ export function ShiftManagementView() {
 
   /** On the receipt (cashier) printers; on the website or with none set up, the browser's print. */
   const printShiftReport = (lines: PrintLine[]) => {
-    const printers = cachedPrinters(currentUser!.branchId)
-      .filter(p => p.isActive && p.type === 'network' && p.ipAddress && (p.stations || []).includes('cashier'));
+    const printers = reachablePrinters(currentUser!.branchId)
+      .filter(p => (p.stations || []).includes('cashier'));
     const browserPrint = () => {
       const win = window.open('', '', 'width=400,height=600');
       if (!win) return;

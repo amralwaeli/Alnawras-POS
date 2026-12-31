@@ -22,6 +22,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- A USB printer is plugged in: ticking "Always" keeps the permission after a re-plug or a restart. -->
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/usb_printer_filter" />
+
         </activity>
 
         <!-- Print station: keeps printing waiter orders while another app is in front. -->
@@ -44,6 +52,8 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
     </application>
+
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <!-- Permissions -->
 

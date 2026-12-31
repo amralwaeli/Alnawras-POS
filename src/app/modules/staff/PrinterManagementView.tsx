@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { toast } from 'sonner';
 import { usePOS } from '../../context/POSContext';
-import { PrintService, findPrinters, type FoundPrinter } from '../../services/PrintService';
+import { PrintService, findPrinters, findUsbPrinters, seenUsbPrinters, type FoundPrinter, type UsbPrinter } from '../../services/PrintService';
 import { isNativeApp } from '../../../lib/platform';
 import { isPrintStation, setPrintStation } from '../../services/PrintStation';
 import { PrinterController, cachedPrinters } from '../../controllers/PrinterController';
@@ -199,6 +199,8 @@ function StationDialog({
 
 // ── Printer Dialog ────────────────────────────────────────────────────────────
 
+const USB_HINT = 'USB printers are added from the "Printers found" list, on the tablet they are plugged into.';
+
 const emptyPrinterForm = {
   name: '',
   type: 'network' as 'network' | 'usb',
@@ -213,14 +215,14 @@ const emptyPrinterForm = {
 function PrinterDialog({
   open,
   printer,
-  prefillIp,
+  prefill,
   stations,
   onClose,
   onSave,
 }: {
   open: boolean;
   printer: PrinterType | null;
-  prefillIp?: string;
+  prefill?: Partial<typeof emptyPrinterForm>;
   stations: Station[];
   onClose: () => void;
   onSave: (p: Omit<PrinterType, 'id' | 'branchId' | 'createdAt'> & { id?: string }) => void;
@@ -238,9 +240,9 @@ function PrinterDialog({
         paperWidth: String(printer.paperWidth ?? 80),
         stations: printer.stations,
         isActive: printer.isActive,
-      } : { ...emptyPrinterForm, ipAddress: prefillIp ?? '' });
+      } : { ...emptyPrinterForm, ...prefill });
     }
-  }, [open, printer, prefillIp]);
+  }, [open, printer, prefill]);
 
   const toggleStation = (stationId: string) =>
     setForm(prev => ({
@@ -254,7 +256,7 @@ function PrinterDialog({
     e.preventDefault();
     if (!form.name.trim()) { toast.error('Printer name is required'); return; }
     if (form.type === 'network' && !form.ipAddress.trim()) { toast.error('IP address is required'); return; }
-    if (form.type === 'usb' && !form.usbPath.trim()) { toast.error('USB path is required'); return; }
+    if (form.type === 'usb' && !form.usbPath.trim()) { toast.error(USB_HINT); return; }
     onSave({
       id: printer?.id,
       name: form.name.trim(),
@@ -296,7 +298,7 @@ function PrinterDialog({
                   <div className="flex items-center gap-2"><Wifi className="size-3.5" /> Network (IP)</div>
                 </SelectItem>
                 <SelectItem value="usb">
-                  <div className="flex items-center gap-2"><Usb className="size-3.5" /> USB / Serial</div>
+                  <div className="flex items-center gap-2"><Usb className="size-3.5" /> USB</div>
                 </SelectItem>
               </SelectContent>
             </Select>
@@ -315,12 +317,13 @@ function PrinterDialog({
                   onChange={e => setForm(p => ({ ...p, port: e.target.value }))} />
               </div>
             </div>
-          ) : (
+          ) : form.usbPath ? (
             <div>
-              <Label htmlFor="printer-usb">USB Port / Path</Label>
-              <Input id="printer-usb" placeholder="e.g. COM3 or /dev/usb/lp0" value={form.usbPath}
-                onChange={e => setForm(p => ({ ...p, usbPath: e.target.value }))} />
+              <Label htmlFor="printer-usb">USB address</Label>
+              <Input id="printer-usb" value={form.usbPath} readOnly />
             </div>
+          ) : (
+            <p className="text-sm text-gray-600">{USB_HINT}</p>
           )}
 
           <div>
@@ -398,12 +401,18 @@ export function PrinterManagementView() {
   // Shared by every device of the branch (database); this device's copy until it loads.
   useEffect(() => { PrinterController.load(branchId).then(setPrinters); }, [branchId]);
 
-  // Android app: look for printers on the tablet's network as soon as the screen opens.
+  // Android app: look for printers in the USB port and on the tablet's network as soon as the screen opens.
+  const [usbFound, setUsbFound] = useState<UsbPrinter[] | 'old app' | null>(null);
   const [found, setFound] = useState<{ printers: FoundPrinter[]; networks: string[] } | null>(null);
   const [scanning, setScanning] = useState(false);
-  const [prefillIp, setPrefillIp] = useState<string | undefined>();
+  const [prefill, setPrefill] = useState<Partial<typeof emptyPrinterForm> | undefined>();
   const scan = async () => {
     setScanning(true);
+    // Not awaited: USB answers at once, the network search takes seconds.
+    findUsbPrinters().then(setUsbFound, (err: any) => {
+      if (err?.code === 'UNIMPLEMENTED') setUsbFound('old app');
+      else toast.error(friendlyError(err, 'Could not check the USB port'));
+    });
     try { setFound(await findPrinters()); }
     catch (err: any) {
       // An app installed before this feature has no scan: ask for the new APK.
@@ -464,6 +473,20 @@ export function PrinterManagementView() {
   };
 
   const stationById = (id: string) => stations.find(s => s.id === id);
+
+  const usbHere = seenUsbPrinters();
+  const foundRows = [
+    ...(Array.isArray(usbFound) ? usbFound : []).map(u => ({
+      address: u.address, port: 9100, label: `${u.name} (USB)`,
+      added: printers.find(p => p.type === 'usb' && p.usbPath === u.address),
+      prefill: { type: 'usb' as const, usbPath: u.address, name: u.name, stations: ['cashier'] },
+    })),
+    ...(found && !scanning ? found.printers : []).map(fp => ({
+      address: fp.ip, port: fp.port, label: fp.ip,
+      added: printers.find(p => p.type === 'network' && p.ipAddress === fp.ip),
+      prefill: { ipAddress: fp.ip },
+    })),
+  ];
 
   return (
     <div className="p-4 sm:p-6 space-y-8">
@@ -586,7 +609,7 @@ export function PrinterManagementView() {
             <h2 className="text-lg font-semibold">Printers</h2>
             <p className="text-sm text-gray-500">Connect printers and assign them to stations</p>
           </div>
-          <Button size="sm" onClick={() => { setEditingPrinter(null); setPrefillIp(undefined); setPrinterDialogOpen(true); }}>
+          <Button size="sm" onClick={() => { setEditingPrinter(null); setPrefill(undefined); setPrinterDialogOpen(true); }}>
             <Plus className="size-4 mr-1" /> Add Printer
           </Button>
         </div>
@@ -595,7 +618,7 @@ export function PrinterManagementView() {
           <div className="mb-4 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-medium text-sm flex items-center gap-2">
-                <Search className="size-4 text-blue-600" /> Printers on this network
+                <Search className="size-4 text-blue-600" /> Printers found
                 {found && found.networks.length > 0 && <span className="text-xs font-normal text-gray-500">({found.networks.join(', ')})</span>}
               </p>
               <Button size="sm" variant="outline" onClick={scan} disabled={scanning}>
@@ -603,38 +626,39 @@ export function PrinterManagementView() {
                 {scanning ? 'Searching…' : 'Search again'}
               </Button>
             </div>
+            {foundRows.length > 0 && (
+              <ul className="mt-3 divide-y divide-blue-100">
+                {foundRows.map(row => (
+                  <li key={row.address} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span className="font-mono text-sm break-words min-w-0">{row.label}</span>
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="outline" onClick={async () => {
+                        const res = await PrintService.sendToPrinter(PrintService.testPage({ name: row.label, ipAddress: row.address, port: row.port }));
+                        if (res.success) toast.success(`Sent a test page to ${row.label}`);
+                        else toast.error(res.error || 'Printer not reachable');
+                      }}>
+                        <Printer className="size-3.5 mr-1" /> Test
+                      </Button>
+                      {row.added ? (
+                        <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 rounded-md px-2 py-1.5 self-center">Added as {row.added.name}</span>
+                      ) : (
+                        <Button size="sm" onClick={() => { setEditingPrinter(null); setPrefill(row.prefill); setPrinterDialogOpen(true); }}>
+                          <Plus className="size-3.5 mr-1" /> Add
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {usbFound === 'old app'
+              ? <p className="text-xs text-gray-500 mt-2">To find USB printers, install app 1.5 on this tablet.</p>
+              : usbFound?.length === 0 && <p className="text-sm text-gray-600 mt-2">No USB printer is plugged into this tablet.</p>}
             {found && !scanning && (
               found.networks.length === 0 ? (
                 <p className="text-sm text-gray-600 mt-2">This tablet is not connected to a network. Plug in the Ethernet cable or join the Wi-Fi, then search again.</p>
-              ) : found.printers.length === 0 ? (
-                <p className="text-sm text-gray-600 mt-2">No printers found. Check each printer is switched on and plugged into the same network, then search again.</p>
-              ) : (
-                <ul className="mt-3 divide-y divide-blue-100">
-                  {found.printers.map(fp => {
-                    const added = printers.find(p => p.type === 'network' && p.ipAddress === fp.ip);
-                    return (
-                      <li key={fp.ip} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                        <span className="font-mono text-sm">{fp.ip}</span>
-                        <div className="flex gap-2">
-                          <Button size="sm" variant="outline" onClick={async () => {
-                            const res = await PrintService.sendToPrinter(PrintService.testPage({ name: fp.ip, ipAddress: fp.ip, port: fp.port }));
-                            if (res.success) toast.success(`Sent a test page to ${fp.ip}`);
-                            else toast.error(res.error || 'Printer not reachable');
-                          }}>
-                            <Printer className="size-3.5 mr-1" /> Test
-                          </Button>
-                          {added ? (
-                            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 rounded-md px-2 py-1.5 self-center">Added as {added.name}</span>
-                          ) : (
-                            <Button size="sm" onClick={() => { setEditingPrinter(null); setPrefillIp(fp.ip); setPrinterDialogOpen(true); }}>
-                              <Plus className="size-3.5 mr-1" /> Add
-                            </Button>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
+              ) : found.printers.length === 0 && (
+                <p className="text-sm text-gray-600 mt-2">No network printers found. Check each printer is switched on and plugged into the same network, then search again.</p>
               )
             )}
           </div>
@@ -647,7 +671,7 @@ export function PrinterManagementView() {
             <Printer className="size-10 text-gray-300 mx-auto mb-3" />
             <p className="font-medium text-gray-500 mb-1">No printers configured</p>
             <p className="text-sm text-gray-500 mb-4">Add a printer and assign it to a station</p>
-            <Button size="sm" onClick={() => { setEditingPrinter(null); setPrefillIp(undefined); setPrinterDialogOpen(true); }}>
+            <Button size="sm" onClick={() => { setEditingPrinter(null); setPrefill(undefined); setPrinterDialogOpen(true); }}>
               <Plus className="size-4 mr-1" /> Add Printer
             </Button>
           </div>
@@ -702,16 +726,18 @@ export function PrinterManagementView() {
                   </div>
 
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {printer.type === 'network' && (
+                    {printer.type === 'usb' && !usbHere.includes(printer.usbPath ?? '') ? (
+                      <span className="text-xs text-gray-500 self-center">Plugged into another tablet</span>
+                    ) : (
                       <Button size="sm" variant="outline" onClick={async () => {
-                        const res = await PrintService.sendToPrinter(PrintService.testPage(printer));
+                        const res = await PrintService.sendToPrinter(PrintService.testPage(printer.type === 'usb' ? { ...printer, ipAddress: printer.usbPath } : printer));
                         if (res.success) toast.success(`Sent a test page to ${printer.name}`);
                         else toast.error(res.error || 'Printer not reachable');
                       }}>
                         <Printer className="size-3.5 mr-1" /> Test
                       </Button>
                     )}
-                    <Button size="sm" variant="outline" onClick={() => { setEditingPrinter(printer); setPrefillIp(undefined); setPrinterDialogOpen(true); }} className="flex-1">
+                    <Button size="sm" variant="outline" onClick={() => { setEditingPrinter(printer); setPrefill(undefined); setPrinterDialogOpen(true); }} className="flex-1">
                       <Edit className="size-3.5 mr-1" /> Edit
                     </Button>
                     <AlertDialog>
@@ -749,7 +775,7 @@ export function PrinterManagementView() {
       <PrinterDialog
         open={printerDialogOpen}
         printer={editingPrinter}
-        prefillIp={prefillIp}
+        prefill={prefill}
         stations={stations}
         onClose={() => { setPrinterDialogOpen(false); setEditingPrinter(null); }}
         onSave={handleSavePrinter}

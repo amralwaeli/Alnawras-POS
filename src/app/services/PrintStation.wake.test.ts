@@ -13,8 +13,10 @@ vi.mock('../../lib/supabase', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock('../../lib/platform', () => ({ isNativeApp: () => true }));
 vi.mock('../controllers/PrinterController', () => ({
-  cachedPrinters: () => [{ id: 'k', name: 'Kitchen', isActive: true, type: 'network', ipAddress: '10.0.0.1', stations: ['kitchen'] }],
+  reachablePrinters: () => printers,
+  activePrinters: () => printers,
 }));
+const printers = [{ id: 'k', name: 'Kitchen', isActive: true, type: 'network', ipAddress: '10.0.0.1', stations: ['kitchen'] }];
 vi.mock('./PrintService', () => ({
   keepStationRunning: async () => {},
   PrintService: { render: () => new Uint8Array(), formatKitchenTicket: (_l: any, lines: any[]) => lines, formatCancelTicket: () => [], sendToPrinter: vi.fn() },

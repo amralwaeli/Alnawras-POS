@@ -8,13 +8,17 @@ vi.mock('../../lib/supabase', () => ({
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock('../controllers/PrinterController', () => ({
-  cachedPrinters: () => [
-    { id: 'k', name: 'Kitchen', isActive: true, type: 'network', ipAddress: '10.0.0.1', stations: ['kitchen'] },
-    { id: 'd', name: 'Drinks', isActive: true, type: 'network', ipAddress: '10.0.0.2', stations: ['juice'] },
-  ],
+  reachablePrinters: () => here,
+  activePrinters: () => [...here, ...away],
 }));
+const network = [
+  { id: 'k', name: 'Kitchen', isActive: true, type: 'network', ipAddress: '10.0.0.1', stations: ['kitchen'] },
+  { id: 'd', name: 'Drinks', isActive: true, type: 'network', ipAddress: '10.0.0.2', stations: ['juice'] },
+];
+let here: any[] = network, away: any[] = [];   // away: plugged into another tablet
 
-import { printClaimed, watchPrinting, notPrintedReason, notPrintedBody, routeItems } from './PrintStation';
+import { toast } from 'sonner';
+import { printClaimed, watchPrinting, notPrintedReason, notPrintedBody, offlineBanner, routeItems } from './PrintStation';
 import { PrintService } from './PrintService';
 import { AlertService } from './AlertService';
 
@@ -87,6 +91,29 @@ describe('print station', () => {
     await printClaimed('A', [{ ...item, created_at: 't2' }], []);    // claim ran out and came back
     expect(sent).toEqual([]);
     expect(calls('confirm_print_jobs').map(c => c.p_item_ids)).toEqual([['item-meal-2'], ['item-meal-2']]);
+  });
+});
+
+describe('a USB printer plugged into another tablet', () => {
+  const usb = { id: 'u', name: 'Shawarma', isActive: true, type: 'usb', usbPath: 'usb:04b8:0202', stations: ['shawarma'] };
+  const wrap = { id: 'wrap-1', order_id: 'o2', created_at: 'w1', product_name: 'Wrap', quantity: 1, station: 'shawarma', table_number: 5 };
+  beforeEach(() => { away = [usb]; vi.mocked(toast.error).mockClear(); });
+  afterEach(() => { here = network; away = []; });
+
+  it('its ticket prints at the cashier with the banner', async () => {
+    here = [{ ...network[0], stations: ['cashier'] }];
+    await printClaimed('A', [wrap], []);
+    expect(sent).toEqual(['10.0.0.1']);
+    expect(vi.mocked(PrintService.render).mock.lastCall![0][0]).toMatchObject({ text: offlineBanner('shawarma') });
+    expect(calls('confirm_print_jobs')).toEqual([{ p_branch_id: 'A', p_item_ids: ['wrap-1'] }]);
+  });
+
+  it('with no cashier printer its ticket and its cancel go back, unconfirmed, and the station says why', async () => {
+    await printClaimed('A', [{ ...wrap, id: 'wrap-2' }], [{ ...wrap, id: 'wrap-3' }]);
+    expect(sent).toEqual([]);
+    expect(calls('confirm_print_jobs')).toEqual([]);
+    expect(calls('release_print_jobs')).toEqual([{ p_branch_id: 'A', p_item_ids: ['wrap-2'], p_cancel_ids: ['wrap-3'], p_error: 'The shawarma printer did not get it' }]);
+    expect(toast.error).toHaveBeenCalledWith('Shawarma printer is plugged into another tablet', { id: 'print-elsewhere-shawarma' });
   });
 });
 

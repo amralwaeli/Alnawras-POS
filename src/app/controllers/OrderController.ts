@@ -5,7 +5,7 @@ import { PrintService } from '../services/PrintService';
 import { OfflineSyncEngine, isNetworkError, isLateError, withCutoff, serverTimeFor, measureServerClock } from '../services/OfflineSyncEngine';
 import { isNativeApp } from '../../lib/platform';
 import { toast } from 'sonner';
-import { cachedPrinters } from './PrinterController';
+import { activePrinters, reachablePrinters } from './PrinterController';
 import { watchPrinting } from '../services/PrintStation';
 import { rpcChoices } from '../models/modifierLines';
 import { splitLineQty } from '../../lib/money';
@@ -123,8 +123,9 @@ export class OrderController {
       let createdRow: any = null;
       // The server opened the table's bill (0080): it marked the table, and may have joined a bill already open there.
       let opened = false, joined = false;
-      const printers = cachedPrinters(branchId).filter((p: any) => p.isActive && p.type === 'network' && p.ipAddress);
-      const cut = sendCutoff(printers);
+      const printers = reachablePrinters(branchId);
+      // Network ones only: a USB printer answering says nothing about being on the printers' network.
+      const cut = sendCutoff(printers.filter(p => p.type === 'network'));
       const cutoff = cut?.at ?? null;
 
       // ── Create the order if one does not already exist ─────────────────────
@@ -328,8 +329,8 @@ export class OrderController {
       if (sentOnline) {
         // Online, the print station (the cashier tablet on the printers' network, migration 0048)
         // prints the tickets, so this phone can be on any internet.
-        if (printers.length) watch(lineIds);
-      } else if (printers.length) {
+        if (activePrinters(branchId).length) watch(lineIds);
+      } else if (activePrinters(branchId).length) {
         // Once the queue has sent it, the lines this device did not print are the station's: watched as online.
         // shortcut: in memory, so a replay after the app restarted is not watched; upgrade by storing the watch in the entry.
         if (queuedEntry) OfflineSyncEngine.onReplayed(queuedEntry, e => {
@@ -405,7 +406,7 @@ export class OrderController {
     const byStation: Record<string, any[]> = {};
     for (const it of items) (byStation[it.station || 'kitchen'] ??= []).push(it);
     const printed: string[] = [];
-    let tried = false;
+    let tried = false, lan = false;                 // network printers only: a USB one says nothing about the network
     await Promise.all(Object.entries(byStation).map(async ([station, stationItems]) => {
       let ok = false;
       for (const p of printers.filter(p => (p.stations?.length ? p.stations : ['kitchen']).includes(station))) {
@@ -414,11 +415,11 @@ export class OrderController {
           bytes: PrintService.render(PrintService.formatKitchenTicket(order, stationItems, station, addOn), p.paperWidth),
         });
         ok ||= res.success;
-        tried = true;
+        if (p.type === 'network') { tried = true; lan ||= res.success; }
       }
       if (ok) printed.push(...stationItems.map(i => i.id));
     }));
-    if (tried) noteLan(printed.length > 0);         // e.g. a phone gone onto 4G stops using the cutoff
+    if (tried) noteLan(lan);         // e.g. a phone gone onto 4G stops using the cutoff
     if (printed.length) {
       OfflineSyncEngine.markPrinted(orderId, printed);
       // A send cut off on the shop network; the replay's "Saved to the bill" replaces this (same id).

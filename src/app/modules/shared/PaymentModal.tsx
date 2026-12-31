@@ -17,7 +17,7 @@ import { DEFAULT_RECEIPT_FORMAT, type ReceiptFormat } from '../../../lib/billFor
 import { INVOICE_FROM } from '../../../lib/branding';
 import { LoyaltyController } from '../../controllers/LoyaltyController';
 import { DebtController, DebtAccount, DEBT_KIND_LABEL, DEBT_KIND_PCT } from '../../controllers/DebtController';
-import { cachedPrinters } from '../../controllers/PrinterController';
+import { cachedPrinters, reachablePrinters } from '../../controllers/PrinterController';
 import type { Customer, DiscountPreset } from '../../models/types';
 import { ROLE_PERMISSIONS, permissionsFor } from '../../models/types';
 import { DeviceService } from '../../services/DeviceService';
@@ -171,8 +171,8 @@ export function completedOrderTotals(row: any): { subtotal: number; discount: nu
 
 /** Sends receipt lines to the branch's receipt (cashier-station) printers. True once at least one took it. */
 export async function sendToReceiptPrinters(branchId: string, lines: ReceiptLine[]): Promise<boolean> {
-  const printers = cachedPrinters(branchId)
-    .filter((p: any) => p.isActive && p.type === 'network' && (p.stations || []).includes('cashier'));
+  const printers = reachablePrinters(branchId)
+    .filter(p => (p.stations || []).includes('cashier'));
   if (!printers.length) { toast.error(NO_RECEIPT_PRINTER); return false; }
   const results = await Promise.all(printers.map(printer =>
     PrintService.sendToPrinter({ printerIp: printer.ipAddress!, printerPort: printer.port || 9100, bytes: PrintService.render(lines, printer.paperWidth, { margin: true }) })
@@ -574,8 +574,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
   const printBill = () => {
     if (!order || !currentUser) return;
     const billNo = order.billNumber ?? '';
-    const printers = cachedPrinters(currentUser.branchId)
-      .filter((p: any) => p.isActive && p.type === 'network' && (p.stations || []).includes('cashier'));
+    const printers = reachablePrinters(currentUser.branchId)
+      .filter(p => (p.stations || []).includes('cashier'));
     const lines = buildReceiptLines({ businessName, billNo, order: billOrder, cashier: currentUser.name, totals, format: branchSettings.receiptFormat });
     if (!printers.length) {
       // In the app window.open would push Chrome over SmartPos.
@@ -761,7 +761,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
       try {
         const printers: any[] = cachedPrinters(currentUser.branchId);
         if (printers.length) {
-          const cashierPrinters = printers.filter((p: any) => p.isActive && p.type === 'network' && (p.stations || []).includes('cashier'));
+          const cashierPrinters = reachablePrinters(currentUser.branchId).filter(p => (p.stations || []).includes('cashier'));
 
           const receipt = buildReceiptLines({
             businessName, billNo, order: billOrder, cashier: currentUser?.name || '', totals: paid, format: branchSettings.receiptFormat,
@@ -778,7 +778,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
           for (const printer of cashierPrinters) {
             // Not awaited: a switched-off printer must not hold up the till.
             void PrintService.sendToPrinter({
-              printerIp: printer.ipAddress,
+              printerIp: printer.ipAddress!,
               printerPort: printer.port || 9100,
               bytes: PrintService.render(receipt, printer.paperWidth, { margin: true }),
             }).then(res => {

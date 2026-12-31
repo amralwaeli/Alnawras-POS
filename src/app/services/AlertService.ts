@@ -10,13 +10,14 @@ import { useEffect, useReducer } from 'react';
 
 export interface AppAlert {
   id: string;                 // stable id, e.g. `table-<id>` — used to de-dupe
-  kind: 'table' | 'pickup' | 'item' | 'print';
+  kind: 'table' | 'pickup' | 'item' | 'print' | 'stock';   // stock: a line of the one availability window (pilot)
   title: string;
   body: string;
   tableId?: string;           // for table calls — cleared on acknowledge
   /** A main button instead of Acknowledge (e.g. "Send again"); Close is then shown below it. */
   action?: { label: string; run: () => void };
   dismissLabel?: string;      // the button under the action (default "Close")
+  back?: boolean;             // kind 'stock': available again before anyone tapped
 }
 
 let alerts: AppAlert[] = [];
@@ -29,6 +30,7 @@ export const AlertService = {
     alerts = [...alerts, a];
     emit();
   },
+  update(a: AppAlert) { alerts = alerts.map(x => x.id === a.id ? a : x); emit(); },
   isShowing(id: string) { return alerts.some(a => a.id === id); },
   dismiss(id: string) {
     if (!alerts.some(x => x.id === id)) return;
@@ -62,6 +64,8 @@ export function unlockAudio() {
 }
 
 function beepOnce() {
+  // The overlay's effect can miss a dismiss made during a render. Muted, not stopped: it can miss the next alert's start too.
+  if (!alerts.length) return;
   unlockAudio();
   if (!audioCtx) return;
   try {

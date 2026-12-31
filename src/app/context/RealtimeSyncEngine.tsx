@@ -14,6 +14,7 @@ import { AlertService } from '../services/AlertService';
 import { needsStation, wakePrintStation, setStaffFeed } from '../services/PrintStation';
 import { rolesOf } from '../models/types';
 import { useAuth } from './AuthContext';
+import { useBranch } from './BranchContext';
 import { useOrders } from './OrdersContext';
 import { useTables } from './TablesContext';
 import { useCatalog } from './CatalogContext';
@@ -28,7 +29,19 @@ export function RealtimeSyncEngine() {
   const justAdded = useRef<Set<string>>(new Set());
   const haveOrder = (id: string) => justAdded.current.has(id) || ordersRef.current.some(o => o.id === id);
   const { setTables } = useTables();
-  const { setProducts, setCategories } = useCatalog();
+  const { products, setProducts, setCategories } = useCatalog();
+  // The latest menu, for the realtime callback; it also updates this itself, so two quick changes both count.
+  const productsRef = useRef(products);
+  productsRef.current = products;
+  const { hasFeature } = useBranch();
+  const pilot = useRef(false);
+  pilot.current = hasFeature('pilot');
+  const available = (x: any) => (x.kitchenStatus || 'available') === 'available' && (x.availabilityStatus || 'available') === 'available';
+  // Pilot: a new "not available" line, or the present state on the line of one nobody has acknowledged yet.
+  const tellItem = (p: (typeof products)[number], isNew = false) => {
+    const a = { id: `stock-${p.id}`, kind: 'stock' as const, title: p.name, body: available(p) ? 'Available again' : 'Not available now', back: available(p) };
+    if (AlertService.isShowing(a.id)) AlertService.update(a); else if (isNew) AlertService.push(a);
+  };
 
   // Tables already flagged "needs waiter" (seeded from load) so we only alert on
   // a genuine NEW call (false → true), never on pre-existing/stale flags.
@@ -54,7 +67,7 @@ export function RealtimeSyncEngine() {
         .or(`status.eq.open,and(status.eq.completed,created_at.gte.${new Date(new Date().setHours(0,0,0,0)).toISOString()})`),
     ]);
 
-    if (prodRes.success)   setProducts(prodRes.data);
+    if (prodRes.success)   { setProducts(prodRes.data); prodRes.data.forEach(p => tellItem(p)); }
     if (catRes.success)    setCategories(catRes.data);
     if (tableRes.success) {
       setTables(tableRes.data);
@@ -140,9 +153,18 @@ export function RealtimeSyncEngine() {
           return;
         }
         const mapped = mapProduct(row);
-        const available = (x: any) => (x.kitchenStatus || 'available') === 'available' && (x.availabilityStatus || 'available') === 'available';
         // The kitchen just marked an item finished: tell the floor (like a table call); clear it when it's back.
         const toldFloor = rolesOf(currentUser).some(r => ['waiter', 'swaiter', 'cashier', 'manager', 'admin'].includes(r));
+        if (pilot.current) {
+          const before = productsRef.current.find(prod => prod.id === mapped.id);
+          const withItem = (prev: typeof products) =>
+            prev.some(prod => prod.id === mapped.id) ? prev.map(prod => prod.id === mapped.id ? mapped : prod) : [...prev, mapped];
+          productsRef.current = withItem(productsRef.current);
+          setProducts(withItem);
+          // Not inside the updater, as below: React runs that while rendering, and the beep can miss its start or its stop.
+          tellItem(mapped, toldFloor && !!before && available(before) && !available(mapped));
+          return;
+        }
         setProducts(prev => {
           const before = prev.find(prod => prod.id === mapped.id);
           if (toldFloor && before && available(before) && !available(mapped)) {

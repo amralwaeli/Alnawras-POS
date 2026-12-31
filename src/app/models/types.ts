@@ -257,7 +257,7 @@ export interface Expense {
 // ==================== Multi-tenant: Organizations & Branches ====================
 
 /** The set of feature modules that can be toggled on/off per branch by the
- *  super-admin. Absent key = enabled (fail-open for older rows), except dynamicQr. */
+ *  super-admin. Absent key = enabled (fail-open for older rows), except dynamicQr and pilot. */
 export interface BranchFeatures {
   loyalty: boolean;
   workforce: boolean;
@@ -275,15 +275,18 @@ export interface BranchFeatures {
   cardPayments: boolean;
   /** Bank as a payment method, switched off the same way as Card. */
   bankPayments: boolean;
+  /** This branch gets new behaviour first; off = it works as released. */
+  pilot: boolean;
 }
 
 export type BranchFeatureKey = keyof BranchFeatures;
 
-/** The default: all on, but dynamicQr. No bank app can pay the QR it draws, so the uploaded picture shows unless it is switched on. */
+/** The default: all on, but pilot and dynamicQr. No bank app can pay the QR it draws, so the uploaded picture shows unless it is switched on. */
 export const ALL_FEATURES_ON: BranchFeatures = {
   loyalty: true, workforce: true, biometrics: true, invoices: true,
   pickup: true, groupOrdering: true, reports: true, accounting: true,
   kitchen: true, dynamicQr: false, cardPayments: true, bankPayments: true,
+  pilot: false,
 };
 
 /** Human labels for the super-admin feature toggles. */
@@ -300,6 +303,7 @@ export const FEATURE_LABELS: Record<BranchFeatureKey, string> = {
   dynamicQr: 'Dynamic Payment QR',
   cardPayments: 'Card Payments',
   bankPayments: 'Bank Payments',
+  pilot: 'Gets new fixes first',
 };
 
 export interface Organization {

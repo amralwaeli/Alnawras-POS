@@ -316,6 +316,17 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[
   return out;
 }
 
+/** A space into every word wider than `max`, so wrap() never leaves a word that runs off the paper. */
+function splitLongWords(ctx: CanvasRenderingContext2D, text: string, max: number): string {
+  return text.split(' ').map(word => {
+    let out = '', part = '';
+    for (const c of word) {
+      if (part && ctx.measureText(part + c).width > max) { out += part + ' '; part = c; } else part += c;
+    }
+    return out + part;
+  }).join(' ');
+}
+
 // A printer that accepts the connection but never takes the ticket must not freeze the print station.
 const PRINT_TIMEOUT_MS = 10_000;
 // Receipt pictures (pilot), by their bytes: only these get the longer times below, kitchen tickets never do.
@@ -416,10 +427,15 @@ export class PrintService {
   /** `margin`: customer receipts keep a blank edge on both sides (see buildEscPos). */
   static render(lines: ReceiptLine[], paperWidth: 58 | 80 = 80, { margin = false } = {}): Uint8Array {
     if (margin && pictureReceipts) {
-      const { pixels, width, height } = PrintService.draw(lines, paperWidth, undefined, true, true);
-      const job = receiptToEscPos(pixels, width, height);
-      pictureJobs.add(job);
-      return job;
+      try {
+        const { pixels, width, height } = PrintService.draw(lines, paperWidth, undefined, true, true);
+        const job = receiptToEscPos(pixels, width, height);
+        pictureJobs.add(job);
+        return job;
+      } catch (err) {
+        console.warn('[PrintService] Receipt picture failed, printing it as text', err);
+        lines = lines.filter(l => l !== 'logo');   // the logo needs drawing too
+      }
     }
     if (PRINT_MODE === 'image') {
       const { pixels, width, height } = PrintService.draw(lines, paperWidth, undefined, margin);
@@ -453,49 +469,74 @@ export class PrintService {
    * Draws lines on a canvas at the paper width (80 mm = 576 dots, 58 mm = 384) as 1-bit
    * pixels. The browser shapes Arabic and lays out right-to-left text, which the
    * printer's own text mode can't.
-   * `picture` (pilot receipts): the same layout in Arimo, and a value that does not fit beside its label goes below it.
+   * `picture` (pilot receipts): Arimo, clear size steps (name > TOTAL > rows > address > "Powered by"), the same gap
+   * above and below every dashed line, air under the name and above TOTAL, choices close under their item, and a value
+   * that does not fit beside its label goes below it.
    */
   private static draw(lines: ReceiptLine[], paperWidth: 58 | 80 = 80, logo: HTMLCanvasElement | null = printLogo, margin = false, picture = false): { pixels: Uint8Array; width: number; height: number } {
     const width = paperWidth === 58 ? 384 : 576;
     // 58 mm stays at 20 px, not 16: smaller Arabic is hard to read on thermal paper.
-    const [smallPx, normalPx, mediumPx, largePx] = paperWidth === 58 ? [16, 20, 25, 30] : [18, 24, 30, 36];
+    const [smallPx, normalPx, mediumPx, largePx] = picture ? (paperWidth === 58 ? [16, 20, 23, 23] : [18, 24, 28, 28]) : paperWidth === 58 ? [16, 20, 25, 30] : [18, 24, 30, 36];
+    // picture only: address lines; the name on one line down to nameMin, else on as few balanced lines as it needs.
+    const [addressPx, nameMin, nameMax] = paperWidth === 58 ? [18, 27, 34] : [21, 32, 44];
     // margin: one printer column (12 dots) more at each side, as buildEscPos's margin; top and bottom stay 4.
-    const pad = 4, edge = margin ? 16 : pad, max = width - edge * 2, gap = 12, ruleH = 14;
+    const pad = picture ? 8 : 4, edge = margin ? 16 : pad, max = width - edge * 2, gap = 12, ruleH = picture ? normalPx : 14;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas is not available for printing');
 
     // Layout pass: wrap every line to the paper width and total the height.
-    type Row = { text: string; value?: string; font: string; px: number; h: number; align: 'left' | 'center' | 'right'; rtl: boolean };
-    const rows: (Row | 'rule' | 'logo')[] = [];
+    type Row = { text: string; value?: string; font: string; px: number; h: number; mid: number; indent: number; align: 'left' | 'center' | 'right'; rtl: boolean };
+    const rows: (Row | 'rule' | 'logo' | number)[] = [];   // number: blank dots
     const logoS = logo ? Math.min(1, (width * 0.45) / logo.width) : 0;
     const logoH = logo ? Math.round(logo.height * logoS) + gap : 0;
     let height = pad * 2;
     if (picture) void loadReceiptFont();   // tried again here when it could not load before
+    const nameLine = picture ? lines.find(l => l !== 'logo') : undefined;
     for (const l of lines) {
       if (l === 'rule') { rows.push('rule'); height += ruleH; continue; }
       if (l === 'logo') { if (logo) { rows.push('logo'); height += logoH; } continue; }
-      const px = l.style === 'large' ? largePx : l.style === 'medium' ? mediumPx : l.style === 'small' ? smallPx : normalPx;
-      const font = `${l.style && l.style !== 'small' ? 'bold ' : ''}${px}px ${picture ? receiptFont : 'sans-serif'}`;
-      const rtl = startsRtl(l.text);
+      const isName = l === nameLine && l.style === 'large';
+      let px = l.style === 'large' ? largePx : l.style === 'medium' ? mediumPx : l.style === 'small' ? smallPx : normalPx;
+      if (picture && !l.style && !rows.includes('rule')) px = addressPx;
+      const fontAt = (n: number) => `${l.style && l.style !== 'small' ? 'bold ' : ''}${n}px ${picture ? receiptFont : 'sans-serif'}`;
+      const widthOf = (t: string) => ctx.measureText(t).width;
+      const choice = picture && /^ {2,}\S/.test(l.text);
+      // A choice stays on the left under its item, also in Arabic ("1 x ..." reads left to right).
+      const rtl = startsRtl(l.text) && !choice;
       // Arabic lines read right-to-left from the right edge unless explicitly centered.
       const align = l.align === 'center' ? 'center' : rtl ? 'right' : (l.align ?? 'left');
-      ctx.font = font;
-      const valueW = l.value ? ctx.measureText(l.value).width + gap : 0;
-      const h = Math.round(px * 1.35);
-      const texts = wrap(ctx, l.text, Math.max(max / 3, max - valueW));
-      if (picture && l.value && ctx.measureText(texts[0]).width > max - valueW) {
-        const label = wrap(ctx, l.text, max), below = wrap(ctx, l.value, max);
-        for (const text of label) rows.push({ text, font, px, h, align, rtl });
-        for (const text of below) rows.push({ text, font, px, h, align: align === 'right' ? 'left' : 'right', rtl: startsRtl(text) });
-        height += h * (label.length + below.length);
-        continue;
+      ctx.font = fontAt(isName ? nameMin : px);
+      const valueW = l.value ? widthOf(l.value) + gap : 0;
+      // picture: more rows of a long item or choice start under its name ("2 x ", "     + ").
+      const lead = picture && align === 'left' ? /^(\d+ x | +\+ )/.exec(l.text)?.[0] ?? '' : '';
+      const indent = lead ? widthOf(lead) : 0;
+      const label = picture ? splitLongWords(ctx, l.text.slice(lead.length), max - indent) : l.text;
+      let texts = wrap(ctx, label, Math.max(max / 3, max - valueW - indent));
+      const below = picture && !!l.value && widthOf(texts[0]) > max - valueW - indent;
+      if (below) texts = wrap(ctx, label, max - indent);
+      if (isName) {
+        let w = max;   // the narrowest width with the same number of lines: no long line over a short one
+        while (w > 8 && wrap(ctx, label, w - 8).length === texts.length) w -= 8;
+        texts = wrap(ctx, label, w);
+        px = Math.min(nameMax, Math.floor(nameMin * max / Math.max(...texts.map(widthOf))));
       }
+      const font = fontAt(px);
+      ctx.font = font;
+      const h = Math.round(px * (!picture ? 1.35 : choice ? 1.25 : 1.42));
+      const mid = choice ? px / 2 : h / 2;
+      const space = (dots: number) => { rows.push(dots); height += dots; };
+      if (picture && l.style === 'large' && !isName) space(8);
       texts.forEach((text, i) => {
-        rows.push({ text, value: i === 0 ? l.value : undefined, font, px, h, align, rtl });
+        rows.push({ text: i ? text : lead + text, value: i === 0 && !below ? l.value : undefined, font, px, h, mid, indent: i ? indent : 0, align, rtl });
         height += h;
       });
+      if (below) for (const text of wrap(ctx, splitLongWords(ctx, l.value!, max), max)) {
+        rows.push({ text, font, px, h, mid, indent: 0, align: align === 'right' ? 'left' : 'right', rtl: startsRtl(text) });
+        height += h;
+      }
+      if (isName) space(10);
     }
 
     // Draw pass (resizing the canvas resets the context state).
@@ -504,10 +545,11 @@ export class PrintService {
     ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = '#000';
     ctx.textBaseline = picture ? 'alphabetic' : 'middle';
-    // picture: the line of Arial's 'middle' (0.2756 em), as each font has its own 'middle' (Arimo's prints 1-3 dots lower).
-    const textY = (r: Row) => picture ? Math.round(y + r.h / 2 + r.px * 0.2756) : y + r.h / 2;
+    // picture: capitals and digits (0.716 em high) centred on the row's middle, the same in every font.
+    const textY = (r: Row) => picture ? Math.round(y + r.mid + r.px * 0.358) : y + r.mid;
     let y = pad;
     for (const r of rows) {
+      if (typeof r === 'number') { y += r; continue; }
       if (r === 'logo') {
         const w = Math.round(logo!.width * logoS);
         ctx.drawImage(logo!, Math.round((width - w) / 2), y, w, logoH - gap);
@@ -517,7 +559,7 @@ export class PrintService {
       ctx.font = r.font;
       ctx.direction = r.rtl ? 'rtl' : 'ltr';
       ctx.textAlign = r.align;
-      ctx.fillText(r.text, r.align === 'center' ? width / 2 : r.align === 'right' ? width - edge : edge, textY(r));
+      ctx.fillText(r.text, r.align === 'center' ? width / 2 : r.align === 'right' ? width - edge : edge + r.indent, textY(r));
       if (r.value) {
         const onLeft = r.align === 'right';
         ctx.direction = startsRtl(r.value) ? 'rtl' : 'ltr';

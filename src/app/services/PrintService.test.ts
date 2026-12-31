@@ -242,27 +242,59 @@ describe('customer receipts: as released, and as a picture (pilot)', () => {
     expect(sha(run(() => PrintService.render(receipt, 80, { margin: true })))).not.toBe(RELEASED[0]);
   });
 
-  it('pilot on: the paper is the released picture', () => {
+  const sizes = () => ops.map(o => Number(/(\d+)px/.exec(o.font)![1]));
+  const NAMES = ['GOLDEN HARVEST GRILL HOUSE', 'AMMAN', 'MOMMAWWMOMMAWWMOMMAWWMOMMAWWMOMMAWWMOMMAWW', 'THE EXTREMELY LONG RESTAURANT NAME OF SOMEWHERE FAMILY DINING', 'مطعم الحصاد الذهبي'];
+
+  it.each([80, 58] as const)('pilot on, %i mm: the paper is the picture, with clear size steps and even gaps', w => {
     setPictureReceipts(true);
-    for (const w of [80, 58] as const) {
-      draw(false, w);
-      // Same words, places and sizes; the baseline is where Arial's is, whatever the font.
-      const released = ops.map(o => ({ ...o, y: Math.round(o.y + Number(/(\d+)px/.exec(o.font)![1]) * 0.2756) }));
-      const { pixels, width, height } = draw(true, w);
-      expect(ops).toEqual(released);
-      expect(run(() => PrintService.render(receipt, w, { margin: true }))).toEqual(receiptToEscPos(pixels, width, height));
+    const { pixels, width, height } = draw(true, w);
+    const at = (t: string) => ops.findIndex(o => o.t.startsWith(t)), px = sizes(), y = (t: string) => ops[at(t)].y - px[at(t)] * 0.358;   // middle of the capitals
+    expect(['12 Sample', 'Bill #', 'TOTAL', 'RM 45.00', 'Powered'].map(t => px[at(t)])).toEqual(w === 80 ? [21, 24, 28, 28, 18] : [18, 20, 23, 23, 16]);
+    expect(px[at('GOLDEN')]).toBeGreaterThanOrEqual(w === 80 ? 32 : 27);
+    const row = w === 80 ? 34 : 28, rule = w === 80 ? 24 : 20;
+    expect(y('2 x Chicken') - y('Bill #')).toBeCloseTo(row + rule, 0);        // a dashed line between two rows
+    expect(y('     +') - y('1 x Mojito')).toBeLessThan(row);                  // a choice is closer to its item than two rows are
+    expect(ops[at('     +')].x).toBe(ops[at('1 x Mojito')].x);
+    expect(y('TOTAL') - y('DISCOUNT')).toBeGreaterThan(row + 8);
+    expect(run(() => PrintService.render(receipt, w, { margin: true }))).toEqual(receiptToEscPos(pixels, width, height));
+  });
+
+  it.each([80, 58] as const)('pilot on, %i mm: a name of any length is whole, on the paper, larger than TOTAL, in lines of similar length', w => {
+    for (const text of NAMES) {
+      draw(true, w, [{ text, style: 'large', align: 'center' }]);
+      expect(ops.map(o => o.t).join('').replace(/ /g, '')).toBe(text.replace(/ /g, ''));
+      ops.forEach((o, i) => {
+        expect(o.t.length * sizes()[i] / 2).toBeLessThanOrEqual((w === 80 ? 576 : 384) - 32);
+        expect(sizes()[i]).toBeGreaterThanOrEqual(w === 80 ? 32 : 27);
+      });
     }
+    draw(true, 58, [{ text: NAMES[0], style: 'large' }]);
+    expect(ops.map(o => o.t)).toEqual(['GOLDEN HARVEST GRILL HOUSE']);
+    draw(true, 58, [{ text: NAMES[0] + 'S', style: 'large' }]);
+    expect(ops.map(o => o.t)).toEqual(['GOLDEN HARVEST', 'GRILL HOUSES']);   // not one word alone below
+  });
+
+  it('pilot on: when the picture cannot be made, the receipt still prints as text, without the logo', () => {
+    setPictureReceipts(true);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const lines = receipt.filter(l => typeof l !== 'object' || !/[^\x20-\x7E]/.test(l.text));
+    vi.stubGlobal('document', { createElement: () => { throw new Error('no canvas'); } });
+    try {
+      const job = PrintService.render(lines, 80, { margin: true });
+      expect(job).toEqual(buildEscPos(lines.filter(l => l !== 'logo'), 80, () => { throw new Error('drawn'); }, true));
+      expect(new TextDecoder().decode(job)).toContain('TOTAL');
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); }
   });
 
   it.each([80, 58] as const)('pilot on, %i mm: a value never prints over its label or off the paper', w => {
     const max = (w === 80 ? 576 : 384) - 32, px = w === 80 ? 24 : 20;
     const rows: [string, string][] = [['PAYMENT', 'CASH 20.00 + CARD 25.00'], ['PAYMENT', 'CASH 120.00 + CARD 100.00 + QR 25.00'], ['Cashier', 'Muhammad Abdul Rahman'], ['دفع', 'CASH 120.00 + CARD 100.00 + QR 25.00']];
     for (const [text, value] of rows) {
-      const { height } = draw(true, w, [{ text, value }]);
+      const { height } = draw(true, w, ['rule', { text, value }]);
       const ys = [...new Set(ops.map(o => o.y))], byY = ys.map(y => ops.filter(o => o.y === y));
       for (const row of byY) expect(row.reduce((n, o) => n + o.t.length * px / 2, (row.length - 1) * 12)).toBeLessThanOrEqual(max);
       expect(ops.map(o => o.t).join(' ')).toBe(`${text} ${value}`);
-      expect(height).toBe(8 + byY.length * Math.round(px * 1.35));
+      expect(height).toBe(16 + px + byY.length * Math.round(px * 1.42));
       if ((text.length + value.length) * px / 2 + 12 <= max) expect(byY.length).toBe(1);
       else expect(ops[1].x).toBe(text === 'دفع' ? 16 : max + 16);   // below, at the value's own edge
     }

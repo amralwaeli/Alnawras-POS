@@ -88,11 +88,11 @@ describe('PrintService.sendToPrinter timeout', () => {
     vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
     setPictureReceipts(true);
     const receipt = (n: number) => PrintService.render(Array(n).fill({ text: 'x' }), 80, { margin: true });
-    const long = receipt(38), normal = receipt(18);   // solid black: 72 bytes a row
+    const long = receipt(41), normal = receipt(19);   // solid black: 72 bytes a row
     setPictureReceipts(false);
     vi.unstubAllGlobals();
-    expect([Math.round(long.length / 1000), Math.round(normal.length / 1000)]).toEqual([88, 42]);
-    for (const [bytes, limit, hold] of [[long, 16_024, 8016], [normal, 10_000, 3825], [new Uint8Array(long), 10_000, 8000]] as const) {
+    expect([Math.round(long.length / 1000), Math.round(normal.length / 1000)]).toEqual([90, 42]);
+    for (const [bytes, limit, hold] of [[long, 16_240, 8160], [normal, 10_000, 3839], [new Uint8Array(long), 10_000, 8000]] as const) {
       const hung = deferred();
       print.mockReset().mockReturnValueOnce(hung.p).mockResolvedValue(undefined);
       let done = false;

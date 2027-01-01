@@ -301,15 +301,20 @@ describe('customer receipts: as released, and as a picture (pilot)', () => {
   });
 
   it.each([80, 58] as const)('pilot on, %i mm: station tickets draw the number and the name in bold, number > name > item', w => {
-    for (const t of station('Sami سامي')) {
-      const job = run(() => PrintService.render(t, w));
-      expect(ops.map(o => o.t)).toEqual(['TAKEAWAY #0022', 'Sami سامي']);   // one line each; the rest is printer text
-      expect(ops.every(o => o.font.startsWith('bold '))).toBe(true);
-      expect(sizes()).toEqual(w === 80 ? [76, 48] : [50, 32]);
-      expect(sizes()[1]).toBeGreaterThan(w === 80 ? 36 : 30);   // an item, when drawn
-      expect(count(job, GS_V_0)).toBe(1);
-      expect(new TextDecoder().decode(job)).toContain('1 x Vimto');
-    }
+    const job = run(() => PrintService.render(station('Sami سامي')[0], w));
+    expect(ops.map(o => o.t)).toEqual(['TAKEAWAY #0022', 'Sami سامي']);   // one line each; the rest is printer text
+    expect(ops.every(o => o.font.startsWith('bold '))).toBe(true);
+    expect(sizes()).toEqual(w === 80 ? [76, 48] : [50, 32]);
+    expect(sizes()[1]).toBeGreaterThan(w === 80 ? 36 : 30);   // an item, when drawn
+    expect(count(job, GS_V_0)).toBe(1);
+    expect(new TextDecoder().decode(job)).toContain('1 x Vimto');
+  });
+
+  it.each([80, 58] as const)('pilot on, %i mm: on a cancel ticket CANCELLED is the largest line, above the number', w => {
+    run(() => PrintService.render(station('Sami سامي')[1], w));
+    expect(ops.map(o => o.t)).toEqual(['CANCELLED', 'TAKEAWAY #0022', 'Sami سامي']);   // one line each
+    expect(sizes()).toEqual(w === 80 ? [76, 60, 48] : [50, 40, 32]);
+    expect(station('Sami', false)[1][0]).toEqual({ text: '*** CANCELLED ***', style: 'large', align: 'center' });
   });
 
   it.each([80, 58] as const)('pilot on, %i mm: a long name shrinks, then wraps, and is never cut off', w => {

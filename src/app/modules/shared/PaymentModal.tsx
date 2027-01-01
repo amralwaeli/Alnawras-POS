@@ -185,6 +185,24 @@ export async function sendToReceiptPrinters(branchId: string, lines: ReceiptLine
   return results.some(Boolean);
 }
 
+// ESC p for connector pin 2, then pin 5 (drawers are wired to either). Nothing that feeds or cuts paper.
+const DRAWER_PULSE = new Uint8Array([0x1b, 0x70, 0x00, 0x19, 0xfa, 0x1b, 0x70, 0x01, 0x19, 0xfa]);
+
+/** Opens the cash drawer wired to the receipt printer(s). Not awaited by callers and never rejects: the payment is already taken. */
+export async function openCashDrawer(branchId: string): Promise<void> {
+  const failed = (name = 'the receipt printer') => toast.error(`Cash drawer: no answer from ${name}`, { id: 'cash-drawer' });
+  try {
+    await Promise.all(reachablePrinters(branchId).filter(p => (p.stations || []).includes('cashier')).map(async printer => {
+      const res = await PrintService.sendToPrinter({ printerIp: printer.ipAddress!, printerPort: printer.port || 9100, bytes: DRAWER_PULSE });
+      if (!res.success) failed(printer.name || printer.ipAddress);
+    }));
+  } catch { failed(); }
+}
+
+/** Did a whole-bill payment include cash? From pay_order's summary ("CASH", "CARD 5.00 + CASH 7.00"): after a lost reply
+ *  the method on screen may not be the one that was paid. */
+export const paidInCash = (summary: string, total: number) => total > 0 && /\bCASH\b/.test(summary);
+
 /** The browser print page (no receipt printer): the receipt as the thermal printer draws it (PrintService.preview). */
 export function printReceipt(lines: ReceiptLine[], billNo: string) {
   // Opened from the iPhone home screen a print page may stay blank with no way back.
@@ -786,6 +804,9 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
         total: Number(r.total), pointsEarned: Number(r.points_earned ?? 0),
       };
 
+      // Before the receipt: jobs to one printer run in order, so the drawer does not wait for the paper.
+      if (hasFeature('pilot') && paidInCash(summary, paid.total)) void openCashDrawer(currentUser.branchId);
+
       // ── Dispatch LAN Receipt Printing ──
       try {
         const printers: any[] = cachedPrinters(currentUser.branchId);
@@ -943,6 +964,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
       if (error) throw error;
       const row = Array.isArray(data) ? data[0] : data;
       const received = splitMethod === 'cash' && splitAmountReceived.trim() !== '' ? parseFloat(splitAmountReceived) : null;
+      if (hasFeature('pilot') && splitMethod === 'cash' && Number(row.amount) > 0) void openCashDrawer(currentUser.branchId);
 
       setPaidItemIds(prev => new Set([...prev, ...payIds]));
       toast.success(`Paid ${fmt(Number(row.amount))} via ${splitMethod.toUpperCase()}`);

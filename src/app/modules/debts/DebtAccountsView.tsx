@@ -14,6 +14,7 @@ import { useBranch } from '../../context/BranchContext';
 import { offeredMethods, stillOffered } from '../../models/paymentMethods';
 import { DebtController, DebtAccount, DebtEntry, DebtTerms, DebtKind, DebtPayMethod, DEBT_KIND_LABEL, DEBT_KIND_PCT } from '../../controllers/DebtController';
 import { BillDialog } from '../reports/BillDialog';
+import { openCashDrawer } from '../shared/PaymentModal';
 import { fmt } from '../../../lib/currency';
 import { friendlyError } from '../../../lib/errors';
 import { formatDate, formatDateTime } from '../../../lib/date';
@@ -149,7 +150,8 @@ function AccountDetail({
   const [busy, setBusy] = useState(false);
   const [payAmount, setPayAmount] = useState('');
   const [chosenMethod, setPayMethod] = useState<DebtPayMethod>('cash');
-  const methods = offeredMethods(Object.keys(METHODS) as DebtPayMethod[], useBranch().hasFeature);
+  const { hasFeature } = useBranch();
+  const methods = offeredMethods(Object.keys(METHODS) as DebtPayMethod[], hasFeature);
   const payMethod = stillOffered(chosenMethod, methods);
   const [payNote, setPayNote] = useState('');
   const [adjAmount, setAdjAmount] = useState('');
@@ -177,6 +179,7 @@ function AccountDetail({
     const res = await DebtController.recordPayment(branchId, account.id, amount, payMethod, payNote.trim(), by);
     setBusy(false);
     if (!res.success) { toast.error(friendlyError(res.error, 'Could not record the payment')); return; }
+    if (hasFeature('pilot') && payMethod === 'cash') void openCashDrawer(branchId);
     toast.success(`Payment of ${fmt(amount)} recorded — still owes ${fmt(res.data ?? 0)}`);
     setPayNote('');
     afterChange();

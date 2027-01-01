@@ -626,11 +626,11 @@ export class PrintService {
   }
 
   /** The number and the customer name on a station ticket; pilot branches draw them large. */
-  private static ticketHead(order: any): PrintLine[] {
+  private static ticketHead(order: any, numberPx = 76): PrintLine[] {
     const number = { text: PrintService.ticketLabel(order), style: 'large' as const, align: 'center' as const };
     const name = PrintService.customerLines(order);
     if (!pictureReceipts) return [number, ...name];
-    return [{ ...number, maxPx: 76 }, ...name.map(l => l === 'rule' ? l : { ...l, maxPx: 48 })];
+    return [{ ...number, maxPx: numberPx }, ...name.map(l => l === 'rule' ? l : { ...l, maxPx: 48 })];
   }
 
   /** An item's choices under it: hidden defaults left out, follow-ups and a choice's note indented under it. */
@@ -652,8 +652,9 @@ export class PrintService {
     const when = new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true });
     const clean = cleanPrintText;
     const lines: PrintLine[] = [
-      { text: '*** CANCELLED ***', style: 'large', align: 'center' },
-      ...PrintService.ticketHead(order),
+      // Pilot: larger than the number under it, so it never reads as a new order (the stars would make it smaller).
+      pictureReceipts ? { text: 'CANCELLED', style: 'large', align: 'center', maxPx: 76 } : { text: '*** CANCELLED ***', style: 'large', align: 'center' },
+      ...PrintService.ticketHead(order, 60),
       { text: when, align: 'left' },
       { text: `By: ${clean(by)}`, align: 'left' },
       'rule',

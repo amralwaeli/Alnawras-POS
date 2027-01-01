@@ -6,8 +6,10 @@ import { permissionsFor } from '../../models/types';
 import { fmt } from '../../../lib/currency';
 import { friendlyError } from '../../../lib/errors';
 import { ReportsController as RC, BillDetail } from '../../controllers/ReportsController';
+import { ShiftController } from '../../controllers/ShiftController';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { refundEstimate } from './refund';
+import { changeableMethod } from './changeMethod';
 import { billCopyReceipt } from './billCopy';
 import { printReceipt, sendToReceiptPrinters } from '../shared/PaymentModal';
 import { useBranch } from '../../context/BranchContext';
@@ -18,8 +20,10 @@ import { BILL_METHODS, METHOD_LABELS, offeredMethods, stillOffered, type BillMet
 const time = formatDateTime;   // bills from any day open here
 
 /** Full bill (items, who added / cancelled them, payments, refunds), fetched only when opened.
- *  Staff who take payments can refund the whole bill or chosen items from here. */
-export function BillDialog({ orderId, onClose }: { orderId: string | null; onClose: () => void }) {
+ *  Staff who take payments can refund the whole bill or chosen items from here; the admin can correct its payment method. */
+export function BillDialog({ orderId, onClose, onMethodChanged }: {
+  orderId: string | null; onClose: () => void; onMethodChanged?: (orderId: string, method: BillMethod) => void;
+}) {
   const { currentUser } = usePOS();
   const canRefund = !!currentUser && permissionsFor(currentUser).canProcessPayments;
   const [bill, setBill] = useState<BillDetail | null>(null);
@@ -30,6 +34,9 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
   const [chosen, setChosen] = useState<string[]>([]);
   const [method, setMethod] = useState<BillMethod>('cash');
   const [reason, setReason] = useState('');
+  const [changing, setChanging] = useState(false);
+  const [newMethod, setNewMethod] = useState<BillMethod | ''>('');
+  const [shiftStart, setShiftStart] = useState<Date | null>(null);
   const [saving, setSaving] = useState(false);
   const [printing, setPrinting] = useState(false);
   const { businessName, settings, hasFeature } = useBranch();
@@ -38,7 +45,7 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
   useEffect(() => {
     if (!orderId) return;
     let cancelled = false;
-    setBill(null); setError(''); setRefunding(false);
+    setBill(null); setError(''); setRefunding(false); setChanging(false);
     RC.getBillDetail(orderId).then(res => {
       if (cancelled) return;
       if (res.success) setBill(res.data!); else setError(friendlyError(res.error, 'Could not load the bill'));
@@ -56,6 +63,33 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
   // Card or Bank switched off: a bill that was paid with it can still be refunded to it.
   const methods = offeredMethods(BILL_METHODS, hasFeature, b ? [b.paymentMethod, ...b.payments.map(p => p.method)] : []);
   const refundBy = stillOffered(method, methods);
+
+  const recorded = b && changeableMethod(b, currentUser?.role, hasFeature('pilot'));
+  useEffect(() => {
+    setShiftStart(null);
+    if (!recorded) return;
+    let cancelled = false;
+    ShiftController.getCurrentShift(currentUser!.branchId).then(r => {
+      if (!cancelled && r.shift) setShiftStart(new Date(r.shift.opened_at));
+    });
+    return () => { cancelled = true; };
+  }, [bill, recorded]);
+  const canChangeMethod = !!recorded && !!shiftStart && b!.payments[0].at >= shiftStart;
+  const otherMethods = offeredMethods(BILL_METHODS, hasFeature).filter(m => m !== 'account' && m !== recorded);
+  const changeTo = stillOffered<BillMethod | ''>(newMethod, otherMethods);
+
+  const saveMethod = async () => {
+    if (!recorded || !changeTo) return;
+    setSaving(true);
+    const res = await RC.changePaymentMethod({
+      branchId: currentUser!.branchId, orderId: orderId!, from: recorded, to: changeTo, actorId: currentUser!.id, actorName: currentUser!.name,
+    });
+    setSaving(false);
+    if (!res.success) return toast.error(friendlyError(res.error));
+    toast.success(`Payment method changed to ${METHOD_LABELS[changeTo]}`);
+    onMethodChanged?.(orderId!, changeTo);
+    setReload(n => n + 1);
+  };
 
   const startRefund = () => {
     const pm = (b?.paymentMethod ?? '').toLowerCase();   // pay_order stores 'CASH', 'CARD', ...
@@ -147,6 +181,27 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
               </button>
             </div>
           </div>
+        ) : changing && recorded ? (
+          <div className="space-y-4 text-sm min-w-0">
+            <p className="text-gray-600">Recorded as <b className="uppercase">{recorded}</b> · <span className="whitespace-nowrap">{fmt(b.payments[0].amount)}</span></p>
+            <fieldset className="space-y-2">
+              <legend className="field-label uppercase mb-1">Change payment method to</legend>
+              {otherMethods.map(m => (
+                <label key={m} className="flex items-center gap-2 min-h-11 cursor-pointer">
+                  <input type="radio" name="new-method" checked={changeTo === m} onChange={() => setNewMethod(m)} className="size-4" />
+                  {METHOD_LABELS[m]}
+                </label>
+              ))}
+            </fieldset>
+            <div className="flex gap-2">
+              <button onClick={() => setChanging(false)} disabled={saving}
+                className="flex-1 min-h-11 rounded-xl border border-gray-200 font-semibold text-gray-700 hover:bg-gray-50">Back</button>
+              <button onClick={saveMethod} disabled={saving || !changeTo}
+                className="flex-1 min-h-11 rounded-xl bg-gray-900 text-white font-bold hover:bg-black disabled:opacity-50">
+                {saving ? 'Saving…' : 'Save change'}
+              </button>
+            </div>
+          </div>
         ) : (
           <div className="space-y-4 text-sm min-w-0">
             <p className="text-gray-600">Cashier <b dir="auto">{b.cashierName ?? '—'}</b> · <span className="uppercase">{b.paymentMethod ?? '—'}</span></p>
@@ -184,6 +239,9 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
                     </li>
                   ))}
                 </ul>
+                {b.methodChanges.map((c, n) => (
+                  <p key={n} className="mt-1 text-xs text-gray-500 break-words">Changed from <span className="uppercase">{c.from}</span> to <span className="uppercase">{c.to}</span> by <span dir="auto">{c.by ?? '—'}</span> · {time(c.at)}</p>
+                ))}
               </div>
             )}
             {b.refunds.length > 0 && (
@@ -204,6 +262,10 @@ export function BillDialog({ orderId, onClose }: { orderId: string | null; onClo
               className="w-full min-h-11 rounded-xl border border-gray-200 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 flex items-center justify-center gap-2">
               <Printer className="size-4" aria-hidden="true" />{printing ? 'Printing…' : 'Print receipt'}
             </button>
+            {canChangeMethod && (
+              <button onClick={() => { setNewMethod(''); setChanging(true); }}
+                className="w-full min-h-11 rounded-xl border border-gray-200 font-semibold text-gray-700 hover:bg-gray-50">Change payment method</button>
+            )}
             {canStillRefund && (
               <button onClick={startRefund} className="w-full min-h-11 rounded-xl bg-red-600 text-white font-bold hover:bg-red-700">Refund</button>
             )}

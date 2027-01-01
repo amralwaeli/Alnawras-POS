@@ -32,6 +32,7 @@ export interface BillDetail {
     cancelled: boolean; cancelledBy: string | null; cancelReason: string | null; takeaway: boolean; choices: unknown }[];
   payments: { id: string; itemIds: string[]; method: string; amount: number; cashierName: string | null; at: Date }[];
   refunds: { amount: number; method: string; reason: string; by: string | null; at: Date }[];
+  methodChanges: { from: string; to: string; by: string | null; at: Date }[];
 }
 
 
@@ -167,7 +168,8 @@ export class ReportsController {
       .select('bill_number, table_number, order_type, merged_label, completed_at, payment_method, cashier_name, customer_name, subtotal, discount, tax, total, '
         + 'order_items(id, refund_id, payment_id, product_name, quantity, price, subtotal, modifiers, added_by_name, status, cancelled_by_name, cancel_reason, takeaway), '
         + 'order_payments(id, item_ids, method, amount, cashier_name, created_at), '
-        + 'refunds(amount, method, reason, refunded_by_name, created_at)')
+        + 'refunds(amount, method, reason, refunded_by_name, created_at), '
+        + 'payment_method_changes(from_method, to_method, changed_by_name, created_at)')
       .eq('id', orderId).single();
     if (error) return { success: false, error: error.code === 'PGRST116' ? 'This bill was not found. Very old bills may have been archived.' : error.message };
     const o: any = r;
@@ -191,6 +193,9 @@ export class ReportsController {
         refunds: (o.refunds ?? [])
           .map((f: any) => ({ amount: Number(f.amount ?? 0), method: f.method, reason: f.reason ?? '', by: f.refunded_by_name ?? null, at: new Date(f.created_at) }))
           .sort((a: any, b: any) => a.at.getTime() - b.at.getTime()),
+        methodChanges: (o.payment_method_changes ?? [])
+          .map((c: any) => ({ from: c.from_method, to: c.to_method, by: c.changed_by_name ?? null, at: new Date(c.created_at) }))
+          .sort((a: any, b: any) => a.at.getTime() - b.at.getTime()),
       },
     };
   }
@@ -205,6 +210,16 @@ export class ReportsController {
     });
     if (error) return { success: false, error: error.message };
     return { success: true, data: { refundId: data.refund_id, amount: Number(data.amount ?? 0), itemIds: data.item_ids ?? [] } };
+  }
+
+  /** Correct the method a paid bill was recorded under (migration 0089): admin only, while its shift is open. */
+  static async changePaymentMethod(p: { branchId: string; orderId: string; from: BillMethod; to: BillMethod; actorId: string; actorName: string }):
+    Promise<{ success: boolean; data?: BillMethod; error?: string }> {
+    const { data, error } = await supabase.rpc('change_payment_method', {
+      p_branch_id: p.branchId, p_order_id: p.orderId, p_from: p.from, p_to: p.to, p_actor_id: p.actorId, p_actor_name: p.actorName,
+    });
+    if (error) return { success: false, error: error.message };
+    return { success: true, data };
   }
 
   /**

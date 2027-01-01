@@ -21,6 +21,7 @@ const bill: BillDetail = {
     { id: 'p2', itemIds: [], method: 'card', amount: 9.08, cashierName: 'Sara', at: new Date() },
   ],
   refunds: [{ amount: 4.77, method: 'cash', reason: 'cold', by: 'Sara', at: new Date() }],
+  methodChanges: [],
 };
 
 const text = (lines: any[]) => lines.filter(l => typeof l === 'object').map(l => l.value ? `${l.text} | ${l.value}` : l.text);

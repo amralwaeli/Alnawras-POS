@@ -22,6 +22,8 @@ export function PaidBillsList({ title, orders, loading, error, emptyText, showDa
   note?: string;
 }) {
   const [openBill, setOpenBill] = useState<string | null>(null);
+  // Payment methods changed from here, by row: rows loaded again already have the new one.
+  const [changed, setChanged] = useState(new Map<CompletedOrderRow, string>());
   return (
     <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
       <div className="px-5 py-4 border-b border-gray-100">
@@ -47,7 +49,7 @@ export function PaidBillsList({ title, orders, loading, error, emptyText, showDa
                 <td className="px-5 py-3.5 text-sm font-medium text-gray-900">{billPlace(o)}</td>
                 <td className="px-5 py-3.5 text-sm text-gray-600 break-words" dir="auto">{o.takenBy}</td>
                 <td className="px-5 py-3.5 text-sm text-gray-600" dir="auto">{o.cashierName ?? '—'}</td>
-                <td className="px-5 py-3.5 text-sm text-gray-600">{o.paymentMethod ?? '—'}</td>
+                <td className="px-5 py-3.5 text-sm text-gray-600">{changed.get(o) ?? o.paymentMethod ?? '—'}</td>
                 <td className="px-5 py-3.5 text-sm font-bold text-gray-900 whitespace-nowrap">{fmt(o.total)}</td>
                 <td className="px-5 py-3.5 text-sm text-gray-500 whitespace-nowrap">{showDate ? formatDateTime(o.completedAt) : formatTime(o.completedAt)}</td>
                 <td className="px-3 py-2">
@@ -67,7 +69,8 @@ export function PaidBillsList({ title, orders, loading, error, emptyText, showDa
           </tbody>
         </table>
       </div>
-      <BillDialog orderId={openBill} onClose={() => setOpenBill(null)} />
+      <BillDialog orderId={openBill} onClose={() => setOpenBill(null)}
+        onMethodChanged={(id, method) => setChanged(c => new Map(c).set(orders.find(o => o.id === id)!, method.toUpperCase()))} />
     </div>
   );
 }

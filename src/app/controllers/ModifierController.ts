@@ -81,8 +81,8 @@ export class ModifierController {
     }
   }
 
-  /** Update a group's name/type and fully replace its options + product links. */
-  static async updateGroup(groupId: string, input: ModifierGroupInput): Promise<{ success: boolean; group?: ModifierGroup; error?: string }> {
+  /** Update a group's name/type and fully replace its options + product links. `keepOptionIds`: see replaceOptions. */
+  static async updateGroup(groupId: string, input: ModifierGroupInput, keepOptionIds = false): Promise<{ success: boolean; group?: ModifierGroup; error?: string }> {
     try {
       const { error: gErr } = await supabase
         .from('modifier_groups')
@@ -90,7 +90,7 @@ export class ModifierController {
         .eq('id', groupId);
       if (gErr) throw gErr;
 
-      await ModifierController.replaceOptions(groupId, input.options);
+      await ModifierController.replaceOptions(groupId, input.options, keepOptionIds);
       await ModifierController.replaceLinks(groupId, input.productIds);
 
       return ModifierController.getGroup(groupId);
@@ -167,12 +167,30 @@ export class ModifierController {
   }
 
   // ── internals ──────────────────────────────────────────────────────────────
-  private static async replaceOptions(groupId: string, options: ModifierOptionInput[]) {
-    await supabase.from('modifier_options').delete().eq('group_id', groupId);
+  /**
+   * keepIds: an option with the same name as before keeps its id, because tills that already loaded the menu
+   * order by it. By name only: a renamed option is a new one, so such a till can never order something else.
+   */
+  private static async replaceOptions(groupId: string, options: ModifierOptionInput[], keepIds = false) {
     const clean = options.filter(o => o.name.trim());
+    const keep = keepIds && clean.length > 0;
+    let old: { id: string; name: string }[] = [];
+    if (keep) {
+      const { data, error } = await supabase.from('modifier_options').select('id, name').eq('group_id', groupId).order('display_order');
+      if (error) throw error;
+      old = data ?? [];
+    } else {
+      const { error } = await supabase.from('modifier_options').delete().eq('group_id', groupId);
+      if (keepIds && error) throw error;
+    }
     if (!clean.length) return;
+    /** The id of an old option with this name, given out once. */
+    const oldId = (name: string) => {
+      const i = old.findIndex(o => o.name.trim() === name);
+      return i < 0 ? undefined : old.splice(i, 1)[0].id;
+    };
     const rows = clean.map((o, i) => ({
-      id: uid('mo'),
+      id: oldId(o.name.trim()) ?? uid('mo'),
       group_id: groupId,
       name: o.name.trim(),
       add_on_price: Number.isFinite(o.addOnPrice) ? o.addOnPrice : 0,
@@ -182,8 +200,13 @@ export class ModifierController {
       ask_note: !!o.askNote,
       display_order: i,
     }));
-    const { error } = await supabase.from('modifier_options').insert(rows);
+    const { error } = await (keep ? supabase.from('modifier_options').upsert(rows) : supabase.from('modifier_options').insert(rows));
     if (error) throw error;
+    if (keep) {
+      const { error: delErr } = await supabase.from('modifier_options').delete()
+        .eq('group_id', groupId).not('id', 'in', `(${rows.map(r => `"${r.id}"`).join(',')})`);
+      if (delErr) throw delErr;
+    }
   }
 
   private static async replaceLinks(groupId: string, productIds: string[]) {

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Edit, Trash2, Layers } from 'lucide-react';
 import { usePOS } from '../../context/POSContext';
+import { useBranch } from '../../context/BranchContext';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -20,6 +21,7 @@ const emptyOption = (): OptionRow => ({ name: '', addOnPrice: '0', isDefault: fa
 /** Menu → Modifiers tab. */
 export function ModifierManagementView() {
   const { products, currentUser } = usePOS();
+  const { hasFeature } = useBranch();
   const branchId = currentUser?.branchId || 'branch-1';
 
   const [groups, setGroups] = useState<ModifierGroup[]>([]);
@@ -129,7 +131,7 @@ export function ModifierManagementView() {
       productIds: Array.from(linkedIds) as string[],
     };
     const res = editing
-      ? await ModifierController.updateGroup(editing.id, input)
+      ? await ModifierController.updateGroup(editing.id, input, hasFeature('pilot'))
       : await ModifierController.createGroup(input);
     setSaving(false);
 

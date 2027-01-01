@@ -135,6 +135,22 @@ describe("a branch device sees only its own branch", () => {
       expect(await fails(db, `INSERT INTO modifier_options(id, group_id, name) VALUES ('mo3', 'gB', 'X')`)).toMatch(/row-level security/);
     });
   });
+
+  it('can save its own modifier options again under the same ids (upsert), not those of another branch', async () => {
+    const save = (id: string, g: string) => `INSERT INTO modifier_options(id, group_id, name, add_on_price) VALUES ('${id}', '${g}', 'O', 3)
+      ON CONFLICT (id) DO UPDATE SET group_id = EXCLUDED.group_id, name = EXCLUDED.name, add_on_price = EXCLUDED.add_on_price`;
+    const created = () => one<string>(db, `SELECT created_at::text FROM modifier_options WHERE id = 'moA'`);
+    const before = await created();
+    await as(db, 'authenticated', DEV_A, async () => {
+      await db.exec(`INSERT INTO modifier_options(id, group_id, name) VALUES ('gone', 'gA', 'X')`);
+      expect(await fails(db, save('moA', 'gA'))).toBeNull();
+      expect(await fails(db, save('moB', 'gA'))).toMatch(/row-level security/);
+      await db.query(`DELETE FROM modifier_options WHERE group_id = 'gA' AND id NOT IN ('moA')`);
+    });
+    expect((await db.query<any>(`SELECT id, add_on_price::float AS price FROM modifier_options ORDER BY id`)).rows)
+      .toEqual([{ id: 'moA', price: 3 }, { id: 'moB', price: 0 }]);
+    expect(await created()).toBe(before);
+  });
 });
 
 describe("the security review's attacks", () => {

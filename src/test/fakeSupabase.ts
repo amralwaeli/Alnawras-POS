@@ -1,7 +1,7 @@
 /**
  * Minimal in-memory stand-in for the Supabase query builder, for controller
  * integration tests. Supports the subset the HR / performance controllers use:
- * select / insert / update / upsert / delete, eq / neq / gte / lte / is,
+ * select / insert / update / upsert / delete, eq / neq / gte / lte / is / not in,
  * order (no-op), limit, range, single / maybeSingle, the `orders(table_id)`
  * embed, and `{ count: 'exact', head: true }`.
  *
@@ -82,6 +82,7 @@ export function createFakeDb(seed: Record<string, Row[]>) {
       gte(c: string, v: any) { filters.push(r => r[c] != null && r[c] >= v); return b; },
       lte(c: string, v: any) { filters.push(r => r[c] != null && r[c] <= v); return b; },
       is(c: string, v: any) { filters.push(r => (r[c] ?? null) === v); return b; },
+      not(c: string, _in: 'in', list: string) { filters.push(r => !list.includes(`"${r[c]}"`)); return b; },
       order() { return b; },
       limit(n: number) { limitN = n; return b; },
       range(a: number, z: number) { range = [a, z]; return b; },

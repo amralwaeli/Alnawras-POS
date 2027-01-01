@@ -12,12 +12,21 @@ import { TableController } from '../controllers/TableController';
 import { mapOrder, mapOrderItem, mapProduct, mapTable } from '../models/mappers';
 import { AlertService } from '../services/AlertService';
 import { needsStation, wakePrintStation, setStaffFeed } from '../services/PrintStation';
-import { rolesOf } from '../models/types';
+import { rolesOf, type Order } from '../models/types';
 import { useAuth } from './AuthContext';
 import { useBranch } from './BranchContext';
 import { useOrders } from './OrdersContext';
 import { useTables } from './TablesContext';
 import { useCatalog } from './CatalogContext';
+
+/** The bills without a deleted one; the same array when it isn't here, so nothing re-renders. */
+export const withoutBill = (prev: Order[], id: string) => prev.some(o => o.id === id) ? prev.filter(o => o.id !== id) : prev;
+
+/** The same for a deleted item. The bill's new total comes with the bill's own update. */
+export const withoutItem = (prev: Order[], id: string) => {
+  const has = (o: Order) => o.items?.some(i => i.id === id);
+  return prev.some(has) ? prev.map(o => has(o) ? { ...o, items: o.items.filter(i => i.id !== id) } : o) : prev;
+};
 
 export function RealtimeSyncEngine() {
   const { currentUser } = useAuth();
@@ -261,6 +270,24 @@ export function RealtimeSyncEngine() {
 
     return () => { closed = true; setLive(false); setStaffFeed(null); supabase.removeChannel(channel); };
   }, [currentUser, setOrders, setTables, setProducts, setCategories, syncAll, fetchOrder, setLive]);
+
+  // Pilot: bills and items deleted on the server. With RLS a DELETE carries only the id, so the branch filters
+  // above never match one. Unfiltered, this also hears other branches' deletions: ids this device doesn't have.
+  const pilotOn = hasFeature('pilot');
+  useEffect(() => {
+    if (!currentUser || !pilotOn) return;
+    const channel = supabase
+      .channel('pos-deletes')
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'orders' }, ({ old }) => {
+        justAdded.current.delete(old.id);
+        setOrders(prev => withoutBill(prev, old.id));
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'order_items' }, ({ old }) => {
+        setOrders(prev => withoutItem(prev, old.id));
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [currentUser, pilotOn, setOrders]);
 
   // ── Initial load only — realtime subscriptions handle all subsequent updates ──
   useEffect(() => {

@@ -73,6 +73,8 @@ export type PrintLine = 'rule' | {
   /** bold; medium = bold ~25% larger (station ticket notes); large = bold, 1.5x; small = not bold, smaller (printer font B). */
   style?: 'bold' | 'medium' | 'large' | 'small';
   align?: 'left' | 'center' | 'right';
+  /** Always drawn (never printer text), bold, as large as fits on one line up to this size in dots at 80 mm (58 mm: 2/3 of it). */
+  maxPx?: number;
 };
 
 /** The restaurant logo, greyscale and safe to read back (never a tainted canvas). */
@@ -128,7 +130,8 @@ export function preloadPrintLogo(url: string | null | undefined): Promise<void> 
   return printLogoLoad;
 }
 
-/** Pilot branches: customer receipts (`margin`) print as the picture draw() makes, not as printer text. */
+/** Pilot branches: customer receipts (`margin`) print as the picture draw() makes, not as printer text, and station
+ *  tickets draw the table / takeaway number and the customer name large and bold (ticketHead). */
 let pictureReceipts = false;
 let receiptFont = 'sans-serif';   // until (and unless) Arimo has loaded
 let receiptFontLoad: Promise<void> | null = null;
@@ -268,7 +271,7 @@ export function buildEscPos(
     const w = widthFor(l !== 'rule' && l !== 'logo' ? l.style : undefined);
     // Drawn instead: not printer text, a label/value row that needs more than one line, or text
     // with a word (or indent + word) wider than the paper (text mode would split it mid-word).
-    if (l === 'logo' || (l !== 'rule' && (!isPrinterText(l.text) || !isPrinterText(l.value ?? '')
+    if (l === 'logo' || (l !== 'rule' && (l.maxPx || !isPrinterText(l.text) || !isPrinterText(l.value ?? '')
       || (l.value ? l.text.trimEnd().length + 1 + l.value.length > w : wrapCols(l.text, w).some(r => r.length > w))))) { run.push(raw); continue; }
     flush();
     if (l === 'rule') { parts.push([0x1b, 0x61, 0x00, 0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00], enc(' '.repeat(m) + '-'.repeat(w)), [0x0a]); continue; }
@@ -442,7 +445,14 @@ export class PrintService {
       return rasterToEscPos(pixels, width, height);
     }
     // No logo loaded: skip the line rather than print an empty band.
-    return buildEscPos(printLogo ? lines : lines.filter(l => l !== 'logo'), paperWidth, run => PrintService.draw(run, paperWidth, undefined, margin), margin);
+    const job = (ls: ReceiptLine[]) => buildEscPos(printLogo ? ls : ls.filter(l => l !== 'logo'), paperWidth, run => PrintService.draw(run, paperWidth, undefined, margin), margin);
+    try {
+      return job(lines);
+    } catch (err) {
+      if (!lines.some(l => typeof l === 'object' && l.maxPx)) throw err;
+      console.warn('[PrintService] Large ticket lines failed, printing them as text', err);
+      return job(lines.map(l => typeof l === 'object' ? { ...l, maxPx: undefined } : l));
+    }
   }
 
   /** The ticket for the screen or the browser print page: draw()'s 1-bit pixels as a PNG data URL.
@@ -498,33 +508,36 @@ export class PrintService {
       if (l === 'rule') { rows.push('rule'); height += ruleH; continue; }
       if (l === 'logo') { if (logo) { rows.push('logo'); height += logoH; } continue; }
       const isName = l === nameLine && l.style === 'large';
+      const big = (l.maxPx ?? 0) * width / 576;
+      // Lines sized to fit: [smallest before it wraps, largest].
+      const fit = big ? [Math.round(big * 0.6), big] : isName ? [nameMin, nameMax] : null;
       let px = l.style === 'large' ? largePx : l.style === 'medium' ? mediumPx : l.style === 'small' ? smallPx : normalPx;
       if (picture && !l.style && !rows.includes('rule')) px = addressPx;
-      const fontAt = (n: number) => `${l.style && l.style !== 'small' ? 'bold ' : ''}${n}px ${picture ? receiptFont : 'sans-serif'}`;
+      const fontAt = (n: number) => `${l.style && l.style !== 'small' ? 'bold ' : ''}${n}px ${picture || big ? receiptFont : 'sans-serif'}`;
       const widthOf = (t: string) => ctx.measureText(t).width;
       const choice = picture && /^ {2,}\S/.test(l.text);
       // A choice stays on the left under its item, also in Arabic ("1 x ..." reads left to right).
       const rtl = startsRtl(l.text) && !choice;
       // Arabic lines read right-to-left from the right edge unless explicitly centered.
       const align = l.align === 'center' ? 'center' : rtl ? 'right' : (l.align ?? 'left');
-      ctx.font = fontAt(isName ? nameMin : px);
+      ctx.font = fontAt(fit ? fit[0] : px);
       const valueW = l.value ? widthOf(l.value) + gap : 0;
       // picture: more rows of a long item or choice start under its name ("2 x ", "     + ").
       const lead = picture && align === 'left' ? /^(\d+ x | +\+ )/.exec(l.text)?.[0] ?? '' : '';
       const indent = lead ? widthOf(lead) : 0;
-      const label = picture ? splitLongWords(ctx, l.text.slice(lead.length), max - indent) : l.text;
+      const label = picture || big ? splitLongWords(ctx, l.text.slice(lead.length), max - indent) : l.text;
       let texts = wrap(ctx, label, Math.max(max / 3, max - valueW - indent));
       const below = picture && !!l.value && widthOf(texts[0]) > max - valueW - indent;
       if (below) texts = wrap(ctx, label, max - indent);
-      if (isName) {
+      if (fit) {
         let w = max;   // the narrowest width with the same number of lines: no long line over a short one
         while (w > 8 && wrap(ctx, label, w - 8).length === texts.length) w -= 8;
         texts = wrap(ctx, label, w);
-        px = Math.min(nameMax, Math.floor(nameMin * max / Math.max(...texts.map(widthOf))));
+        px = Math.min(Math.floor(fit[1]), Math.floor(fit[0] * max / Math.max(...texts.map(widthOf))));
       }
       const font = fontAt(px);
       ctx.font = font;
-      const h = Math.round(px * (!picture ? 1.35 : choice ? 1.25 : 1.42));
+      const h = Math.round(px * (big ? 1.2 : !picture ? 1.35 : choice ? 1.25 : 1.42));
       const mid = choice ? px / 2 : h / 2;
       const space = (dots: number) => { rows.push(dots); height += dots; };
       if (picture && l.style === 'large' && !isName) space(8);
@@ -537,6 +550,7 @@ export class PrintService {
         height += h;
       }
       if (isName) space(10);
+      if (big) space(8);
     }
 
     // Draw pass (resizing the canvas resets the context state).
@@ -611,6 +625,14 @@ export class PrintService {
     return name ? [{ text: name, style: 'bold', align: 'center' }] : [];
   }
 
+  /** The number and the customer name on a station ticket; pilot branches draw them large. */
+  private static ticketHead(order: any): PrintLine[] {
+    const number = { text: PrintService.ticketLabel(order), style: 'large' as const, align: 'center' as const };
+    const name = PrintService.customerLines(order);
+    if (!pictureReceipts) return [number, ...name];
+    return [{ ...number, maxPx: 76 }, ...name.map(l => l === 'rule' ? l : { ...l, maxPx: 48 })];
+  }
+
   /** An item's choices under it: hidden defaults left out, follow-ups and a choice's note indented under it. */
   static choiceLines(mods: unknown): PrintLine[] {
     return shownChoices(mods).flatMap((c): PrintLine[] => [
@@ -631,8 +653,7 @@ export class PrintService {
     const clean = cleanPrintText;
     const lines: PrintLine[] = [
       { text: '*** CANCELLED ***', style: 'large', align: 'center' },
-      { text: PrintService.ticketLabel(order), style: 'large', align: 'center' },
-      ...PrintService.customerLines(order),
+      ...PrintService.ticketHead(order),
       { text: when, align: 'left' },
       { text: `By: ${clean(by)}`, align: 'left' },
       'rule',
@@ -656,8 +677,7 @@ export class PrintService {
 
     const lines: PrintLine[] = [
       { text: `${title} TICKET`, align: 'center' },
-      { text: PrintService.ticketLabel(order), style: 'large', align: 'center' },
-      ...PrintService.customerLines(order),
+      ...PrintService.ticketHead(order),
       // More items for a table that already ordered: the kitchen adds them to that table's food.
       ...(addOn ? [{ text: '*** ADD ON ***', style: 'large' as const, align: 'center' as const }] : []),
       { text: when, align: 'left' },

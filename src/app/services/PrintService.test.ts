@@ -236,9 +236,10 @@ describe('customer receipts: as released, and as a picture (pilot)', () => {
     expect(got).toEqual(RELEASED);
   });
 
-  it('pilot on: only customer receipts change; kitchen tickets keep their bytes', () => {
+  it('pilot on: customer receipts change; a kitchen ticket without the large lines keeps its bytes', () => {
+    const lines = kitchen();
     setPictureReceipts(true);
-    expect(sha(run(() => PrintService.render(kitchen(), 80)))).toBe(RELEASED[2]);
+    expect(sha(run(() => PrintService.render(lines, 80)))).toBe(RELEASED[2]);
     expect(sha(run(() => PrintService.render(receipt, 80, { margin: true })))).not.toBe(RELEASED[0]);
   });
 
@@ -283,6 +284,55 @@ describe('customer receipts: as released, and as a picture (pilot)', () => {
       const job = PrintService.render(lines, 80, { margin: true });
       expect(job).toEqual(buildEscPos(lines.filter(l => l !== 'logo'), 80, () => { throw new Error('drawn'); }, true));
       expect(new TextDecoder().decode(job)).toContain('TOTAL');
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); }
+  });
+
+  const station = (customerName: string, pilot = true) => {
+    setPictureReceipts(pilot);
+    const order = { orderType: 'takeaway', billNumber: '0022', customerName }, item = { quantity: 1, productName: 'Vimto' };
+    return [PrintService.formatKitchenTicket(order, [item], 'juice'), PrintService.formatCancelTicket(order, item, 'Staff')];
+  };
+
+  it('pilot off: station tickets keep the printer-text number and the bold name', () => {
+    for (const t of station('Sami', false)) {
+      const i = t.findIndex(l => l !== 'rule' && l.text === 'TAKEAWAY #0022');
+      expect(t.slice(i, i + 2)).toEqual([{ text: 'TAKEAWAY #0022', style: 'large', align: 'center' }, { text: 'Sami', style: 'bold', align: 'center' }]);
+    }
+  });
+
+  it.each([80, 58] as const)('pilot on, %i mm: station tickets draw the number and the name in bold, number > name > item', w => {
+    for (const t of station('Sami سامي')) {
+      const job = run(() => PrintService.render(t, w));
+      expect(ops.map(o => o.t)).toEqual(['TAKEAWAY #0022', 'Sami سامي']);   // one line each; the rest is printer text
+      expect(ops.every(o => o.font.startsWith('bold '))).toBe(true);
+      expect(sizes()).toEqual(w === 80 ? [76, 48] : [50, 32]);
+      expect(sizes()[1]).toBeGreaterThan(w === 80 ? 36 : 30);   // an item, when drawn
+      expect(count(job, GS_V_0)).toBe(1);
+      expect(new TextDecoder().decode(job)).toContain('1 x Vimto');
+    }
+  });
+
+  it.each([80, 58] as const)('pilot on, %i mm: a long name shrinks, then wraps, and is never cut off', w => {
+    const names: [string, number][] = [['Sample Customer Name 1234', 1], ['Sample Customer With A Long Family Name X', 2], ['W'.repeat(40), 2]];
+    for (const [name, rows] of names) {
+      run(() => PrintService.render(station(name)[0], w));
+      const got = ops.slice(1);
+      expect(got).toHaveLength(rows);
+      expect(got.map(o => o.t).join('').replace(/ /g, '')).toBe(name.replace(/ /g, ''));
+      got.forEach((o, i) => {
+        expect(o.t.length * sizes()[i + 1] / 2).toBeLessThanOrEqual((w === 80 ? 576 : 384) - 8);
+        expect(sizes()[i + 1]).toBeGreaterThanOrEqual(w === 80 ? 29 : 19);
+      });
+    }
+  });
+
+  it('pilot on: when drawing fails, a plain ticket prints as on other branches', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('document', { createElement: () => { throw new Error('no canvas'); } });
+    try {
+      const [t] = station('Sami'), [off] = station('Sami', false);
+      expect(PrintService.render(t)).toEqual(PrintService.render(off));
+      expect(() => PrintService.render(station('سامي')[0])).toThrow('no canvas');   // Arabic needs drawing, as before
     } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); }
   });
 

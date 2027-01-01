@@ -8,7 +8,7 @@ import { usePOS } from '../context/POSContext';
 import { useBranch } from '../context/BranchContext';
 import { useDeviceAuth } from '../context/DeviceAuthContext';
 import { isStaffDevice } from '../../lib/platform';
-import { permissionsFor, switchableRoles } from '../models/types';
+import { permissionsFor, switchableRoles, canAddToTakeaway } from '../models/types';
 import { visibleNavGroups } from './adminNav';
 import { RoleSwitcher } from './RoleSwitcher';
 import { visibleWorkforceNav } from '../modules/workforce/workforceNav';
@@ -36,7 +36,10 @@ export function Layout() {
   const posLinks: [string, string][] =
     // Waiters move between Menu and Tables with the buttons on those screens.
     // Paid bills are on the Shift page; with the accounting module off (no Shift page) they keep their own link.
-    currentUser.role === 'cashier' ? [['/tables', 'Tables'], ['/shifts', 'Shift'], ...(hasFeature('accounting') ? [] : [['/paid-bills', 'Paid Bills'] as [string, string]]), ['/debts', 'Customer Debts'], ['/printers', 'Printers']] : [];
+    currentUser.role === 'cashier' ? [['/tables', 'Tables'], ['/shifts', 'Shift'], ...(hasFeature('accounting') ? [] : [['/paid-bills', 'Paid Bills'] as [string, string]]), ['/debts', 'Customer Debts'], ['/printers', 'Printers']]
+    // Station screens have no way to Tables of their own.
+    : ['kitchen', 'juice', 'shawarma'].includes(currentUser.role) && canAddToTakeaway(currentUser) ? [['/kitchen', 'Kitchen'], ['/tables', 'Tables']]
+    : [];
   if (isPOSOnlyRole) {
     // These roles only exist in the installed app, where logout just drops the
     // staff PIN (the device stays bound) — so the next person can PIN in.

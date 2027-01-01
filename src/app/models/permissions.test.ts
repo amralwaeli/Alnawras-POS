@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { permissionsFor, rolesOf, ROLE_PERMISSIONS, canCashierAddItems, canOpenTableOrdering, switchableRoles, ASSIGNABLE_ROLES, roleLabel } from './types';
+import { permissionsFor, rolesOf, ROLE_PERMISSIONS, canCashierAddItems, canAddToTakeaway, canOpenTableOrdering, switchableRoles, ASSIGNABLE_ROLES, roleLabel } from './types';
 
 describe('combined permissions for people with several jobs', () => {
   it('a cashier who is also HR and accountant gets all three roles\' access', () => {
@@ -45,5 +45,30 @@ describe('Cashier Adding (0075)', () => {
     const meta = ASSIGNABLE_ROLES.find(r => r.value === 'cashier_adding');
     expect(meta?.extraOnly).toBe(true);
     expect(roleLabel('cashier_adding')).toBe('Cashier Adding');
+  });
+});
+
+describe('Takeaway Add-on (0088)', () => {
+  const waiter = { role: 'waiter', allRoles: ['waiter', 'takeaway_addon'] };
+
+  it('cashier and admin add to takeaway bills without it; anyone else needs it, whichever job is switched on', () => {
+    for (const role of ['cashier', 'admin']) expect(canAddToTakeaway({ role })).toBe(true);
+    for (const role of ['waiter', 'swaiter', 'manager', 'supervisor', 'kitchen', 'staff', 'cancellation']) {
+      expect(canAddToTakeaway({ role })).toBe(false);
+      expect(canAddToTakeaway({ role, allRoles: ['waiter', 'takeaway_addon'] })).toBe(true);
+    }
+    expect(canAddToTakeaway({ role: 'waiter', extraRoles: ['takeaway_addon'] })).toBe(true);   // before allRoles is set
+  });
+
+  it('opens Tables and grants nothing else', () => {
+    expect(permissionsFor(waiter)).toEqual(ROLE_PERMISSIONS.waiter);
+    expect(permissionsFor({ role: 'kitchen', extraRoles: ['takeaway_addon'] })).toEqual({ ...ROLE_PERMISSIONS.kitchen, canViewTables: true });
+    expect(canOpenTableOrdering({ role: 'kitchen', extraRoles: ['takeaway_addon'] })).toBe(false);
+  });
+
+  it('is not a switchable job and only an extra role', () => {
+    expect(switchableRoles(waiter)).toEqual(['waiter']);
+    expect(ASSIGNABLE_ROLES.find(r => r.value === 'takeaway_addon')?.extraOnly).toBe(true);
+    expect(roleLabel('takeaway_addon')).toBe('Takeaway Add-on');
   });
 });

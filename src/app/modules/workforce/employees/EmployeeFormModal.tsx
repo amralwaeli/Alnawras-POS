@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X, Loader2, AlertCircle } from 'lucide-react';
 import { WorkforceController } from '../../../controllers/WorkforceController';
 import { Employee, CreateEmployeeInput, UserRole, ASSIGNABLE_ROLES } from '../../../models/types';
+import { useBranch } from '../../../context/BranchContext';
 import { friendlyError } from '../../../../lib/errors';
 
 interface Props {
@@ -13,6 +14,8 @@ interface Props {
 
 export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props) {
   const isEdit = !!initial;
+  const { hasFeature } = useBranch();
+  const offerTakeawayAddon = hasFeature('pilot') || !!initial?.extraRoles?.includes('takeaway_addon');
 
   const [form, setForm] = useState<CreateEmployeeInput>({
     fullName:      initial?.fullName  ?? '',
@@ -147,7 +150,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
             <div className="sm:col-span-2">
               <p className="block text-xs font-medium text-gray-500 mb-1">Also works as (optional)</p>
               <div className="flex flex-wrap gap-2">
-                {ASSIGNABLE_ROLES.filter(r => r.value !== form.role).map(r => {
+                {ASSIGNABLE_ROLES.filter(r => r.value !== form.role && (r.value !== 'takeaway_addon' || offerTakeawayAddon)).map(r => {
                   const on = form.extraRoles?.includes(r.value as Exclude<UserRole, 'admin'>) ?? false;
                   return (
                     <label key={r.value} className={`min-h-10 inline-flex items-center gap-2 px-3 rounded-xl border text-sm cursor-pointer ${on ? 'border-amber-500 bg-amber-50 text-amber-800' : 'border-gray-200 text-gray-600'}`}>

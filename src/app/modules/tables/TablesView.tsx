@@ -7,7 +7,7 @@ import { fmt, orderTotal } from '../../../lib/currency';
 import { UtensilsCrossed, Users, DollarSign, Clock, ShoppingBag, Package, ArrowLeftRight, X, QrCode, Merge, Plus, Minus } from 'lucide-react';
 import { afterCancelQty, splitLineQty } from '../../../lib/money';
 import { toast } from 'sonner';
-import { ROLE_PERMISSIONS, permissionsFor, canCashierAddItems } from '../../models/types';
+import { ROLE_PERMISSIONS, permissionsFor, canCashierAddItems, canAddToTakeaway } from '../../models/types';
 import { PaymentModal } from '../shared/PaymentModal';
 import { PickupPanel } from './PickupPanel';
 import { TableController } from '../../controllers/TableController';
@@ -411,6 +411,7 @@ export function TablesView() {
   const canManagePickups = !!canPay || ['swaiter', 'supervisor'].includes(currentUser.role);
   // Waiters add items; so does anyone given Cashier Adding, without switching role (admin has View Menu).
   const canAddItems = ['waiter', 'swaiter'].includes(currentUser.role) || (canCashierAddItems(currentUser) && currentUser.role !== 'admin');
+  const canAddTakeaway = canAddToTakeaway(currentUser);
 
   const getOrder = (tableId: string) => {
     const t = tables.find(t => t.id === tableId);
@@ -703,8 +704,8 @@ export function TablesView() {
           </div>
         </div>
 
-        {/* Takeaway Orders Section - Only for Cashier */}
-        {(canPay || canCancelItems) && takeawayOrders.length > 0 && (
+        {/* Takeaway Orders Section - for payers, item cancellers and Takeaway Add-on */}
+        {(canPay || canCancelItems || canAddTakeaway) && takeawayOrders.length > 0 && (
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <ShoppingBag className="size-5 text-purple-600" />
@@ -763,8 +764,8 @@ export function TablesView() {
                           Process Payment
                         </button>
                       )}
-                      {/* Same roles as New Takeaway; adds to this bill like a table's add-on. */}
-                      {(currentUser.role === 'cashier' || currentUser.role === 'admin') && (
+                      {/* Adds to this bill like a table's add-on. */}
+                      {canAddTakeaway && (
                         <button
                           onClick={() => navigate(`/takeaway?order=${encodeURIComponent(order.id)}`)}
                           className="w-full min-h-11 py-2 bg-white border border-orange-300 text-orange-700 rounded-xl text-xs font-semibold hover:bg-orange-50 transition-colors"

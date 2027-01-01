@@ -11,7 +11,9 @@ export type Result<T> = { success: true; data: T; error?: undefined } | { succes
 
 export type UserRole = 'admin' | 'cashier' | 'waiter' | 'swaiter' | 'kitchen' | 'hr' | 'juice' | 'shawarma' | 'staff' | 'accounting' | 'manager' | 'supervisor' | 'cancellation'
   /** Extra-only permission (0075), not a job: adds items to a table's bill from the cashier screens. */
-  | 'cashier_adding';
+  | 'cashier_adding'
+  /** Extra-only permission (0088), not a job: adds items to open takeaway bills from Tables. */
+  | 'takeaway_addon';
 
 export interface User {
   id: string;
@@ -702,6 +704,26 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissions> = {
     canManageLeave: false,
     canViewOwnAttendance: false,
   },
+  // Also a permission, not a job: only lets its holder reach Tables. canAddToTakeaway() gives the button.
+  takeaway_addon: {
+    canVoidSentItems: false,
+    canViewTables: true,
+    canAddOrders: false,
+    canProcessPayments: false,
+    canManageInventory: false,
+    canViewReports: false,
+    canViewOrderingDashboard: false,
+    canManageStaff: false,
+    canManageAccounting: false,
+    canExportReports: false,
+    canImportProducts: false,
+    canViewAttendance: false,
+    canCheckIn: false,
+    canManageInvoicesQuotations: false,
+    canManagePayroll: false,
+    canManageLeave: false,
+    canViewOwnAttendance: false,
+  },
   accounting: {
     canVoidSentItems: false,
     canViewTables: false,
@@ -738,6 +760,10 @@ export function permissionsFor(u: { role: string; extraRoles?: string[]; allRole
 /** Cashier Adding (0075): may add items to a table's open bill without switching to waiter. */
 export const canCashierAddItems = (u: { role: string; extraRoles?: string[]; allRoles?: string[] }): boolean =>
   rolesOf(u).includes('cashier_adding');
+
+/** Who may add items to an open takeaway bill from Tables: cashier, admin, or anyone given Takeaway Add-on (0088). */
+export const canAddToTakeaway = (u: { role: string; extraRoles?: string[]; allRoles?: string[] }): boolean =>
+  u.role === 'cashier' || u.role === 'admin' || rolesOf(u).includes('takeaway_addon');
 
 /** Who may open the staff table ordering screen (/table/:id): order takers, item cancellers, Cashier Adding. */
 export function canOpenTableOrdering(u: { role: string; extraRoles?: string[]; allRoles?: string[] }): boolean {
@@ -780,6 +806,7 @@ export const ROLE_META: RoleMeta[] = [
   { value: 'staff',      label: 'Staff',        badgeClass: 'bg-teal-100 text-teal-700',      assignable: true },
   { value: 'cancellation', label: 'Cancellation', badgeClass: 'bg-red-100 text-red-700',   assignable: true },
   { value: 'cashier_adding', label: 'Cashier Adding', badgeClass: 'bg-sky-100 text-sky-700', assignable: true, extraOnly: true },
+  { value: 'takeaway_addon', label: 'Takeaway Add-on', badgeClass: 'bg-purple-100 text-purple-700', assignable: true, extraOnly: true },
 ];
 
 /** Roles that can be picked when creating/editing an employee (everything but admin). */

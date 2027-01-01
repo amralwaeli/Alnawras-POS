@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { usePOS } from '../../context/POSContext';
 import { useOrders } from '../../context/OrdersContext';
+import { useBranch } from '../../context/BranchContext';
 import { OrderController } from '../../controllers/OrderController';
 import {
   Plus, Minus, ShoppingCart, Layers, X,
@@ -11,7 +12,11 @@ import {
 } from 'lucide-react';
 import { ProductImage } from '../../components/ProductImage';
 import { createPickupToken } from '../../services/PickupService';
-import { Product, ROLE_PERMISSIONS, permissionsFor, ModifierGroup, SelectedModifier } from '../../models/types';
+import { DeviceService } from '../../services/DeviceService';
+import { OfflineSyncEngine } from '../../services/OfflineSyncEngine';
+import { PaymentModal } from '../shared/PaymentModal';
+import { mapOrder } from '../../models/mappers';
+import { Order, Product, ROLE_PERMISSIONS, permissionsFor, ModifierGroup, SelectedModifier } from '../../models/types';
 import { ModifierController } from '../../controllers/ModifierController';
 import { ModifierPickerModal } from '../../components/ModifierPickerModal';
 import { toast } from 'sonner';
@@ -35,6 +40,17 @@ interface CartItem {
   takeawayQty?: number;
   /** A sent line packed to take away. */
   takeaway?: boolean;
+}
+
+/** Pay now: the takeaway just sent, for the payment window. Null while it only waits in this device's queue:
+ *  the server does not have the bill, so it cannot be paid yet. */
+export function payNowBill(sent: Order): Order | null {
+  if (OfflineSyncEngine.queuedNewOrders().some(o => o.id === sent.id)) return null;
+  // No status: reading the saved bill back timed out, so this is submitOrder's own copy (server-priced lines, no totals).
+  return sent.status ? sent : mapOrder({
+    id: sent.id, status: 'open', order_type: 'takeaway', table_number: 0,
+    bill_number: sent.billNumber, customer_name: sent.customerName, items: sent.items,
+  });
 }
 
 // ─── Super-Waiter Options menu ──────────────────────────────────────────────
@@ -146,9 +162,11 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
   const [isSending, setIsSending] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [showSuccess, setShowSuccess] = useState(false);
+  const [payOrder, setPayOrder] = useState<Order | null>(null);
   const [mobileView, setMobileView] = useState<'menu' | 'cart'>('menu');
   const [searchParams] = useSearchParams();
-  const { ordersLoaded } = useOrders();
+  const { ordersLoaded, setOrders } = useOrders();
+  const { hasFeature } = useBranch();
   // Tables → Add Items on a takeaway card (/takeaway?order=<id>): add to that bill instead of starting one.
   const addToOrderId = takeawayOnly ? searchParams.get('order') : null;
   const addToOrder = addToOrderId ? orders.find(o => o.id === addToOrderId) : undefined;
@@ -242,6 +260,8 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
     ? `Takeaway #${addToOrder?.billNumber ?? '—'}${addToOrder?.customerName ? ` · ${addToOrder.customerName}` : ''}`
     : 'Takeaway Order';
   const sendLabel = addToOrderId ? 'Add to Bill' : 'Send Takeaway';
+  const canPayNow = takeawayOnly && !addToOrderId && hasFeature('pilot')
+    && !!permissionsFor(currentUser)?.canProcessPayments && DeviceService.isAuthorized('payment');
   // Waiters have no sidebar here, so this is their only way to the real Tables screen (QR toggle, move, void).
   const canViewTables = !!permissionsFor(currentUser)?.canViewTables;
   const newItemsOnly = cartItems.filter(i => i.source === 'new');
@@ -273,7 +293,19 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
     setPicking(null);
   };
 
-  const handleSendToKitchen = async (targetTableId?: string) => {
+  const finishSent = async () => {
+    setShowSuccess(false);
+    setSelectedTableId(null);
+    setCartItems([]);
+    setCustomerName('');
+    setOrderType(takeawayOnly ? 'takeaway' : 'dine-in');
+    await refreshData();
+    // In the cashier's takeaway-only flow, return to Tables so the new
+    // takeaway appears under "Takeaway Orders" ready for payment.
+    if (takeawayOnly) navigate('/tables');
+  };
+
+  const handleSendToKitchen = async (targetTableId?: string, payNow = false) => {
     const finalTableId = targetTableId || selectedTableId;
     if (orderType === 'dine-in' && !finalTableId) { setShowTableModal(true); return; }
     if (newItemsOnly.length === 0) return;
@@ -316,22 +348,28 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
 
       // Sent items leave the cart now, so a second tap during the animation cannot send them again.
       setCartItems(prev => prev.filter(i => i.source !== 'new'));
+      if (payNow) {
+        const bill = payNowBill(result.data);
+        if (bill) {
+          // All its lines at once: realtime brings them one by one, which the payment window would call a changed bill.
+          setOrders(prev => [...prev.filter(o => o.id !== bill.id), bill]);
+          setPayOrder(bill);
+          return;
+        }
+        toast.info('Order saved on this device. Take the payment from Tables once back online.', { duration: 8000 });
+      }
       setShowSuccess(true);
-      setTimeout(async () => {
-        setShowSuccess(false);
-        setSelectedTableId(null);
-        setCartItems([]);
-        setCustomerName('');
-        setOrderType(takeawayOnly ? 'takeaway' : 'dine-in');
-        await refreshData();
-        // In the cashier's takeaway-only flow, return to Tables so the new
-        // takeaway appears under "Takeaway Orders" ready for payment.
-        if (takeawayOnly) navigate('/tables');
-      }, 2000);
+      setTimeout(finishSent, 2000);
     } finally {
       setIsSending(false);
     }
   };
+
+  const payNowButton = canPayNow && (
+    <button onClick={() => handleSendToKitchen(undefined, true)} disabled={isSending || newItemsOnly.length === 0} className="shrink-0 px-4 rounded-[20px] border-2 border-orange-700 bg-white text-orange-700 font-black text-xs uppercase tracking-wider whitespace-nowrap transition-all active:scale-[0.98] disabled:border-gray-300 disabled:text-gray-600">
+      Pay now
+    </button>
+  );
 
   return (
     // h-full, not 100dvh: this screen sits inside Layout, whose top bar would otherwise push the cart button off-screen.
@@ -520,9 +558,12 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
               <input id="takeaway-name-mobile" type="text" dir="auto" maxLength={40} autoComplete="off" value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full min-h-11 px-3 py-2.5 bg-white border border-input rounded-xl text-sm outline-none focus:ring-2 focus:ring-ring" />
             </div>
           )}
-          <button onClick={() => handleSendToKitchen()} disabled={isSending || newItemsOnly.length === 0} className={`w-full font-black py-4 [@media(max-height:500px)]:py-3 rounded-[20px] shadow-xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-2 ${newItemsOnly.length > 0 ? 'bg-orange-700 text-white shadow-orange-200 active:scale-[0.98]' : 'bg-gray-200 text-gray-600'}`}>
-            <ShoppingBag className="size-5" /> {isSending ? 'Sending...' : (orderType === 'takeaway' ? sendLabel : (selectedTableId ? 'Confirm Order' : 'Choose Table'))}
-          </button>
+          <div className="flex gap-2">
+            <button onClick={() => handleSendToKitchen()} disabled={isSending || newItemsOnly.length === 0} className={`w-full font-black py-4 [@media(max-height:500px)]:py-3 rounded-[20px] shadow-xl transition-all uppercase ${canPayNow ? 'min-w-0 tracking-wider' : 'tracking-[0.2em]'} text-xs flex items-center justify-center gap-2 ${newItemsOnly.length > 0 ? 'bg-orange-700 text-white shadow-orange-200 active:scale-[0.98]' : 'bg-gray-200 text-gray-600'}`}>
+              <ShoppingBag className="size-5" /> {isSending ? 'Sending...' : (orderType === 'takeaway' ? sendLabel : (selectedTableId ? 'Confirm Order' : 'Choose Table'))}
+            </button>
+            {payNowButton}
+          </div>
         </div>
       </div>
 
@@ -675,9 +716,12 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
               <input id="takeaway-name-desktop" type="text" dir="auto" maxLength={40} autoComplete="off" value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full min-h-11 px-3 py-2.5 bg-white border border-input rounded-xl text-sm outline-none focus:ring-2 focus:ring-ring" />
             </div>
           )}
-          <button onClick={() => handleSendToKitchen()} disabled={isSending || newItemsOnly.length === 0} className={`w-full font-black py-5 rounded-[24px] shadow-2xl transition-all uppercase tracking-[0.2em] text-xs flex items-center justify-center gap-3 ${newItemsOnly.length > 0 ? 'bg-orange-700 text-white hover:scale-[1.02] shadow-orange-200' : 'bg-gray-200 text-gray-600'}`}>
-            <ShoppingBag className="size-5" /> {isSending ? 'Sending...' : (orderType === 'takeaway' ? sendLabel : (selectedTableId ? 'Confirm Order' : 'Choose Table'))}
-          </button>
+          <div className="flex gap-2">
+            <button onClick={() => handleSendToKitchen()} disabled={isSending || newItemsOnly.length === 0} className={`w-full font-black py-5 rounded-[24px] shadow-2xl transition-all uppercase ${canPayNow ? 'min-w-0 tracking-wider' : 'tracking-[0.2em]'} text-xs flex items-center justify-center gap-3 ${newItemsOnly.length > 0 ? 'bg-orange-700 text-white hover:scale-[1.02] shadow-orange-200' : 'bg-gray-200 text-gray-600'}`}>
+              <ShoppingBag className="size-5" /> {isSending ? 'Sending...' : (orderType === 'takeaway' ? sendLabel : (selectedTableId ? 'Confirm Order' : 'Choose Table'))}
+            </button>
+            {payNowButton}
+          </div>
         </div>
       </aside>
 
@@ -731,6 +775,17 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
           groups={modifierMap[picking.id] ?? []}
           onConfirm={(sel, extra) => addWithModifiers(picking, sel, extra)}
           onClose={() => setPicking(null)}
+        />
+      )}
+
+      {payOrder && (
+        <PaymentModal
+          isOpen
+          order={payOrder}
+          currentUser={currentUser}
+          onClose={() => { setPayOrder(null); void finishSent(); }}
+          // Only off the open bills: the window stays for its print prompt and closes through onClose.
+          onPaid={id => setOrders(prev => prev.filter(o => o.id !== id))}
         />
       )}
     </div>

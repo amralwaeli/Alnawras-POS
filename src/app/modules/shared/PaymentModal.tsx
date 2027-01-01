@@ -626,6 +626,10 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
 
   // Dynamic Payment QR off: the branch's static payment QR picture (the same one pickup customers pay to).
   const staticQrUrl = order && paymentMode === 'qr' && !hasFeature('dynamicQr') ? merchantQrUrl(currentUser.branchId) : null;
+  // Pilot: a guest who splits by item and pays by QR sees that picture too, on the customer's screen only, once
+  // their items are picked (before that the screen shows all that is left to pay).
+  const splitQrUrl = order && paymentMode === 'split-items' && splitMethod === 'qr' && unpaidItems.some(i => splitSelected.has(i.id))
+    && hasFeature('pilot') && !hasFeature('dynamicQr') ? merchantQrUrl(currentUser.branchId) : null;
   // Drawn locally — the order id and total used to be sent to a third-party QR service.
   const payQrText = order && paymentMode === 'qr' && !staticQrUrl ? `SMARTPOS-PAY-${order.id}-${totals.total}` : null;
 
@@ -673,9 +677,9 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
         : picked.length ? { subtotal: splitSelectedTotal, discount: splitSelectedDisc, tax: splitSelectedTax, total: splitSelectedDue }
         : { subtotal: rows.reduce((s, i) => s + Number(i.price ?? 0) * Number(i.quantity ?? 1), 0), discount: 0, tax: splitLeftTax, total: splitLeftDue }),
       taxLabel: `${branchSettings.taxLabel}${branchSettings.taxInclusive ? ' (incl.)' : ''}`,
-      qr: staticQrUrl ? (staticQrMissing ? null : staticQrUrl) : payQrImage,
+      qr: staticQrUrl ? (staticQrMissing ? null : staticQrUrl) : splitQrUrl ?? payQrImage,
     });
-  }, [isOpen, settling, paymentMode, unpaidItems, splitSelected, splitQty, totals, splitSelectedDisc, splitSelectedDue, staticQrUrl, staticQrMissing, payQrImage]);
+  }, [isOpen, settling, paymentMode, unpaidItems, splitSelected, splitQty, totals, splitSelectedDisc, splitSelectedDue, staticQrUrl, staticQrMissing, splitQrUrl, payQrImage]);
   useEffect(() => isOpen ? billClosed : undefined, [isOpen]);
 
   if (!isOpen) return null;

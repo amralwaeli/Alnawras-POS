@@ -28,5 +28,6 @@ describe('takeaway cart lines', () => {
     expect(takeawayAddOnBlock({ ...open, status: 'completed' }, true)).toMatch(/paid or closed/);
     expect(takeawayAddOnBlock(undefined, true)).toMatch(/paid or closed/);
     expect(takeawayAddOnBlock({ ...open, orderType: 'dine-in' }, true)).toMatch(/paid or closed/);
+    expect(takeawayAddOnBlock({ ...open, kitchenHold: true }, true)).toMatch(/waiting for payment/);   // Pay now, 0090
   });
 });

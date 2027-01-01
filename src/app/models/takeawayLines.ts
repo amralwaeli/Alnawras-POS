@@ -19,7 +19,9 @@ export function splitTakeaway<T extends { quantity: number; takeawayQty?: number
 }
 
 /** Why Tables → Add Items cannot add to this takeaway bill (null: it can). Not known before the bills load. */
-export function takeawayAddOnBlock(order: { orderType?: string; status?: string } | undefined, loaded: boolean): string | null {
+export function takeawayAddOnBlock(order: { orderType?: string; status?: string; kitchenHold?: boolean } | undefined, loaded: boolean): string | null {
+  // Its kitchen tickets wait for the payment (0090); added offline, this device would print them itself.
+  if (order?.kitchenHold) return 'This takeaway is waiting for payment — take the payment first';
   if (!loaded || (order?.orderType === 'takeaway' && order.status === 'open')) return null;
   return 'This takeaway bill is already paid or closed — nothing was added';
 }

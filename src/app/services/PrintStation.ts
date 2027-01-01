@@ -341,6 +341,42 @@ export function watchPrinting(o: {
   setTimeout(run, 2500);
 }
 
+/**
+ * On the device that took the payment of a Pay now bill (0090): its tickets print only now. The food is paid, so
+ * nothing is taken off the bill: the same alert says what the kitchen does not have yet, and goes when it prints.
+ */
+export async function watchPaidPrinting(o: { branchId: string; orderId: string; label: string }) {
+  if (!activePrinters(o.branchId).length) return;
+  const started = Date.now();
+  const id = `print-${o.orderId}`;
+  let told = false;
+  watching++;
+  try {
+    for (let wait = 2500; Date.now() - started < 30 * 60_000; wait = 3000) {
+      await new Promise(r => setTimeout(r, wait));
+      const { data, error } = await supabase.from('order_items')
+        .select('id, printed_at, print_error, product_name, quantity').eq('order_id', o.orderId).neq('status', 'cancelled');
+      if (error) continue;
+      const unprinted = (data ?? []).filter((r: any) => !r.printed_at);
+      if (!unprinted.length) { AlertService.dismiss(id); return; }
+      if (!told && !unprinted.some((r: any) => r.print_error) && Date.now() - started <= 25_000) continue;
+      const alert = {
+        id, kind: 'print' as const, title: `${o.label} — NOT PRINTED`,
+        body: paidNotPrintedBody(unprinted.map((r: any) => ({ name: `${r.quantity} x ${r.product_name}`, reason: r.print_error || '' }))),
+      };
+      if (told) AlertService.update(alert); else AlertService.push(alert);   // update: nothing once staff acknowledged it
+      told = true;
+    }
+  } finally { watching--; }
+}
+
+/** The alert's text for a bill that is already paid: nothing was removed and there is nothing to send again. */
+export function paidNotPrintedBody(lines: { name: string; reason: string }[]) {
+  const reasons = [...new Set(lines.map(l => l.reason || 'The cashier tablet did not print it'))];
+  return `${reasons.join('. ')}:\n${lines.map(l => l.name).join('\n')}\n\n`
+    + 'This bill is PAID, so the items stay on it. The cashier tablet (Print station on) keeps trying. Check the printer, and tell the kitchen now.';
+}
+
 /** Each line under its own reason: only the stations a reason names are missing it (a meal's kitchen ticket may have printed). */
 export function notPrintedBody(lines: { name: string; reason: string }[]) {
   const byReason = new Map<string, string[]>();

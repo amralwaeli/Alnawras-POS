@@ -10,6 +10,7 @@ import { watchPrinting } from '../services/PrintStation';
 import { rpcChoices } from '../models/modifierLines';
 import { splitLineQty } from '../../lib/money';
 import { splitTakeaway } from '../models/takeawayLines';
+import { friendlyError } from '../../lib/errors';
 
 export interface SubmitOrderItem {
   productId: string;
@@ -92,6 +93,21 @@ export function sendCutoff(printers: any[]): { at: number; deadline: number } | 
   if (deadline == null) { void measureServerClock(); return null; }
   return { at, deadline };
 }
+
+// The device picks each line's id (client_id) so an offline replay never adds a line twice.
+const newLineId = () => `item-${crypto.randomUUID()}`;
+/** The lines as the server adds them (_add_order_items): it looks up names and prices itself. */
+const rpcLines = (items: SubmitOrderItem[], lineIds: string[]) => items.map((item, i) => ({
+  product_id: item.productId,
+  quantity: item.quantity,
+  notes: item.notes || null,
+  ...rpcChoices(item.modifiers),
+  ...(item.takeaway ? { takeaway: true } : {}),
+  client_id: lineIds[i],
+}));
+
+/** Pay now waits this long for the server: a dead connection must not keep the cashier waiting. */
+const HOLD_CUTOFF_MS = 10_000;
 
 /**
  * The single place that persists customer orders. Every order-creation surface
@@ -201,16 +217,8 @@ export class OrderController {
       // what stops a customer on the public QR/pickup page posting an item at an
       // arbitrary price. `rows` (client-priced) is kept ONLY as the offline
       // fallback (own-staff, reconciled on sync) and offline printing source.
-      // The device picks each line's id (client_id) so an offline replay never adds a line twice.
-      const lineIds = params.items.map(item => item.lineId ?? `item-${crypto.randomUUID()}`);
-      const rpcItems = params.items.map((item, i) => ({
-        product_id: item.productId,
-        quantity: item.quantity,
-        notes: item.notes || null,
-        ...rpcChoices(item.modifiers),
-        ...(item.takeaway ? { takeaway: true } : {}),
-        client_id: lineIds[i],
-      }));
+      const lineIds = params.items.map(item => item.lineId ?? newLineId());
+      const rpcItems = rpcLines(params.items, lineIds);
 
       const rows = params.items.map((item, i) => ({
         id: lineIds[i],
@@ -347,6 +355,32 @@ export class OrderController {
       console.error('[OrderController.submitOrder]', err);
       return { success: false, error: err?.message || 'Failed to submit order.' };
     }
+  }
+
+  /**
+   * Pay now (0090): saves a takeaway that no kitchen gets until it is paid in full. The caller picks the bill's id,
+   * to drop it later. `unanswered`: no reply, so the bill may still have been saved; else a refusal saved nothing.
+   */
+  static async holdTakeaway(orderId: string, params: Pick<SubmitOrderParams, 'branchId' | 'items' | 'addedBy' | 'addedByName' | 'customerName'>): Promise<Result<Order> & { unanswered?: boolean }> {
+    const items = splitTakeaway(params.items);
+    try {
+      const { data, error } = await withCutoff(supabase.rpc('hold_takeaway', {
+        p_branch_id: params.branchId, p_order_id: orderId, p_added_by: params.addedBy, p_added_by_name: params.addedByName,
+        p_customer_name: params.customerName ?? null, p_items: rpcLines(items, items.map(newLineId)),
+      }), Date.now() + HOLD_CUTOFF_MS);
+      if (error) throw error;
+      return { success: true, data: mapOrder(data) };
+    } catch (err: any) {
+      return { success: false, error: friendlyError(err), unanswered: !err?.code };
+    }
+  }
+
+  /** The Pay now window closed unpaid: deletes the held bill (0090 says what each answer means). Null: no answer, try again. */
+  static async dropHeldTakeaway(branchId: string, orderId: string): Promise<'dropped' | 'gone' | 'paid' | 'open' | null> {
+    try {
+      const { data, error } = await withCutoff(supabase.rpc('drop_held_takeaway', { p_branch_id: branchId, p_order_id: orderId }), Date.now() + HOLD_CUTOFF_MS);
+      return error ? null : data;
+    } catch { return null; }
   }
 
   /**

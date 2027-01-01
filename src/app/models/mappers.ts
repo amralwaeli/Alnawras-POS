@@ -208,6 +208,7 @@ export const mapOrder = (row: any): Order => ({
   customerEmail: row.customer_email ?? undefined,
   paymentReceiptUrl: row.payment_receipt_url ?? undefined,
   mergedLabel: row.merged_label ?? undefined,
+  kitchenHold: row.kitchen_hold ?? false,
 });
 
 // ── Staff / users ────────────────────────────────────────────────────────────

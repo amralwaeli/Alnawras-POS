@@ -1,5 +1,5 @@
 import { arrange, MENU_GRID } from '../../components/MenuRows';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { usePOS } from '../../context/POSContext';
 import { useOrders } from '../../context/OrdersContext';
@@ -13,9 +13,9 @@ import {
 import { ProductImage } from '../../components/ProductImage';
 import { createPickupToken } from '../../services/PickupService';
 import { DeviceService } from '../../services/DeviceService';
-import { OfflineSyncEngine } from '../../services/OfflineSyncEngine';
+import { PrintService } from '../../services/PrintService';
+import { watchPaidPrinting } from '../../services/PrintStation';
 import { PaymentModal } from '../shared/PaymentModal';
-import { mapOrder } from '../../models/mappers';
 import { Order, Product, ROLE_PERMISSIONS, permissionsFor, ModifierGroup, SelectedModifier } from '../../models/types';
 import { ModifierController } from '../../controllers/ModifierController';
 import { ModifierPickerModal } from '../../components/ModifierPickerModal';
@@ -42,15 +42,12 @@ interface CartItem {
   takeaway?: boolean;
 }
 
-/** Pay now: the takeaway just sent, for the payment window. Null while it only waits in this device's queue:
- *  the server does not have the bill, so it cannot be paid yet. */
-export function payNowBill(sent: Order): Order | null {
-  if (OfflineSyncEngine.queuedNewOrders().some(o => o.id === sent.id)) return null;
-  // No status: reading the saved bill back timed out, so this is submitOrder's own copy (server-priced lines, no totals).
-  return sent.status ? sent : mapOrder({
-    id: sent.id, status: 'open', order_type: 'takeaway', table_number: 0,
-    bill_number: sent.billNumber, customer_name: sent.customerName, items: sent.items,
-  });
+/** After a Pay now bill was to be taken off again (dropHeldTakeaway's answer): does the cashier's cart stay, and what to tell. */
+export function afterDrop(answer: Awaited<ReturnType<typeof OrderController.dropHeldTakeaway>>): { keepCart: boolean; tell?: string } {
+  if (answer === 'paid') return { keepCart: false, tell: 'This order is already paid. The kitchen gets it now.' };
+  if (answer === 'open') return { keepCart: false, tell: 'Part of this bill is paid. Take the rest from Tables: the kitchen gets the order after that.' };
+  if (answer === null) return { keepCart: true, tell: 'No answer from the server, so we could not confirm whether this bill was paid. Check Tables and Reports before you charge or send it again.' };
+  return { keepCart: true };
 }
 
 // ─── Super-Waiter Options menu ──────────────────────────────────────────────
@@ -163,6 +160,12 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
   const [customerName, setCustomerName] = useState('');
   const [showSuccess, setShowSuccess] = useState(false);
   const [payOrder, setPayOrder] = useState<Order | null>(null);
+  const paidId = useRef<string | null>(null);   // the last Pay now bill paid in full
+  // The held Pay now bill, until it is paid or the server confirms it gone: dropped before the next one, never two for one cart.
+  const heldLeft = useRef<string | null>(null);
+  const closedId = useRef<string | null>(null);   // the last bill whose payment window was closed: its payment may still come through
+  const holding = useRef(false);   // saving or dropping one. isSending disables the button only after a render: a double tap would save two bills
+  const mounted = useRef(true);
   const [mobileView, setMobileView] = useState<'menu' | 'cart'>('menu');
   const [searchParams] = useSearchParams();
   const { ordersLoaded, setOrders } = useOrders();
@@ -173,6 +176,15 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
   const addOnBlocked = addToOrderId ? takeawayAddOnBlock(addToOrder, ordersLoaded) : null;
 
   // ─── EFFECTS ───────────────────────────────────────────────────────────────
+
+  // Left with the payment window open (Android Back, another user): as closing it. While `holding`, that call does it.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (heldLeft.current && !holding.current) void dropHeld(heldLeft.current);
+    };
+  }, []);
 
   // The bill was paid or closed (here or on another device): nothing to add to.
   useEffect(() => {
@@ -293,6 +305,16 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
     setPicking(null);
   };
 
+  const sendItems = () => newItemsOnly.map(i => ({
+    productId: i.productId,
+    productName: i.productName,
+    quantity: i.quantity,
+    price: i.price,
+    notes: i.notes,
+    modifiers: i.modifiers,
+    takeawayQty: orderType === 'dine-in' ? i.takeawayQty : undefined,
+  }));
+
   const finishSent = async () => {
     setShowSuccess(false);
     setSelectedTableId(null);
@@ -305,13 +327,83 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
     if (takeawayOnly) navigate('/tables');
   };
 
-  const handleSendToKitchen = async (targetTableId?: string, payNow = false) => {
+  const payNowPaid = (orderId: string, billNumber?: string) => {
+    if (paidId.current === orderId) return;   // closed while paying: the window and the drop both report it
+    paidId.current = orderId;
+    heldLeft.current = null;
+    setOrders(prev => prev.filter(o => o.id !== orderId));
+    void watchPaidPrinting({ branchId: currentUser.branchId, orderId, label: PrintService.ticketLabel({ orderType: 'takeaway', billNumber }) });
+  };
+
+  const onPayNowPaid = (orderId: string, billNumber: string) => {
+    const late = closedId.current === orderId && paidId.current !== orderId;
+    payNowPaid(orderId, billNumber);
+    if (late && mounted.current) void finishSent();   // its window is gone, so nothing else would clear the paid cart
+  };
+
+  /** Takes an unpaid Pay now bill off again. True: the cart can be sent or paid afresh. */
+  const dropHeld = async (orderId: string): Promise<boolean> => {
+    heldLeft.current = orderId;
+    const answer = await OrderController.dropHeldTakeaway(currentUser.branchId, orderId);
+    if (paidId.current === orderId) return false;   // its payment came through meanwhile: onPayNowPaid finished the cart
+    const { keepCart, tell } = afterDrop(answer);
+    if (tell) toast.warning(tell, { id: `held-${orderId}`, duration: 10000 });
+    if (answer === null) return false;
+    heldLeft.current = null;
+    if (keepCart) { setOrders(prev => prev.filter(o => o.id !== orderId)); return true; }
+    if (answer === 'paid') payNowPaid(orderId);
+    if (mounted.current) await finishSent();   // it would pull the next screen back to Tables
+    return false;
+  };
+
+  // Pay now: the bill is saved for the payment window, but the kitchen gets it only once it is paid in full (0090).
+  const handlePayNow = async () => {
+    if (holding.current || newItemsOnly.length === 0) return;
+    holding.current = true;
+    setIsSending(true);
+    try {
+      if (heldLeft.current && !await dropHeld(heldLeft.current)) return;
+      if (!mounted.current) return;
+      const orderId = `order-${crypto.randomUUID()}`;
+      heldLeft.current = orderId;
+      const res = await OrderController.holdTakeaway(orderId, {
+        branchId: currentUser.branchId, items: sendItems(), addedBy: currentUser.id, addedByName: currentUser.name, customerName,
+      });
+      if (!res.success && !res.unanswered) heldLeft.current = null;   // unanswered: it may have been saved all the same
+      if (!mounted.current) { if (heldLeft.current) await dropHeld(orderId); return; }
+      if (!res.success) {
+        toast.error(`Payment not started, nothing went to the kitchen: ${res.error}`, { duration: 8000 });
+        return;
+      }
+      // All its lines at once: realtime brings them one by one, which the payment window would call a changed bill.
+      setOrders(prev => [...prev.filter(o => o.id !== orderId), res.data]);
+      setPayOrder(res.data);
+    } finally {
+      holding.current = false;
+      setIsSending(false);
+    }
+  };
+
+  const closePayNow = async () => {
+    const { id } = payOrder!;
+    closedId.current = id;
+    setPayOrder(null);
+    if (paidId.current === id) { await finishSent(); return; }
+    holding.current = true;
+    setIsSending(true);   // no new send while this one's bill is being taken off
+    try { await dropHeld(id); } finally { holding.current = false; setIsSending(false); }
+  };
+
+  const handleSendToKitchen = async (targetTableId?: string) => {
     const finalTableId = targetTableId || selectedTableId;
     if (orderType === 'dine-in' && !finalTableId) { setShowTableModal(true); return; }
     if (newItemsOnly.length === 0) return;
 
     setIsSending(true);
     try {
+      // It may be paid with the answer lost: sending now could cook and bill the same order twice.
+      // One whose window never opened cannot be, so that one does not hold up sending offline.
+      if (heldLeft.current && heldLeft.current === closedId.current && !await dropHeld(heldLeft.current)) return;
       const tableObj = tables.find(t => t.id === finalTableId);
 
       const result = await OrderController.submitOrder({
@@ -319,15 +411,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
         orderType,
         table: orderType === 'dine-in' && tableObj ? { id: tableObj.id, number: tableObj.number } : null,
         existingOrderId: addToOrderId ?? tableObj?.currentOrderId,
-        items: newItemsOnly.map(i => ({
-          productId: i.productId,
-          productName: i.productName,
-          quantity: i.quantity,
-          price: i.price,
-          notes: i.notes,
-          modifiers: i.modifiers,
-          takeawayQty: orderType === 'dine-in' ? i.takeawayQty : undefined,
-        })),
+        items: sendItems(),
         addedBy: currentUser.id,
         addedByName: currentUser.name,
         waiterId: currentUser.id,
@@ -348,16 +432,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
 
       // Sent items leave the cart now, so a second tap during the animation cannot send them again.
       setCartItems(prev => prev.filter(i => i.source !== 'new'));
-      if (payNow) {
-        const bill = payNowBill(result.data);
-        if (bill) {
-          // All its lines at once: realtime brings them one by one, which the payment window would call a changed bill.
-          setOrders(prev => [...prev.filter(o => o.id !== bill.id), bill]);
-          setPayOrder(bill);
-          return;
-        }
-        toast.info('Order saved on this device. Take the payment from Tables once back online.', { duration: 8000 });
-      }
+      if (heldLeft.current) void dropHeld(heldLeft.current);   // sent after all: not also left waiting for payment
       setShowSuccess(true);
       setTimeout(finishSent, 2000);
     } finally {
@@ -366,7 +441,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
   };
 
   const payNowButton = canPayNow && (
-    <button onClick={() => handleSendToKitchen(undefined, true)} disabled={isSending || newItemsOnly.length === 0} className="shrink-0 px-4 rounded-[20px] border-2 border-orange-700 bg-white text-orange-700 font-black text-xs uppercase tracking-wider whitespace-nowrap transition-all active:scale-[0.98] disabled:border-gray-300 disabled:text-gray-600">
+    <button onClick={handlePayNow} disabled={isSending || newItemsOnly.length === 0} className="shrink-0 px-4 rounded-[20px] border-2 border-orange-700 bg-white text-orange-700 font-black text-xs uppercase tracking-wider whitespace-nowrap transition-all active:scale-[0.98] disabled:border-gray-300 disabled:text-gray-600">
       Pay now
     </button>
   );
@@ -374,6 +449,9 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
   return (
     // h-full, not 100dvh: this screen sits inside Layout, whose top bar would otherwise push the cart button off-screen.
     <div className="flex h-full min-h-0 w-full bg-[#EAEEF3] overflow-hidden relative">
+
+      {/* Pilot takeaway: a cart change while it is being saved would be missing from the bill, then cleared with it. */}
+      {isSending && canPayNow && <div className="absolute inset-0 z-[90] cursor-wait" />}
 
       {/* ─── SUCCESS NOTIFICATION ─── */}
       {showSuccess && (
@@ -783,9 +861,9 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
           isOpen
           order={payOrder}
           currentUser={currentUser}
-          onClose={() => { setPayOrder(null); void finishSent(); }}
-          // Only off the open bills: the window stays for its print prompt and closes through onClose.
-          onPaid={id => setOrders(prev => prev.filter(o => o.id !== id))}
+          onClose={closePayNow}
+          // The window stays for its print prompt and closes through onClose.
+          onPaid={onPayNowPaid}
         />
       )}
     </div>

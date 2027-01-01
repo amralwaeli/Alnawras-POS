@@ -13,6 +13,8 @@ import { PickupPanel } from './PickupPanel';
 import { TableController } from '../../controllers/TableController';
 import { friendlyError } from '../../../lib/errors';
 import { OrderController } from '../../controllers/OrderController';
+import { PrintService } from '../../services/PrintService';
+import { watchPaidPrinting } from '../../services/PrintStation';
 import { choicesText } from '../../models/modifierLines';
 import { takeawaySuffix } from '../../models/takeawayLines';
 import { formatTime } from '../../../lib/date';
@@ -200,6 +202,9 @@ function MergeBillsModal({ from, bills, currentUser, onClose }: { from: MergeBil
   );
 }
 
+/** A held Pay now bill (0090) has no number until it is paid. */
+const takeawayTitle = (o: any) => o.kitchenHold ? 'Takeaway' : `Takeaway #${o.billNumber ?? '—'}`;
+
 // ─── Cancel takeaway items modal ────────────────────────────────────────────
 // The cancel ticket prints at the item's station through the print station; nothing to print here.
 function CancelTakeawayItemsModal({ order, currentUser, onClose }: { order: any; currentUser: any; onClose: () => void }) {
@@ -224,11 +229,13 @@ function CancelTakeawayItemsModal({ order, currentUser, onClose }: { order: any;
       toast.error(friendlyError(res.error, 'Could not cancel the item'));
       return;
     }
-    toast.success('Item cancelled — the kitchen has been notified');
+    toast.success(order.kitchenHold ? 'Item cancelled' : 'Item cancelled — the kitchen has been notified');
     const remaining = afterCancelQty(items, confirming.id, qty);
     setItems(remaining);
     setConfirming(null);
     setReason('');
+    // Part paid, the last unpaid item cancelled: that completed the bill, so the paid items print only now.
+    if (order.kitchenHold && remaining.length === 0) void watchPaidPrinting({ branchId: currentUser.branchId, orderId: order.id, label: 'TAKEAWAY' });
     if (remaining.length === 0) onClose();
   };
 
@@ -236,7 +243,7 @@ function CancelTakeawayItemsModal({ order, currentUser, onClose }: { order: any;
     <div className="fixed inset-0 bg-black/50 z-[110] flex items-center justify-center p-4" onClick={busy ? undefined : onClose}>
       <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-4 border-b">
-          <h3 className="font-bold text-gray-900">{`Takeaway #${order.billNumber ?? '—'} — cancel items`}</h3>
+          <h3 className="font-bold text-gray-900">{`${takeawayTitle(order)} — cancel items`}</h3>
           <button onClick={onClose} disabled={busy} aria-label="Close" className="size-11 -mr-2 flex items-center justify-center rounded-lg hover:bg-gray-100 disabled:opacity-50"><X className="size-4 text-gray-400" /></button>
         </div>
         <div className="p-4 max-h-[60dvh] overflow-y-auto">
@@ -387,7 +394,9 @@ export function TablesView() {
     }
   };
 
-  const handlePaid = async (orderId: string, _billNo: string, _summary: string) => {
+  const handlePaid = async (orderId: string, billNumber: string, _summary: string) => {
+    // A held bill's kitchen tickets print only now.
+    if (selectedOrder?.kitchenHold) void watchPaidPrinting({ branchId: currentUser!.branchId, orderId, label: PrintService.ticketLabel({ orderType: 'takeaway', billNumber }) });
     // 1. Update local state
     setOrders(prev => prev.filter(o => o.id !== orderId));
 
@@ -442,7 +451,8 @@ export function TablesView() {
   // Every open bill on screen: occupied tables first, then takeaway orders.
   const openBills: MergeBill[] = [
     ...tables.flatMap(t => { const o = getOrder(t.id); return o ? [toMergeBill(o, `Table ${t.number}`)] : []; }),
-    ...takeawayOrders.map(o => toMergeBill(o, `Takeaway #${o.billNumber ?? '—'}`)),
+    // Not a held one: merging would send it to the kitchen unpaid, or hold back the other bill's items.
+    ...takeawayOrders.filter(o => !o.kitchenHold).map(o => toMergeBill(o, `Takeaway #${o.billNumber ?? '—'}`)),
   ];
   const mergeFromBill = openBills.find(b => b.orderId === mergingFrom);
   const mergeButton = (orderId: string) => canMerge && (
@@ -619,6 +629,7 @@ export function TablesView() {
         id: data.id,
         tableId: null,
         tableNumber: 'Takeaway',
+        kitchenHold: data.kitchen_hold ?? false,
         status: data.status,
         subtotal: Number(data.subtotal || 0),
         tax: Number(data.tax || 0),
@@ -737,8 +748,9 @@ export function TablesView() {
                     </div>
                     <div>
                       <p className="font-bold text-gray-900 text-lg">
-                        {`Takeaway #${order.billNumber ?? '—'}`}
+                        {takeawayTitle(order)}
                       </p>
+                      {order.kitchenHold && <p className="mt-1 mb-1 inline-block max-w-full break-words rounded-lg bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">Not in kitchen: waiting for payment</p>}
                       {order.customerName && <p className="text-sm font-semibold text-gray-800 break-words" dir="auto">{order.customerName}</p>}
                       {order.mergedLabel && <p className="mt-1 mb-1 inline-block max-w-full break-words rounded-lg bg-violet-100 px-2 py-1 text-xs font-bold text-violet-700">{order.mergedLabel}</p>}
                       <p className="text-xs text-gray-500 mb-3 flex items-center gap-1">
@@ -765,7 +777,7 @@ export function TablesView() {
                         </button>
                       )}
                       {/* Adds to this bill like a table's add-on. */}
-                      {canAddTakeaway && (
+                      {canAddTakeaway && !order.kitchenHold && (
                         <button
                           onClick={() => navigate(`/takeaway?order=${encodeURIComponent(order.id)}`)}
                           className="w-full min-h-11 py-2 bg-white border border-orange-300 text-orange-700 rounded-xl text-xs font-semibold hover:bg-orange-50 transition-colors"
@@ -778,7 +790,7 @@ export function TablesView() {
                           Cancel Items
                         </button>
                       )}
-                      {mergeButton(order.id)}
+                      {!order.kitchenHold && mergeButton(order.id)}
                     </div>
                   </div>
                 );

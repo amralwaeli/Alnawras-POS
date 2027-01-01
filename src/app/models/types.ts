@@ -107,6 +107,8 @@ export interface Order {
   paymentReceiptUrl?: string;
   /** Set on a bill that other bills were merged into, e.g. "Merged: Table 7 + Table 5". */
   mergedLabel?: string;
+  /** A Pay now takeaway (0090): no kitchen gets its items until it is paid in full. */
+  kitchenHold?: boolean;
 }
 
 // ==================== Products & Inventory ====================

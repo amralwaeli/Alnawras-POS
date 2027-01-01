@@ -31,7 +31,9 @@ const STATUS_STYLE: Record<string, { badge: string; btn: string; label: string }
 };
 
 export function KitchenView() {
-  const { products, currentUser, updateProduct, setProducts, orders, setOrders } = usePOS();
+  const { products, currentUser, updateProduct, setProducts, orders: allOrders, setOrders } = usePOS();
+  // A Pay now bill (0090) is not the kitchen's before it is paid: no ticket, no beep.
+  const orders = useMemo(() => allOrders.filter(o => !o.kitchenHold), [allOrders]);
   // Kitchen / Juice Bar / Shawarma staff: only their station's inventory (their tickets print).
   const myStation = ({ kitchen: 'kitchen', juice: 'juice', shawarma: 'shawarma' } as Record<string, string>)[currentUser?.role ?? ''];
   // The tickets board: not for station staff (their tickets print), nor when the super admin turned it off for the branch.

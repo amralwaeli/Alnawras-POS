@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(LanPrinterPlugin.class); // direct printing to Ethernet printers
         registerPlugin(CustomerDisplayPlugin.class); // the customer-facing second display
+        registerPlugin(CashDrawerPlugin.class); // the cash drawer on a SUNMI POS's own port
         super.onCreate(savedInstanceState);
     }
 }

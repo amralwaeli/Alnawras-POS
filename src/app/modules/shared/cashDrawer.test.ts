@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-const { printers, error } = vi.hoisted(() => ({ printers: vi.fn(), error: vi.fn() }));
+const { printers, error, open, app } = vi.hoisted(() => ({ printers: vi.fn(), error: vi.fn(), open: vi.fn(), app: { native: false, plugin: false } }));
+vi.mock('@capacitor/core', () => ({
+  registerPlugin: () => ({ open }),
+  Capacitor: { isNativePlatform: () => app.native, isPluginAvailable: () => app.plugin },
+}));
 vi.mock('../../../lib/supabase', () => ({ supabase: {} }));
 vi.mock('sonner', () => ({ toast: { error } }));
 vi.mock('../../controllers/PrinterController', () => ({ cachedPrinters: printers, reachablePrinters: printers }));
@@ -10,7 +14,7 @@ const PULSE = [0x1b, 0x70, 0x00, 0x19, 0xfa, 0x1b, 0x70, 0x01, 0x19, 0xfa];
 const cashier = { name: 'Front', ipAddress: '10.0.0.5', port: 9100, stations: ['cashier'] };
 
 describe('cash drawer', () => {
-  beforeEach(() => { error.mockClear(); printers.mockReturnValue([cashier, { name: 'Grill', ipAddress: '10.0.0.6', stations: ['grill'] }, { name: 'Spare', ipAddress: '10.0.0.7' }]); });
+  beforeEach(() => { app.native = app.plugin = false; open.mockReset(); error.mockClear(); printers.mockReturnValue([cashier, { name: 'Grill', ipAddress: '10.0.0.6', stations: ['grill'] }, { name: 'Spare', ipAddress: '10.0.0.7' }]); });
   afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
   it('sends only the two pulses, and only to receipt printers', async () => {
@@ -49,6 +53,54 @@ describe('cash drawer', () => {
     expect(attempt).toHaveBeenCalledTimes(2);
     expect(await receipt).toEqual({ success: true });
     await vi.advanceTimersByTimeAsync(300);   // empties the printer's queue for the next case
+  });
+
+  it('the POS\'s own drawer port opened it: nothing goes to the printer', async () => {
+    app.native = app.plugin = true;
+    open.mockResolvedValue(undefined);
+    const send = vi.spyOn(PrintService, 'sendToPrinter');
+    await openCashDrawer('b1');
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('not a SUNMI POS: one pulse to the receipt printer, a toast only when that fails too', async () => {
+    app.native = app.plugin = true;
+    open.mockRejectedValue(new Error('This device has no cash drawer service'));
+    const send = vi.spyOn(PrintService, 'sendToPrinter').mockResolvedValue({ success: true });
+    await openCashDrawer('b1');
+    expect(send.mock.calls.map(([j]) => [...j.bytes])).toEqual([PULSE]);
+    expect(error).not.toHaveBeenCalled();
+    send.mockResolvedValue({ success: false, error: 'off' });
+    await openCashDrawer('b1');
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['The cash drawer service did not answer', 'Cash drawer did not open: the drawer service did not answer'],
+    ['Cash drawer: this model does not support this method!', 'Cash drawer did not open: this model does not support this method!'],
+    ['The cash drawer did not open', 'Cash drawer did not open'],
+    ['Cash drawer: null', 'Cash drawer did not open'],
+  ])('a SUNMI port that failed (%s): its reason is the one toast, whatever the printer does', async (message, text) => {
+    app.native = app.plugin = true;
+    open.mockRejectedValue(new Error(message));
+    const send = vi.spyOn(PrintService, 'sendToPrinter').mockResolvedValue({ success: true });
+    await openCashDrawer('b1');
+    send.mockResolvedValue({ success: false, error: 'off' });
+    await openCashDrawer('b1');
+    expect(send.mock.calls.map(([j]) => [...j.bytes])).toEqual([PULSE, PULSE]);
+    printers.mockReturnValue([]);
+    await openCashDrawer('b1');
+    expect(error.mock.calls).toEqual(Array(3).fill([text, { id: 'cash-drawer' }]));
+  });
+
+  it.each([[false, true], [true, false]])('browser or older app (native %s, plugin %s): the pulse is queued at once, before the receipt', (native, plugin) => {
+    Object.assign(app, { native, plugin });
+    const send = vi.spyOn(PrintService, 'sendToPrinter').mockResolvedValue({ success: true });
+    void openCashDrawer('b1');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled();
   });
 
   it('opens for cash, alone or in a mix, not for other methods or a free bill', () => {

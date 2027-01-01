@@ -55,6 +55,11 @@
 
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
+    <!-- SUNMI's system service (cash drawer port): Android 11+ hides other apps that are not named here. -->
+    <queries>
+        <package android:name="woyou.aidlservice.jiuiv5" />
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

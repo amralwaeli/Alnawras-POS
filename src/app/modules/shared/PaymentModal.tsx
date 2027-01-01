@@ -11,6 +11,7 @@ import {
   Printer,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { supabase } from '../../../lib/supabase';
 import { CURRENCY, fmt, orderTotal } from '../../../lib/currency';
 import { DEFAULT_RECEIPT_FORMAT, type ReceiptFormat } from '../../../lib/billFormat';
@@ -188,9 +189,27 @@ export async function sendToReceiptPrinters(branchId: string, lines: ReceiptLine
 // ESC p for connector pin 2, then pin 5 (drawers are wired to either). Nothing that feeds or cuts paper.
 const DRAWER_PULSE = new Uint8Array([0x1b, 0x70, 0x00, 0x19, 0xfa, 0x1b, 0x70, 0x01, 0x19, 0xfa]);
 
-/** Opens the cash drawer wired to the receipt printer(s). Not awaited by callers and never rejects: the payment is already taken. */
+/** The drawer port of a SUNMI POS (CashDrawerPlugin.java, app 1.7+). Settles within about 3 s. */
+const CashDrawer = registerPlugin<{ open(): Promise<void> }>('CashDrawer');
+const NO_DRAWER_SERVICE = 'This device has no cash drawer service';   // CashDrawerPlugin.java: not a SUNMI POS
+
+/** Opens the cash drawer: the POS's own drawer port first, else the one wired to the receipt printer(s).
+ *  Not awaited by callers and never rejects: the payment is already taken. */
 export async function openCashDrawer(branchId: string): Promise<void> {
-  const failed = (name = 'the receipt printer') => toast.error(`Cash drawer: no answer from ${name}`, { id: 'cash-drawer' });
+  let portFailed = false;
+  // One toast (same id): the POS port's own reason is not replaced by the printer's.
+  const failed = (name = 'the receipt printer') => { if (!portFailed) toast.error(`Cash drawer: no answer from ${name}`, { id: 'cash-drawer' }); };
+  // Without the plugin nothing is awaited: the pulse below is then queued before the receipt.
+  if (isNativeApp() && Capacitor.isPluginAvailable('CashDrawer')) {
+    try { await CashDrawer.open(); return; } catch (e: any) {
+      const message = String(e?.message ?? '');
+      if (message !== NO_DRAWER_SERVICE) {
+        portFailed = true;
+        const reason = message.replace(/^(The cash drawer did not open|Cash drawer: (null$)?)/, '').replace(/^The cash drawer service/, 'the drawer service');
+        toast.error(`Cash drawer did not open${reason && `: ${reason}`}`, { id: 'cash-drawer' });
+      }
+    }
+  }
   try {
     await Promise.all(reachablePrinters(branchId).filter(p => (p.stations || []).includes('cashier')).map(async printer => {
       const res = await PrintService.sendToPrinter({ printerIp: printer.ipAddress!, printerPort: printer.port || 9100, bytes: DRAWER_PULSE });
@@ -804,7 +823,7 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
         total: Number(r.total), pointsEarned: Number(r.points_earned ?? 0),
       };
 
-      // Before the receipt: jobs to one printer run in order, so the drawer does not wait for the paper.
+      // Before the print prompt: jobs to one printer run in order, so the drawer does not wait for a receipt staff then print.
       if (hasFeature('pilot') && paidInCash(summary, paid.total)) void openCashDrawer(currentUser.branchId);
 
       // ── Dispatch LAN Receipt Printing ──
@@ -825,7 +844,8 @@ export function PaymentModal({ isOpen, onClose, order, onPaid, currentUser }: Pa
           });
           setLastReceiptLines(receipt);
 
-          for (const printer of cashierPrinters) {
+          // Pilot: on paper only when staff press Print bill or Print Receipt.
+          if (!hasFeature('pilot')) for (const printer of cashierPrinters) {
             // Not awaited: a switched-off printer must not hold up the till.
             void PrintService.sendToPrinter({
               printerIp: printer.ipAddress!,

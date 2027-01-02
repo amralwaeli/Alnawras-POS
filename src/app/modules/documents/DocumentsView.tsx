@@ -91,8 +91,10 @@ function DocumentEditor({ kind, onKind }: { kind: DocKind; onKind: (k: DocKind) 
     }
   };
 
+  const firstNameRef = useRef<HTMLInputElement>(null);
   const addItem = () => {
-    setItems([...items, { id: Math.random().toString(36).substring(7), name: '', qty: 1, unitPrice: 0 }]);
+    flushSync(() => setItems([{ id: Math.random().toString(36).substring(7), name: '', qty: 1, unitPrice: 0 }, ...items])); // the new row must exist before it gets the cursor
+    firstNameRef.current?.focus();
   };
 
   const removeItem = (id: string) => {
@@ -246,34 +248,38 @@ function DocumentEditor({ kind, onKind }: { kind: DocKind; onKind: (k: DocKind) 
               </div>
 
               <div className="space-y-2 sm:space-y-3">
-                {items.map((item) => (
+                {items.map((item, index) => (
                   <div key={item.id} className="bg-gray-50 rounded-lg border border-gray-100 p-3 space-y-2">
                     {/* Item name row */}
                     <div className="flex gap-2 items-start">
                       <div className="flex-1 min-w-0 relative">
                         <input
+                          ref={index === 0 ? firstNameRef : undefined}
                           type="text"
                           value={item.name}
                           onChange={e => { updateItem(item.id, 'name', e.target.value); setActiveSuggest(item.id); }}
                           onFocus={() => setActiveSuggest(item.id)}
-                          onBlur={() => setTimeout(() => setActiveSuggest(null), 200)}
+                          onBlur={() => setTimeout(() => setActiveSuggest(open => open === item.id ? null : open), 200)}
                           placeholder="Item description"
                           className="w-full px-3 py-2 border border-input rounded-lg text-sm focus:outline-none focus:border-ring bg-white"
                         />
                         {activeSuggest === item.id && item.name.trim() !== '' && (
-                          <div className="absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-40 max-h-52 overflow-auto">
+                          // Keeps the cursor in the input, so its onBlur can't close the list before a tap or while its scrollbar is dragged.
+                          <div onMouseDown={e => e.preventDefault()} className="absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-40 max-h-52 overflow-auto overscroll-contain">
                             {(() => {
                               const q = item.name.toLowerCase().trim();
-                              const matches = catalogProducts.filter(p => p.name.toLowerCase().includes(q)).slice(0, 10);
+                              const matches = catalogProducts.filter(p => p.name.toLowerCase().includes(q));
                               return matches.length > 0 ? matches.map(p => (
-                                <div
+                                <button
                                   key={p.id}
-                                  onPointerDown={e => { e.preventDefault(); selectProduct(item.id, p); }}
-                                  className="px-3 py-2.5 text-sm hover:bg-amber-50 active:bg-amber-100 cursor-pointer border-b border-gray-50 last:border-0"
+                                  type="button"
+                                  tabIndex={-1}
+                                  onClick={() => selectProduct(item.id, p)}
+                                  className="block w-full text-start px-3 py-2.5 text-sm hover:bg-amber-50 active:bg-amber-100 cursor-pointer border-b border-gray-50 last:border-0"
                                 >
                                   <div className="font-medium text-gray-800 break-words" dir="auto">{p.name}</div>
                                   <div className="text-xs text-amber-600 font-semibold mt-0.5">{fmt(p.price)}</div>
-                                </div>
+                                </button>
                               )) : (
                                 <div className="px-3 py-3 text-xs text-gray-500 text-center">No products found</div>
                               );

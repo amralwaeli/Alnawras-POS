@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { usePOS } from '../context/POSContext';
-import { stationRefusal } from '../context/AuthContext';
+import { switchRefusal } from '../context/AuthContext';
 import { roleLabel, switchableRoles, type UserRole } from '../models/types';
 
 /**
@@ -17,7 +17,7 @@ export function RoleSwitcher({ className = '' }: { className?: string }) {
 
   const choose = (role: UserRole) => {
     // Same device rule as signing in (e.g. a waiter tablet only takes waiter roles).
-    const refused = stationRefusal({ ...currentUser, role, extraRoles: [], allRoles: [role] });
+    const refused = switchRefusal(currentUser, role);
     if (refused) { toast.error(refused); return; }
     setCurrentUser({ ...currentUser, role });
     navigate('/');   // that role's start screen

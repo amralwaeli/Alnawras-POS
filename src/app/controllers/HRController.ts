@@ -4,6 +4,7 @@ import { mapEmployee, mapFingerprint, mapAttendanceLog, mapPayroll } from '../mo
 import { localDateStr, monthDateRange } from '../../lib/date';
 import { daysOffDeduction as computeDaysOffDeduction } from '../../lib/daysOff';
 import { payPeriodForPayroll } from '../../lib/payPeriod';
+import { SettingsController } from './SettingsController';
 import { checkInRule, checkOutRule, stillOpen } from './attendanceRules';
 
 // ─────────────────────────────────────────────
@@ -465,12 +466,13 @@ export class HRController {
       const { start, end } = monthDateRange(year, month);
       const endDate = new Date(year, month, 0);
 
-      const { data: logs } = await supabase
+      const { data: logs, error: logsErr } = await supabase
         .from('attendance_logs')
         .select('*')
         .eq('employee_id', employeeId)
         .gte('log_date', start)
         .lte('log_date', end);
+      if (logsErr) throw logsErr;
 
       const workingDays = endDate.getDate(); // simplified; can skip weekends
       // OPTION A: Fixed salary. We only deduct for UNAUTHORIZED absences.
@@ -494,6 +496,9 @@ export class HRController {
       const overtimeBonus = Math.round(totalOvertimeMinutes * minuteRate * 1.5 * 100) / 100;
       const absentDeduction = Math.round(absentDays * dailyRate * 100) / 100;
 
+      // The branch's own days off and salary day, read now. It throws on a failed read: no payroll on guessed values.
+      const { daysOffPerMonth, payDay } = await SettingsController.loadSettings(employee.branchId);
+
       // Recorded days off above the monthly allowance cost a day's pay each.
       const { data: offRows, error: offErr } = await supabase
         .from('leave_requests')
@@ -505,12 +510,12 @@ export class HRController {
         .lte('start_date', end);
       if (offErr) throw offErr;
       const daysOff = (offRows ?? []).length;
-      const { deduction: daysOffDeduction } = computeDaysOffDeduction(daysOff, employee.monthlySalary);
+      const { deduction: daysOffDeduction } = computeDaysOffDeduction(daysOff, employee.monthlySalary, daysOffPerMonth);
 
       // Salary advances are expenses keyed by the LOGIN user id, paid back out of this payroll.
       let salaryAdvances = 0;
       if (employee.userId) {
-        const { from, to } = payPeriodForPayroll(year, month);
+        const { from, to } = payPeriodForPayroll(year, month, payDay);
         const adv = await HRController.getSalaryAdvances(employee.userId, from, to);
         if (!adv.success) throw new Error(adv.error);
         salaryAdvances = Math.round((adv.data ?? []).reduce((s, a) => s + a.amount, 0) * 100) / 100;
@@ -522,8 +527,9 @@ export class HRController {
       // One row per employee per month: a stable id (a new one on every recompute
       // broke the Approve button), and never overwrite an approved/paid month.
       const id = `pay-${employee.branchId}-${employeeId}-${year}-${String(month).padStart(2, '0')}`;
-      const { data: existing } = await supabase.from('payroll_summary').select('status')
+      const { data: existing, error: existingErr } = await supabase.from('payroll_summary').select('status')
         .eq('employee_id', employeeId).eq('month', month).eq('year', year).maybeSingle();
+      if (existingErr) throw existingErr;
       if (existing && existing.status !== 'draft') {
         return { success: false, error: `Payroll for ${employee.fullName} is already ${existing.status} for this month.` };
       }

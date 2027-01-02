@@ -7,7 +7,7 @@ import { employeesPath } from './modules/workforce/workforceNav';
 import { Layout } from './components/Layout';
 import { usePOS } from './context/POSContext';
 import { useBranch } from './context/BranchContext';
-import { ROLE_PERMISSIONS, permissionsFor, canOpenTableOrdering, BranchFeatureKey, type User } from './models/types';
+import { ROLE_PERMISSIONS, permissionsFor, canOpenTableOrdering, canSetStock, BranchFeatureKey, type User } from './models/types';
 
 function ProtectedRoute({ children, permission, adminOnly, managerToo, feature, allow }: {
   children: React.ReactNode;
@@ -58,6 +58,8 @@ const GroupOrderingView      = lazy(() => import('./modules/tables/GroupOrdering
 
 const KitchenView            = lazy(() => import('./modules/kitchen').then(m => ({ default: m.KitchenView })));
 
+const StockView              = lazy(() => import('./modules/stock/StockView').then(m => ({ default: m.StockView })));
+
 const MenuView               = lazy(() => import('./modules/staff').then(m => ({ default: m.MenuView })));
 const PrinterManagementView  = lazy(() => import('./modules/staff').then(m => ({ default: m.PrinterManagementView })));
 
@@ -68,6 +70,7 @@ const EmployeeProfileView    = lazy(() => import('./modules/workforce').then(m =
 const WorkforceAttendanceView = lazy(() => import('./modules/workforce').then(m => ({ default: m.WorkforceAttendanceView })));
 const PayrollView            = lazy(() => import('./modules/workforce').then(m => ({ default: m.PayrollView })));
 const LeaveManagementView    = lazy(() => import('./modules/workforce').then(m => ({ default: m.LeaveManagementView })));
+const WorkforceSettingsView  = lazy(() => import('./modules/workforce').then(m => ({ default: m.WorkforceSettingsView })));
 
 // ── Fingerprint kiosk (standalone, no layout) ────────────────────────────────
 const FingerprintCheckInView = lazy(() => import('./modules/hr').then(m => ({ default: m.FingerprintCheckInView })));
@@ -170,6 +173,9 @@ export const router = createHashRouter([
       // ── Kitchen ──
       { path: 'kitchen',             element: <Lazy><ProtectedRoute permission="canManageInventory"><KitchenView /></ProtectedRoute></Lazy> },
 
+      // ── Stock: counts of the items with Track stock on ──
+      { path: 'stock',               element: <Lazy><ProtectedRoute allow={canSetStock}><StockView /></ProtectedRoute></Lazy> },
+
       // ── Inventory: availability and stock are shown on Products (switched on the Kitchen screen) ──
       { path: 'inventory',           element: <Navigate to={menuPath('products')} replace /> },
 
@@ -202,6 +208,7 @@ export const router = createHashRouter([
           { path: 'attendance', element: <Lazy><ProtectedRoute permission="canViewAttendance"><WorkforceAttendanceView /></ProtectedRoute></Lazy> },
           { path: 'payroll',    element: <Lazy><ProtectedRoute permission="canManagePayroll"><PayrollView /></ProtectedRoute></Lazy> },
           { path: 'leave',      element: <Lazy><ProtectedRoute permission="canManageLeave"><LeaveManagementView /></ProtectedRoute></Lazy> },
+          { path: 'settings',   element: <Lazy><ProtectedRoute permission="canManagePayroll"><WorkforceSettingsView /></ProtectedRoute></Lazy> },
           // Folded into Employees; the biometrics module switch still shows "module off" on the old link.
           { path: 'biometrics', element: <ProtectedRoute permission="canManageStaff" feature="biometrics"><Navigate to={employeesPath('fingerprints')} replace /></ProtectedRoute> },
           { path: 'performance', element: <ProtectedRoute permission="canManageStaff"><Navigate to={employeesPath('performance')} replace /></ProtectedRoute> },

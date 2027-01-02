@@ -5,9 +5,9 @@ import { ROLE_PERMISSIONS } from '../../models/types';
 const labels = (items: { label: string }[]) => items.map(i => i.label);
 
 describe('Workforce tabs', () => {
-  it('admin with every module on sees four tabs', () => {
+  it('admin with every module on sees five tabs', () => {
     expect(labels(visibleWorkforceNav(ROLE_PERMISSIONS.admin, () => true)))
-      .toEqual(['Employees', 'Attendance', 'Payroll', 'Leave']);
+      .toEqual(['Employees', 'Attendance', 'Payroll', 'Leave', 'Settings']);
   });
 
   it('hides tabs the role has no permission for', () => {

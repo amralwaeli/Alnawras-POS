@@ -39,3 +39,23 @@ describe('SettingsController opening hours', () => {
     expect(sent).not.toHaveProperty('closes_at');
   });
 });
+
+describe('SettingsController workforce settings', () => {
+  it('loads them, 0 days off included; a row without the columns yet gives 2 and 7', async () => {
+    answer = { data: { days_off_per_month: 0, pay_day: 5 }, error: null };
+    expect(await SettingsController.loadSettings('b1')).toMatchObject({ daysOffPerMonth: 0, payDay: 5 });
+    answer = { data: { tax_rate: 6 }, error: null };
+    expect(await SettingsController.loadSettings('b1')).toMatchObject({ daysOffPerMonth: 2, payDay: 7 });
+  });
+
+  it('saving them sends these two columns only', async () => {
+    expect(await SettingsController.saveWorkforceSettings('b1', { daysOffPerMonth: 4, payDay: 5 })).toEqual({ success: true });
+    expect(upsert).toHaveBeenCalledExactlyOnceWith({ branch_id: 'b1', days_off_per_month: 4, pay_day: 5 }, { onConflict: 'branch_id' });
+  });
+
+  it('Business Settings never sends them, so it cannot reset them', async () => {
+    await SettingsController.saveSettings('b1', { ...DEFAULT_BRANCH_SETTINGS, daysOffPerMonth: 9, payDay: 9 });
+    expect(upsert.mock.calls[0][0]).not.toHaveProperty('days_off_per_month');
+    expect(upsert.mock.calls[0][0]).not.toHaveProperty('pay_day');
+  });
+});

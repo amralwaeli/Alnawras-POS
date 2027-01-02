@@ -96,6 +96,37 @@ describe('payroll is unchanged and independent of performance data', () => {
     expect(db.tables.payroll_summary[0]).toMatchObject({ days_off: 3, days_off_deduction: 100 });
   });
 
+  it('uses the days off and salary day of the employee\'s own branch', async () => {
+    db.tables.leave_requests = ['2026-11-04', '2026-11-11', '2026-11-18'].map((d, i) =>
+      ({ id: `l${i}`, employee_id: 'EMP-001', leave_type: 'day_off', status: 'approved', start_date: d, end_date: d, days_count: 1, branch_id: 'b1' }));
+    db.tables.branch_settings = [{ branch_id: 'b2', days_off_per_month: 31, pay_day: 5 }, { branch_id: 'b1', days_off_per_month: 0, pay_day: 5 }];
+    const none: any = await HRController.computePayroll('EMP-001', 11, 2026, 'u-hr');
+    expect(none.data).toMatchObject({ daysOff: 3, daysOffDeduction: 300, netSalary: 2712.5 });
+    db.tables.branch_settings[1].days_off_per_month = 4;   // changed elsewhere: read again for the next calculation
+    const four: any = await HRController.computePayroll('EMP-001', 11, 2026, 'u-hr');
+    expect(four.data).toMatchObject({ daysOff: 3, daysOffDeduction: 0, netSalary: 3012.5 });
+  });
+
+  it('calculates nothing when the branch settings cannot be read', async () => {
+    db.failOn('branch_settings', 'select', 'Failed to fetch');
+    expect(await HRController.computePayroll('EMP-001', 11, 2026, 'u-hr')).toEqual({ success: false, error: 'Failed to fetch' });
+    expect(db.tables.payroll_summary).toEqual([]);
+  });
+
+  it('calculates nothing when the attendance cannot be read', async () => {
+    db.failOn('attendance_logs', 'select', 'Failed to fetch');
+    expect(await HRController.computePayroll('EMP-001', 11, 2026, 'u-hr')).toEqual({ success: false, error: 'Failed to fetch' });
+    expect(db.tables.payroll_summary).toEqual([]);
+  });
+
+  it('leaves an approved month alone when its status cannot be read', async () => {
+    const approved = { id: 'pay-1', employee_id: 'EMP-001', month: 11, year: 2026, branch_id: 'b1', status: 'approved', net_salary: 1 };
+    db.tables.payroll_summary = [{ ...approved }];
+    db.failOn('payroll_summary', 'select', 'Failed to fetch');
+    expect(await HRController.computePayroll('EMP-001', 11, 2026, 'u-hr')).toEqual({ success: false, error: 'Failed to fetch' });
+    expect(db.tables.payroll_summary).toEqual([approved]);
+  });
+
   it('never reads the observations table', async () => {
     await HRController.computePayroll('EMP-001', 11, 2026, 'u-hr');
     expect(db.log.map(l => l.table)).not.toContain('employee_performance_observations');

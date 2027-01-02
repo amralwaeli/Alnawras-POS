@@ -54,6 +54,8 @@ export const mapBranchSettings = (row: any): BranchSettings => {
     receiptFormat: mergeReceiptFormat(row.receipt_format),   // pre-0077 row: the defaults
     opensAt: row.opens_at?.slice(0, 5) ?? DEFAULT_BRANCH_SETTINGS.opensAt,   // Postgres TIME is 'HH:MM:SS'
     closesAt: row.closes_at?.slice(0, 5) ?? DEFAULT_BRANCH_SETTINGS.closesAt,
+    daysOffPerMonth: row.days_off_per_month ?? DEFAULT_BRANCH_SETTINGS.daysOffPerMonth,   // no column yet (pre-0091): the defaults
+    payDay: row.pay_day ?? DEFAULT_BRANCH_SETTINGS.payDay,
   };
 };
 

@@ -1,4 +1,6 @@
 import { DEFAULT_RECEIPT_FORMAT, type ReceiptFormat } from '../../lib/billFormat';
+import { DAYS_OFF_PER_MONTH } from '../../lib/daysOff';
+import { PAY_DAY } from '../../lib/payPeriod';
 
 // ==================== Shared result envelope ====================
 
@@ -9,7 +11,7 @@ export type Result<T> = { success: true; data: T; error?: undefined } | { succes
 
 // ==================== User & Authentication ====================
 
-export type UserRole = 'admin' | 'cashier' | 'waiter' | 'swaiter' | 'kitchen' | 'hr' | 'juice' | 'shawarma' | 'staff' | 'accounting' | 'manager' | 'supervisor' | 'cancellation'
+export type UserRole = 'admin' | 'cashier' | 'waiter' | 'swaiter' | 'kitchen' | 'hr' | 'juice' | 'shawarma' | 'staff' | 'accounting' | 'manager' | 'supervisor' | 'cancellation' | 'stock'
   /** Extra-only permission (0075), not a job: adds items to a table's bill from the cashier screens. */
   | 'cashier_adding'
   /** Extra-only permission (0088), not a job: adds items to open takeaway bills from Tables. */
@@ -359,6 +361,10 @@ export interface BranchSettings {
   /** Opening and closing time, 'HH:MM' (migration 0063). Closing may be after midnight, so earlier than opening. */
   opensAt: string;
   closesAt: string;
+  /** Days off an employee can take a month before they cost salary (migration 0091). Saved from Workforce, not Business Settings. */
+  daysOffPerMonth: number;
+  /** Day of the next month the salary is handed over, 1-28 (migration 0091). Saved from Workforce too. */
+  payDay: number;
 }
 
 export const DEFAULT_BRANCH_SETTINGS: BranchSettings = {
@@ -376,6 +382,8 @@ export const DEFAULT_BRANCH_SETTINGS: BranchSettings = {
   receiptFormat: DEFAULT_RECEIPT_FORMAT,
   opensAt: '10:00',   // the column defaults (0063)
   closesAt: '00:00',
+  daysOffPerMonth: DAYS_OFF_PER_MONTH,
+  payDay: PAY_DAY,
   // Inlined (not the DEFAULT_LOYALTY_SETTINGS const, which is declared later in
   // this module — referencing it here would hit the temporal dead zone).
   loyalty: {
@@ -686,6 +694,26 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissions> = {
     canManageLeave: false,
     canViewOwnAttendance: true,
   },
+  // Counts the tracked items on /stock. canSetStock() opens that page; nothing else is granted.
+  stock: {
+    canVoidSentItems: false,
+    canViewTables: false,
+    canAddOrders: false,
+    canProcessPayments: false,
+    canManageInventory: false,
+    canViewReports: false,
+    canViewOrderingDashboard: false,
+    canManageStaff: false,
+    canManageAccounting: false,
+    canExportReports: false,
+    canImportProducts: false,
+    canViewAttendance: false,
+    canCheckIn: true,
+    canManageInvoicesQuotations: false,
+    canManagePayroll: false,
+    canManageLeave: false,
+    canViewOwnAttendance: true,
+  },
   // A permission, not a job: grants nothing here. canCashierAddItems() reads it directly.
   cashier_adding: {
     canVoidSentItems: false,
@@ -767,6 +795,10 @@ export const canCashierAddItems = (u: { role: string; extraRoles?: string[]; all
 export const canAddToTakeaway = (u: { role: string; extraRoles?: string[]; allRoles?: string[] }): boolean =>
   u.role === 'cashier' || u.role === 'admin' || rolesOf(u).includes('takeaway_addon');
 
+/** Who may set the stock of tracked items (/stock): the Stock role (0091), admin and manager. */
+export const canSetStock = (u: { role: string; extraRoles?: string[]; allRoles?: string[] }): boolean =>
+  rolesOf(u).some(r => ['stock', 'admin', 'manager'].includes(r));
+
 /** Who may open the staff table ordering screen (/table/:id): order takers, item cancellers, Cashier Adding. */
 export function canOpenTableOrdering(u: { role: string; extraRoles?: string[]; allRoles?: string[] }): boolean {
   const p = permissionsFor(u);
@@ -807,6 +839,7 @@ export const ROLE_META: RoleMeta[] = [
   { value: 'hr',         label: 'HR',           badgeClass: 'bg-pink-100 text-pink-700',      assignable: true },
   { value: 'staff',      label: 'Staff',        badgeClass: 'bg-teal-100 text-teal-700',      assignable: true },
   { value: 'cancellation', label: 'Cancellation', badgeClass: 'bg-red-100 text-red-700',   assignable: true },
+  { value: 'stock',      label: 'Stock',        badgeClass: 'bg-lime-100 text-lime-800',      assignable: true },
   { value: 'cashier_adding', label: 'Cashier Adding', badgeClass: 'bg-sky-100 text-sky-700', assignable: true, extraOnly: true },
   { value: 'takeaway_addon', label: 'Takeaway Add-on', badgeClass: 'bg-purple-100 text-purple-700', assignable: true, extraOnly: true },
 ];

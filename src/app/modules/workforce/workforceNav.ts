@@ -1,4 +1,4 @@
-import { Users, Clock, DollarSign, CalendarOff } from 'lucide-react';
+import { Users, Clock, DollarSign, CalendarOff, Settings } from 'lucide-react';
 import type { RolePermissions, BranchFeatureKey } from '../../models/types';
 
 /** The one Workforce page list: the sidebar group and the tab bar both build from it. */
@@ -7,6 +7,7 @@ export const WORKFORCE_NAV: { path: string; label: string; icon: typeof Users; p
   { path: '/workforce/attendance',  label: 'Attendance',  icon: Clock,       permission: 'canViewAttendance' },
   { path: '/workforce/payroll',     label: 'Payroll',     icon: DollarSign,  permission: 'canManagePayroll' },
   { path: '/workforce/leave',       label: 'Leave',       icon: CalendarOff, permission: 'canManageLeave' },
+  { path: '/workforce/settings',    label: 'Settings',    icon: Settings,    permission: 'canManagePayroll' },
 ];
 
 /** Pages this user may open with the branch's modules as they are (same checks as the routes). */

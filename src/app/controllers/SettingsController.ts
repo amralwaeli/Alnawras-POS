@@ -31,6 +31,13 @@ export class SettingsController {
     }
   }
 
+  /** Save the Workforce settings: these two columns only. Business Settings saves the rest of the row and never sends them. */
+  static async saveWorkforceSettings(branchId: string, s: Pick<BranchSettings, 'daysOffPerMonth' | 'payDay'>): Promise<{ success: boolean; error?: string }> {
+    const { error } = await supabase.from('branch_settings').upsert(
+      { branch_id: branchId, days_off_per_month: s.daysOffPerMonth, pay_day: s.payDay }, { onConflict: 'branch_id' });
+    return error ? { success: false, error: error.message } : { success: true };
+  }
+
   /** Upsert a branch's settings (tenant admin only surface calls this). */
   static async saveSettings(branchId: string, s: BranchSettings): Promise<{ success: boolean; error?: string }> {
     try {

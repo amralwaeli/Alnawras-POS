@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { DollarSign, RefreshCw, TrendingUp, CheckCircle } from 'lucide-react';
 import { usePOS } from '../../../context/POSContext';
+import { useBranch } from '../../../context/BranchContext';
 import { HRController } from '../../../controllers/HRController';
 import { WorkforceController } from '../../../controllers/WorkforceController';
 import { PayrollSummary, EmployeeWithUser, ROLE_PERMISSIONS, permissionsFor } from '../../../models/types';
@@ -13,6 +14,7 @@ const cur = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2,
 
 export function PayrollView() {
   const { currentUser } = usePOS();
+  const { payDay } = useBranch().settings;
   const now  = new Date();
   const [month, setMonth]       = useState(now.getMonth() + 1);
   const [year, setYear]         = useState(now.getFullYear());
@@ -33,13 +35,18 @@ export function PayrollView() {
 
   const computeAll = async () => {
     if (!currentUser) return;
+    setError('');
     const empResult = await WorkforceController.getEmployees({ status: 'active' });
     if (!empResult.success) { setError(friendlyError(empResult.error)); return; }
 
+    const failed: string[] = [];
     for (const emp of empResult.data) {
       setComputing(emp.fullName);
-      await HRController.computePayroll(emp.employeeId, month, year, currentUser.id);
+      const r = await HRController.computePayroll(emp.employeeId, month, year, currentUser.id);
+      // An approved or paid month is refused on purpose; anything else leaves the old figures standing, so say it.
+      if (!r.success && !payroll.some(p => p.employeeId === emp.employeeId && p.month === month && p.year === year && p.status !== 'draft')) failed.push(`${emp.fullName}: ${friendlyError(r.error)}`);
     }
+    if (failed.length) setError(`Payroll was not calculated for ${failed.length} of ${empResult.data.length} employees. ${failed.join(' · ')}`);
     setComputing('');
     load();
   };
@@ -55,7 +62,7 @@ export function PayrollView() {
     const money = (label: string, value: (p: PayrollSummary) => unknown) => ({ label, value, type: 'money' as const, total: true as const });
     return downloadExcel(`payroll-${year}-${String(month).padStart(2, '0')}`, {
       report: 'Payroll', dates: `${monthName} ${year}`, by: currentUser?.name ?? '',
-      sheets: [{ name: 'Payroll', tables: [{ title: 'Payroll', note: `Advances ${payPeriodLabel(year, month)}`, rows: payroll, cols: [
+      sheets: [{ name: 'Payroll', tables: [{ title: 'Payroll', note: `Advances ${payPeriodLabel(year, month, payDay)}`, rows: payroll, cols: [
         { label: 'Employee', value: p => p.fullName },
         money('Base Salary', p => p.monthlySalary),
         { label: 'Present', value: p => p.presentDays },
@@ -86,7 +93,7 @@ export function PayrollView() {
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Payroll</h1>
-          <p className="text-sm text-gray-500 mt-0.5">{monthName} {year} · Advances {payPeriodLabel(year, month)}</p>
+          <p className="text-sm text-gray-500 mt-0.5">{monthName} {year} · Advances {payPeriodLabel(year, month, payDay)}</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <select value={month} onChange={e => setMonth(Number(e.target.value))}

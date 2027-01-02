@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { EmployeePerformanceTab } from '../performance/EmployeePerformanceTab';
 import { usePOS } from '../../../context/POSContext';
+import { useBranch } from '../../../context/BranchContext';
 import { WorkforceController } from '../../../controllers/WorkforceController';
 import { HRController } from '../../../controllers/HRController';
 import { EmployeeWithUser, AttendanceLog, PayrollSummary } from '../../../models/types';
@@ -78,7 +79,7 @@ export function EmployeeProfileView() {
 
   // Salary advances for the current pay period (read-only)
   const [advances, setAdvances]     = useState<{ date: string; amount: number; createdByName?: string; description?: string }[]>([]);
-  const payPeriod = currentPayPeriod(new Date());
+  const payPeriod = currentPayPeriod(new Date(), useBranch().settings.payDay);
 
   // Action state
   const [acting, setActing]         = useState(false);

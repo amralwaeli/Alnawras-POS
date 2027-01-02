@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { CalendarOff, CheckCircle, XCircle, Clock, RefreshCw, Plus, X } from 'lucide-react';
 import { usePOS } from '../../../context/POSContext';
+import { useBranch } from '../../../context/BranchContext';
 import { WorkforceController } from '../../../controllers/WorkforceController';
 import { LeaveRequest, EmployeeWithUser, ROLE_PERMISSIONS } from '../../../models/types';
 import { friendlyError } from '../../../../lib/errors';
 import { localDateStr } from '../../../../lib/date';
-import { DAYS_OFF_PER_MONTH } from '../../../../lib/daysOff';
 
 type StatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
 
@@ -34,6 +34,7 @@ const STATUS_BADGE: Record<string, string> = {
 
 export function LeaveManagementView() {
   const { currentUser } = usePOS();
+  const { daysOffPerMonth } = useBranch().settings;
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [loading, setLoading] = useState(true);
@@ -146,7 +147,7 @@ export function LeaveManagementView() {
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-gray-200">
           <div className="min-w-0">
             <h2 className="font-semibold text-gray-900">Days off this month</h2>
-            <p className="text-xs text-gray-500">{DAYS_OFF_PER_MONTH} per employee; extra days are deducted from payroll</p>
+            <p className="text-xs text-gray-500">{daysOffPerMonth} per employee; extra days are deducted from payroll</p>
           </div>
           <input
             type="month"
@@ -162,13 +163,13 @@ export function LeaveManagementView() {
           <ul className="divide-y divide-gray-100">
             {employees.map(emp => {
               const used = monthDaysOff.filter(r => r.employeeId === emp.employeeId).length;
-              const extra = used - DAYS_OFF_PER_MONTH;
-              const tone = extra > 0 ? 'text-red-600' : used === DAYS_OFF_PER_MONTH ? 'text-amber-600' : 'text-gray-600';
+              const extra = used - daysOffPerMonth;
+              const tone = extra > 0 ? 'text-red-600' : used > 0 && used === daysOffPerMonth ? 'text-amber-600' : 'text-gray-600';
               return (
                 <li key={emp.employeeId} className="flex items-center justify-between gap-3 px-4 py-2.5 min-h-11 text-sm">
                   <span dir="auto" className="font-medium text-gray-900 min-w-0 break-words">{emp.fullName}</span>
                   <span className={`shrink-0 text-right font-medium ${tone}`}>
-                    {used} of {DAYS_OFF_PER_MONTH} used
+                    {used} of {daysOffPerMonth} used
                     {extra > 0 && <span className="block text-xs">+{extra} extra (deducted)</span>}
                   </span>
                 </li>

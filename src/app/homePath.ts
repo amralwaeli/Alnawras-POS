@@ -8,6 +8,7 @@ const HOME: Record<string, string> = {
   cancellation: '/tables',       // opens a table to cancel items
   juice: '/kitchen',
   shawarma: '/kitchen',
+  stock: '/stock',
   manager: '/admin-dashboard',
   supervisor: '/reports',
   accounting: '/accounting',

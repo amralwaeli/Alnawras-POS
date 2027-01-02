@@ -79,6 +79,7 @@ export function EmployeesView() {
 
 function EmployeeList() {
   const { currentUser } = usePOS();
+  const { hasFeature } = useBranch();
   const navigate = useNavigate();
 
   const [employees, setEmployees]   = useState<EmployeeWithUser[]>([]);
@@ -231,7 +232,7 @@ function EmployeeList() {
             className="flex-1 sm:flex-none min-w-0 min-h-11 px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring bg-white"
           >
             <option value="">All Roles</option>
-            {MAIN_ROLES.map(r => (
+            {MAIN_ROLES.filter(r => r.value !== 'stock' || hasFeature('pilot')).map(r => (
               <option key={r.value} value={r.value}>{r.label}</option>
             ))}
           </select>

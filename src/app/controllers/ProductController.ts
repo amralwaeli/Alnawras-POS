@@ -1,7 +1,10 @@
-import { Product, Category, ProductImportData, User, Result } from '../models/types';
+import { Product, Category, ProductImportData, User, Result, canSetStock } from '../models/types';
 import { AuthController } from './AuthController';
 import { mapProduct, mapCategory } from '../models/mappers';
 import { supabase } from '../../lib/supabase';
+
+/** The largest amount one stock entry takes (as add_item_stock, 0091). */
+const MAX_STOCK_ENTRY = 9999;
 
 export class ProductController {
   /**
@@ -10,7 +13,8 @@ export class ProductController {
   static async getProducts(user: User): Promise<Result<Product[]>> {
     // Station screens (kitchen/juice/shawarma) have canManageInventory; front of house has canViewTables
     const canView = AuthController.hasPermission(user, 'canManageInventory')
-      || AuthController.hasPermission(user, 'canViewTables');
+      || AuthController.hasPermission(user, 'canViewTables')
+      || canSetStock(user);
 
     if (!canView) {
       return { success: false, error: 'Unauthorized: Cannot view products' };
@@ -136,6 +140,33 @@ export class ProductController {
       console.error('updateProduct failed:', error);
       return { success: false, error: 'Failed to update product' };
     }
+  }
+
+  /** Add what came today to a tracked item. The database adds it, so a sale meanwhile is not lost. Returns the new stock. */
+  static async addStock(productId: string, qty: number, user: User): Promise<Result<number>> {
+    if (!canSetStock(user)) return { success: false, error: 'Unauthorized: Cannot set stock' };
+    if (!Number.isInteger(qty) || qty < 1 || qty > MAX_STOCK_ENTRY) return { success: false, error: `Enter a whole number from 1 to ${MAX_STOCK_ENTRY}` };
+    const { data, error } = await supabase.rpc('add_item_stock', { p_product_id: productId, p_qty: qty });
+    if (error) return { success: false, error: error.message };
+    return { success: true, data };
+  }
+
+  /** Correct a tracked item's stock after a recount. Changes nothing but the stock. Returns the new stock. */
+  static async setStock(productId: string, count: number, user: User): Promise<Result<number>> {
+    if (!canSetStock(user)) return { success: false, error: 'Unauthorized: Cannot set stock' };
+    if (!Number.isInteger(count) || count < 0 || count > MAX_STOCK_ENTRY) return { success: false, error: `Enter a whole number from 0 to ${MAX_STOCK_ENTRY}` };
+    const { data, error } = await supabase
+      .from('products')
+      .update({ stock: count })
+      .eq('id', productId)
+      .eq('branch_id', user.branchId)
+      .eq('is_active', true)
+      .eq('track_stock', true)
+      .select('stock')
+      .maybeSingle();
+    if (error) return { success: false, error: error.message };
+    if (!data) return { success: false, error: 'This item is not counted any more. Ask the admin to turn on Track stock for it.' };
+    return { success: true, data: data.stock };
   }
 
   /**

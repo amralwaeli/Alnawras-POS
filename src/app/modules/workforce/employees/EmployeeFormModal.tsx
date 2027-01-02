@@ -15,7 +15,9 @@ interface Props {
 export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props) {
   const isEdit = !!initial;
   const { hasFeature } = useBranch();
-  const offerTakeawayAddon = hasFeature('pilot') || !!initial?.extraRoles?.includes('takeaway_addon');
+  // Newer roles: pilot branches first, and anyone who already has one.
+  const roles = ASSIGNABLE_ROLES.filter(r => !['takeaway_addon', 'stock'].includes(r.value) || hasFeature('pilot')
+    || initial?.role === r.value || !!initial?.extraRoles?.includes(r.value));
 
   const [form, setForm] = useState<CreateEmployeeInput>({
     fullName:      initial?.fullName  ?? '',
@@ -140,7 +142,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
                 onChange={e => set('role', e.target.value as Exclude<UserRole, 'admin'>)}
                 className="w-full px-3 py-2.5 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring bg-white"
               >
-                {ASSIGNABLE_ROLES.filter(r => !r.extraOnly).map(r => (
+                {roles.filter(r => !r.extraOnly).map(r => (
                   <option key={r.value} value={r.value}>{r.label}</option>
                 ))}
               </select>
@@ -150,7 +152,7 @@ export function EmployeeFormModal({ initial, branchId, onSave, onClose }: Props)
             <div className="sm:col-span-2">
               <p className="block text-xs font-medium text-gray-500 mb-1">Also works as (optional)</p>
               <div className="flex flex-wrap gap-2">
-                {ASSIGNABLE_ROLES.filter(r => r.value !== form.role && (r.value !== 'takeaway_addon' || offerTakeawayAddon)).map(r => {
+                {roles.filter(r => r.value !== form.role).map(r => {
                   const on = form.extraRoles?.includes(r.value as Exclude<UserRole, 'admin'>) ?? false;
                   return (
                     <label key={r.value} className={`min-h-10 inline-flex items-center gap-2 px-3 rounded-xl border text-sm cursor-pointer ${on ? 'border-amber-500 bg-amber-50 text-amber-800' : 'border-gray-200 text-gray-600'}`}>

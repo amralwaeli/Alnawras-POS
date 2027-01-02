@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { User, rolesOf } from '../models/types';
+import { User, UserRole, rolesOf } from '../models/types';
 import { StaffController } from '../controllers/StaffController';
 import { BranchController } from '../controllers/BranchController';
 import { mapStaff } from '../models/mappers';
@@ -40,6 +40,10 @@ export function stationRefusal(user: User): string | null {
   if (station === 'cashier' && !roles.some(r => ['cashier', 'manager', 'accounting'].includes(r))) return 'This station is for Cashiers only.';
   return null;
 }
+
+/** The same rule for switching to another of one's jobs. Stock is open on every device: its holder passed the check at sign-in. */
+export const switchRefusal = (user: User, role: UserRole): string | null =>
+  role === 'stock' ? null : stationRefusal({ ...user, role, extraRoles: [], allRoles: [role] });
 
 export function AuthProvider({ children, onLogout }: { children: ReactNode; onLogout?: () => void }) {
   const [currentUser, setCurrentUser] = useState<User | null>(null);

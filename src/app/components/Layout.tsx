@@ -31,7 +31,7 @@ export function Layout() {
 
   // Roles that run full-screen with no sidebar. Super Waiter is included: it
   // reaches Invoices/Quotations through the in-screen "Options" menu instead.
-  const isPOSOnlyRole = ['kitchen', 'juice', 'shawarma', 'cashier', 'waiter', 'swaiter', 'cancellation'].includes(currentUser.role);
+  const isPOSOnlyRole = ['kitchen', 'juice', 'shawarma', 'cashier', 'waiter', 'swaiter', 'cancellation', 'stock'].includes(currentUser.role);
   // Full-screen roles move between their screens with these links (waiters: back to the menu from Tables).
   const posLinks: [string, string][] =
     // Waiters move between Menu and Tables with the buttons on those screens.
@@ -39,6 +39,7 @@ export function Layout() {
     currentUser.role === 'cashier' ? [['/tables', 'Tables'], ['/shifts', 'Shift'], ...(hasFeature('accounting') ? [] : [['/paid-bills', 'Paid Bills'] as [string, string]]), ['/debts', 'Customer Debts'], ['/printers', 'Printers']]
     // Station screens have no way to Tables of their own.
     : ['kitchen', 'juice', 'shawarma'].includes(currentUser.role) && canAddToTakeaway(currentUser) ? [['/kitchen', 'Kitchen'], ['/tables', 'Tables']]
+    : currentUser.role === 'stock' && canAddToTakeaway(currentUser) ? [['/stock', 'Stock'], ['/tables', 'Tables']]
     : [];
   if (isPOSOnlyRole) {
     // These roles only exist in the installed app, where logout just drops the

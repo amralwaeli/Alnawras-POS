@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { permissionsFor, rolesOf, ROLE_PERMISSIONS, canCashierAddItems, canAddToTakeaway, canOpenTableOrdering, switchableRoles, ASSIGNABLE_ROLES, roleLabel } from './types';
+import { permissionsFor, rolesOf, ROLE_PERMISSIONS, canCashierAddItems, canAddToTakeaway, canOpenTableOrdering, canSetStock, switchableRoles, ASSIGNABLE_ROLES, roleLabel } from './types';
 
 describe('combined permissions for people with several jobs', () => {
   it('a cashier who is also HR and accountant gets all three roles\' access', () => {
@@ -45,6 +45,23 @@ describe('Cashier Adding (0075)', () => {
     const meta = ASSIGNABLE_ROLES.find(r => r.value === 'cashier_adding');
     expect(meta?.extraOnly).toBe(true);
     expect(roleLabel('cashier_adding')).toBe('Cashier Adding');
+  });
+});
+
+describe('Stock (0091)', () => {
+  it('only Stock, admin and manager set stock, whichever job is switched on', () => {
+    for (const role of ['stock', 'admin', 'manager']) expect(canSetStock({ role })).toBe(true);
+    for (const role of ['cashier', 'waiter', 'swaiter', 'kitchen', 'supervisor', 'hr', 'accounting', 'staff', 'cancellation']) expect(canSetStock({ role })).toBe(false);
+    expect(canSetStock({ role: 'waiter', allRoles: ['waiter', 'stock'] })).toBe(true);
+    expect(canSetStock({ role: 'waiter', extraRoles: ['stock'] })).toBe(true);   // before allRoles is set
+  });
+
+  it('grants nothing but checking in, and is a job of its own', () => {
+    const p = permissionsFor({ role: 'stock' });
+    expect(Object.keys(p).filter(k => (p as any)[k]).sort()).toEqual(['canCheckIn', 'canViewOwnAttendance']);
+    expect(permissionsFor({ role: 'waiter', extraRoles: ['stock'] })).toEqual(ROLE_PERMISSIONS.waiter);
+    expect(switchableRoles({ role: 'waiter', allRoles: ['waiter', 'stock'] })).toEqual(['waiter', 'stock']);
+    expect(ASSIGNABLE_ROLES.find(r => r.value === 'stock')?.extraOnly).toBeUndefined();
   });
 });
 

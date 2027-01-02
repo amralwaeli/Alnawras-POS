@@ -40,6 +40,15 @@ describe('SettingsController opening hours', () => {
   });
 });
 
+it('the invoice address keeps its line breaks when loaded and saved; before 0092 it is empty', async () => {
+  answer = { data: { invoice_from: 'Receipt St.', invoice_address: 'Cafe (1234)\nStreet 1\nPhone: 1' }, error: null };
+  const s = await SettingsController.loadSettings('b1');
+  await SettingsController.saveSettings('b1', s);
+  expect(upsert.mock.calls[0][0]).toMatchObject({ invoice_from: 'Receipt St.', invoice_address: 'Cafe (1234)\nStreet 1\nPhone: 1' });
+  answer = { data: { invoice_from: 'Receipt St.' }, error: null };
+  expect((await SettingsController.loadSettings('b1')).invoiceAddress).toBe('');
+});
+
 describe('SettingsController workforce settings', () => {
   it('loads them, 0 days off included; a row without the columns yet gives 2 and 7', async () => {
     answer = { data: { days_off_per_month: 0, pay_day: 5 }, error: null };

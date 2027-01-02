@@ -76,6 +76,22 @@ describe('shift report', () => {
     expect(value(report({ grab_sales: 0, foodpanda_sales: 0 }), 'Total delivery apps')).toBe('RM 0.00');
   });
 
+  it('adds what staff paid in, takes off what they got back, and is unchanged without either', () => {
+    const report = (staffCash?: any[]) => shiftReportLines({
+      businessName: 'B', openedBy: 'A', closedBy: 'A', openedAt: new Date(2026, 11, 1, 9), closedAt: new Date(2026, 11, 1, 23), staffCash,
+      openingCash: 100, countedCash: 230, debtCash: 0, sales: { revenue: 100, discount: 0, orders: 1, byMethod: { cash: 100 } }, paidOut: [],
+    });
+    const r = report([{ kind: 'in', employee_name: 'Staff One', amount: 50, note: 'No change left' }, { kind: 'back', employee_name: 'Staff Two', amount: 20, note: null }]);
+    expect(value(r, '+ Paid in by staff')).toBe('RM 50.00');
+    expect(value(r, '- Paid back to staff')).toBe('RM 20.00');
+    expect(value(r, 'Expected cash')).toBe('RM 230.00');   // 100 + 100 + 50 - 20
+    expect(r.slice(r.findIndex((l: any) => l.text === 'CASH FROM / TO STAFF'))).toEqual([{ text: 'CASH FROM / TO STAFF', style: 'bold' },
+      { text: 'Paid in: Staff One', value: 'RM 50.00' }, { text: '  No change left' }, { text: 'Paid back: Staff Two', value: 'RM 20.00' }, 'rule']);
+    expect(report([])).toEqual(report());
+    expect(report().some((l: any) => /staff/i.test(l.text ?? ''))).toBe(false);
+    expect(report([{ kind: 'in', employee_name: 'Staff One', amount: 5 }]).some((l: any) => l.text === '- Paid back to staff')).toBe(false);
+  });
+
   it('takes cash refunds off the expected cash, not card refunds, and lists every refund', () => {
     const withRefunds = shiftReportLines({
       businessName: 'B', openedBy: 'A', closedBy: 'A', openedAt: new Date(), closedAt: new Date(),

@@ -202,6 +202,11 @@ export function isLowStock(product: Pick<Product, 'trackStock' | 'stock' | 'reor
   return product.trackStock && product.stock <= (product.reorderPoint || 5);
 }
 
+/** A counted item with nothing left: not available on pilot branches. Derived only, never written to kitchen_status. */
+export function isSoldOut(product: Pick<Product, 'trackStock' | 'stock'>): boolean {
+  return product.trackStock && product.stock <= 0;
+}
+
 /**
  * Get inventory status
  */

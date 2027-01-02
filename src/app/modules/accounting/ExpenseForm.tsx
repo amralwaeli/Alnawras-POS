@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { usePOS } from '../../context/POSContext';
 import { addExpense } from '../../controllers/ExpenseController';
-import type { Expense } from '../../models/types';
+import type { Expense, User } from '../../models/types';
 import { CURRENCY } from '../../../lib/currency';
 import { localDateStr } from '../../../lib/date';
 import { friendlyError } from '../../../lib/errors';
@@ -40,6 +40,12 @@ export function expenseInput(f: ExpenseFormValues, staff: { id: string; name: st
   } };
 }
 
+/** Who can be chosen: active staff without the admins, by name. */
+export const payableStaff = (users: User[]) => users.filter(u => u.status === 'active' && u.role !== 'admin').sort((a, b) => a.name.localeCompare(b.name));
+
+export const input = 'w-full min-h-11 px-3 border border-input rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-gray-900';
+export const label = 'block text-sm font-medium text-gray-700 mb-1';
+
 export function ExpenseForm({ defaultCategory, showDate, onSaved, onCancel }: {
   defaultCategory: string;
   /** Off: dated today (a shift pay-out happens now). */
@@ -48,7 +54,7 @@ export function ExpenseForm({ defaultCategory, showDate, onSaved, onCancel }: {
   onCancel?: () => void;
 }) {
   const { currentUser, users } = usePOS();
-  const staff = users.filter(u => u.status === 'active' && u.role !== 'admin').sort((a, b) => a.name.localeCompare(b.name));
+  const staff = payableStaff(users);
   const [f, setF] = useState<ExpenseFormValues>({
     category: defaultCategory, employeeId: '', amount: '', description: '', date: localDateStr(new Date()), paidBy: 'drawer',
   });
@@ -66,8 +72,6 @@ export function ExpenseForm({ defaultCategory, showDate, onSaved, onCancel }: {
     onSaved(res.expense!, r.input.paymentMethod);
   };
 
-  const input = 'w-full min-h-11 px-3 border border-input rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-gray-900';
-  const label = 'block text-sm font-medium text-gray-700 mb-1';
   return (
     <div className="space-y-3">
       <div>

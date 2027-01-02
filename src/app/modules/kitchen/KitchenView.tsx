@@ -6,7 +6,8 @@ import { useBranch } from '../../context/BranchContext';
 import { CheckCircle2, Clock4, ChefHat, Bell, Search, Wifi, ShoppingCart } from 'lucide-react';
 import { toast } from 'sonner';
 import { IngredientOrdersTab } from './IngredientOrdersTab';
-import { loadStations } from '../../models/types';
+import { loadStations, type Product } from '../../models/types';
+import { isSoldOut } from '../../models/businessLogic';
 import { shownChoices } from '../../models/modifierLines';
 import { formatAge, ticketStart } from './ticketAge';
 
@@ -164,10 +165,10 @@ export function KitchenView() {
     return mine.filter(p => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q));
   }, [products, inventorySearch, station]);
 
-  const counts = {
-    available:   filteredProducts.filter(p => (p.kitchenStatus || 'available') === 'available').length,
-    unavailable: filteredProducts.filter(p => (p.kitchenStatus || 'available') !== 'available').length,
-  };
+  const soldOutHere = (p: Product) => hasFeature('pilot') && isSoldOut(p);
+  const availableHere = (p: Product) => (p.kitchenStatus || 'available') === 'available' && !soldOutHere(p);
+  const available = filteredProducts.filter(availableHere).length;
+  const counts = { available, unavailable: filteredProducts.length - available };
 
   if (!currentUser) return null;
 
@@ -352,7 +353,8 @@ export function KitchenView() {
               {filteredProducts.length === 0 ? (
                 <div className="text-center py-16 text-gray-400"><p className="text-lg font-bold">No products found</p></div>
               ) : filteredProducts.map(p => {
-                const isAvailable = (p.kitchenStatus || 'available') === 'available';
+                const isAvailable = availableHere(p);
+                const soldOut = soldOutHere(p);
                 return (
                   <div key={p.id} className={`flex items-center justify-between gap-3 px-4 sm:px-8 py-4 sm:py-5 transition-colors ${!isAvailable ? 'bg-red-950/20' : 'hover:bg-white/[0.02]'}`}>
                     <div className="min-w-0">
@@ -361,12 +363,13 @@ export function KitchenView() {
                         {!isAvailable && <span className="px-2 py-0.5 bg-red-600 text-white text-xs font-black uppercase tracking-widest rounded-lg">Unavailable</span>}
                       </div>
                       <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mt-1">{p.category}</p>
+                      {soldOut && <p className="text-sm text-gray-400 mt-1">None left. The count is changed in Stock.</p>}
                     </div>
-                    <button onClick={() => toggleAvailability(p.id, isAvailable)}
+                    <button onClick={() => toggleAvailability(p.id, isAvailable)} disabled={soldOut}
                       className={`shrink-0 px-4 sm:px-6 py-3 rounded-xl text-xs font-black uppercase tracking-widest border-2 transition-all active:scale-95 ${
-                        isAvailable ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700' : 'bg-red-600 border-red-600 text-white hover:bg-red-700'
+                        soldOut ? 'bg-gray-800 border-gray-700 text-gray-300 cursor-not-allowed' : isAvailable ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700' : 'bg-red-600 border-red-600 text-white hover:bg-red-700'
                       }`}>
-                      {isAvailable ? 'Available' : 'Unavailable'}
+                      {soldOut ? 'Sold out' : isAvailable ? 'Available' : 'Unavailable'}
                     </button>
                   </div>
                 );

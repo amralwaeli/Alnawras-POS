@@ -31,6 +31,7 @@ import { AlertService } from '../services/AlertService';
 import { mapProduct } from '../models/mappers';
 
 const row = (on: boolean) => ({ id: 'p1', name: 'Rice', branch_id: 'b', is_active: true, kitchen_status: on ? 'available' : 'out-of-stock', availability_status: on ? 'available' : 'out-of-stock' });
+const count = (stock: number, over = {}) => h.handlers.products({ eventType: 'UPDATE', new: { ...row(true), track_stock: true, stock, ...over }, old: { id: 'p1' } });
 const change = (on: boolean) => h.handlers.products({ eventType: 'UPDATE', new: row(on), old: { id: 'p1' } });
 const showing = () => AlertService.isShowing('stock-p1');
 const events: string[] = [];
@@ -71,6 +72,27 @@ describe('item availability alerts, pilot on', () => {
     expect(said()).toEqual(['Rice: Not available now']);
   });
 
+  it('a counted item: told when it reaches zero and when it is back, not at any other count', () => {
+    start(true);
+    count(2); count(1);
+    expect(said()).toEqual([]);
+    count(0);
+    expect(said()).toEqual(['Rice: Not available now']);
+    count(5);
+    expect(said()).toEqual(['Rice: Not available now', 'Rice: Available again']);
+    AlertService.dismiss('stock-p1'); events.length = 0;
+    count(4); count(0, { track_stock: false });            // not counted: 0 means nothing
+    expect(said()).toEqual([]);
+  });
+
+  it('a counted item at zero that the kitchen turns off and on stays off', () => {
+    start(true);
+    count(0);
+    AlertService.dismiss('stock-p1');
+    count(0, { kitchen_status: 'out-of-stock' }); count(0);
+    expect(said()).toEqual(['Rice: Not available now']);
+  });
+
   it('not for the kitchen', () => {
     start(true, 'kitchen');
     change(false);
@@ -104,6 +126,13 @@ describe('pilot off: as released', () => {
     AlertService.dismiss('item-p1');                      // acknowledged: no new card until it was available again
     expect([step(false), step(true), step(false)]).toEqual([false, false, true]);
     expect(showing()).toBe(false);                        // never the pilot window
+  });
+
+  it('a counted item at zero gives no alert', () => {
+    start(true);
+    count(0);
+    h.setProducts.mock.calls.slice(-1)[0][0](h.products);
+    expect([card(), showing()]).toEqual([false, false]);
   });
 
   it('a reload changes no card, and the kitchen gets none', async () => {

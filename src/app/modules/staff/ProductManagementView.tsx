@@ -2,7 +2,8 @@ import React, { useState, useRef } from 'react';
 import { Plus, Edit, Trash2, Upload, Download, Package, DollarSign, ChefHat, Printer } from 'lucide-react';
 import { fmt } from '../../../lib/currency';
 import { usePOS } from '../../context/POSContext';
-import { loadStations, Station } from '../../models/types';
+import { useBranch } from '../../context/BranchContext';
+import { loadStations, Station, type Product } from '../../models/types';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -19,11 +20,13 @@ import { ProductImage } from '../../components/ProductImage';
 import { compressImage, blobToDataUrl } from '../../../lib/image';
 import { uploadProductImage } from '../../services/ProductImageService';
 import { friendlyError } from '../../../lib/errors';
-import { isLowStock } from '../../models/businessLogic';
+import { isLowStock, isSoldOut } from '../../models/businessLogic';
 
 /** Menu → Products tab. */
 export function ProductManagementView() {
   const { products, categories, currentUser, addProduct, updateProduct, deleteProduct, importProducts } = usePOS();
+  const { hasFeature } = useBranch();
+  const soldOut = (p: Product) => hasFeature('pilot') && isSoldOut(p);
   const [isProductDialogOpen, setIsProductDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<any>(null);
   const [importing, setImporting] = useState(false);
@@ -323,8 +326,9 @@ export function ProductManagementView() {
   return (
     <div className="space-y-6">
           {products.length > 0 && (() => {
-            const off = products.filter(p => (p.kitchenStatus || 'available') !== 'available').length;
-            return <p className="text-sm text-gray-500">{products.length} products · {products.length - off} available · <span className={off ? 'text-red-700 font-medium' : ''}>{off} not available</span>{off > 0 && ' (switch back on the Kitchen screen)'}</p>;
+            const none = products.filter(soldOut).length;
+            const off = products.filter(p => (p.kitchenStatus || 'available') !== 'available' || soldOut(p)).length;
+            return <p className="text-sm text-gray-500">{products.length} products · {products.length - off} available · <span className={off ? 'text-red-700 font-medium' : ''}>{off} not available</span>{off > none && ' (switch back on the Kitchen screen)'}{none > 0 && ` (${none} sold out: change the count in Stock)`}</p>;
           })()}
       <div className="space-y-6">
           <input
@@ -395,9 +399,10 @@ export function ProductManagementView() {
                       <Package className="size-4 text-gray-500" />
                       <span>Stock: {product.stock}</span>
                       {/* Availability is switched on the Kitchen screen; shown here so it's visible in one place. */}
-                      {(product.kitchenStatus || 'available') === 'available'
+                      {(product.kitchenStatus || 'available') === 'available' && !soldOut(product)
                         ? <Badge className="bg-emerald-50 text-emerald-700 text-xs">Available</Badge>
                         : <Badge className="bg-red-50 text-red-700 text-xs">Not Available</Badge>}
+                      {soldOut(product) && <Badge className="bg-red-50 text-red-700 text-xs">Sold out: stock is {product.stock}</Badge>}
                       {isLowStock(product) && <Badge className="bg-amber-100 text-amber-800 text-xs">Low stock</Badge>}
                     </div>
                     {product.sku && (

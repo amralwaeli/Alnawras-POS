@@ -29,6 +29,7 @@ import {
 import { ProductImage } from '../../components/ProductImage';
 import { friendlyError } from '../../../lib/errors';
 import { choicesText } from '../../models/modifierLines';
+import { isSoldOut } from '../../models/businessLogic';
 
 const RM = (n: number) => fmt(n);
 
@@ -36,6 +37,7 @@ export function PickupOrderingView() {
   const { token } = useParams<{ token: string }>();
   const [state, setState] = useState<'loading' | 'valid' | 'invalid'>('loading');
   const [session, setSession] = useState<PickupToken | null>(null);
+  const [pilot, setPilot] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -46,6 +48,7 @@ export function PickupOrderingView() {
       const access = await BranchController.getAccess(res.branchId);
       if (!access.allowed) { setState('invalid'); return; }
       setSession(res);
+      setPilot(!!access.branch?.features.pilot);
       setState('valid');
     })();
   }, [token]);
@@ -64,7 +67,7 @@ export function PickupOrderingView() {
       </div>
     );
   }
-  return <PickupFlow token={session.token} branchId={session.branchId} taxSettings={session.tax} />;
+  return <PickupFlow token={session.token} branchId={session.branchId} taxSettings={session.tax} pilot={pilot} />;
 }
 
 function Splash({ label }: { label: string }) {
@@ -85,7 +88,7 @@ type PayType = 'cash' | 'online';
 
 const NOTICE = 'Please DO NOT book Grab Express or Lalamove until your order is READY. The restaurant will contact you when it is ready.';
 
-function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId: string; taxSettings: PickupToken['tax'] }) {
+function PickupFlow({ token, branchId, taxSettings, pilot }: { token: string; branchId: string; taxSettings: PickupToken['tax']; pilot: boolean }) {
   const businessName = useBranchProfile(branchId);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -120,7 +123,7 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
       setProducts((productsRes.data ?? []).map((p: any) => ({
         id: p.id, name: p.name, category: p.category ?? '', categoryId: p.category_id,
         price: Number(p.price), stock: p.stock ?? 0, image: p.image, sku: p.sku,
-        taxRate: Number(p.tax_rate ?? 0), reorderPoint: p.reorder_point ?? 0, branchId: p.branch_id,
+        taxRate: Number(p.tax_rate ?? 0), reorderPoint: p.reorder_point ?? 0, trackStock: p.track_stock ?? false, branchId: p.branch_id,
         station: p.station ?? 'kitchen', kitchenStatus: p.kitchen_status ?? 'available',
         availabilityStatus: p.availability_status ?? 'available', isActive: p.is_active ?? true,
         createdAt: new Date(p.created_at), menuRow: p.menu_row ?? 0, menuPos: p.menu_pos ?? 0,
@@ -284,7 +287,7 @@ function PickupFlow({ token, branchId, taxSettings }: { token: string; branchId:
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-4">
             <div className={`grid ${MENU_GRID} gap-3`}>
               {menu.items.map(p => {
-                const ok = (p.kitchenStatus || 'available') === 'available' && (p.availabilityStatus || 'available') === 'available';
+                const ok = (p.kitchenStatus || 'available') === 'available' && (p.availabilityStatus || 'available') === 'available' && !(pilot && isSoldOut(p));
                 return (
                   <div key={p.id} style={menu.style(p.id)} onClick={() => ok && addToCart(p)}
                     className={`rounded-[20px] shadow-sm border-2 active:scale-95 flex flex-col min-w-0 min-h-[100px] transition-all ${ok ? 'bg-white border-transparent cursor-pointer' : 'bg-red-50 border-red-200 opacity-60'}`}>

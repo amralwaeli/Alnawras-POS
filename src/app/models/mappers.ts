@@ -47,6 +47,7 @@ export const mapBranchSettings = (row: any): BranchSettings => {
     kitchenWhatsapp: row.kitchen_whatsapp ?? '',
     payTo: row.pay_to ?? '',
     invoiceFrom: row.invoice_from ?? '',
+    invoiceAddress: row.invoice_address ?? '',
     logoUrl: row.logo_url ?? '',
     // Merge over defaults so a row missing the loyalty column (pre-0023) or a
     // newer key still yields a complete settings object.

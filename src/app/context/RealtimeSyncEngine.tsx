@@ -13,6 +13,7 @@ import { mapOrder, mapOrderItem, mapProduct, mapTable } from '../models/mappers'
 import { AlertService } from '../services/AlertService';
 import { needsStation, wakePrintStation, setStaffFeed } from '../services/PrintStation';
 import { rolesOf, type Order } from '../models/types';
+import { isSoldOut } from '../models/businessLogic';
 import { useAuth } from './AuthContext';
 import { useBranch } from './BranchContext';
 import { useOrders } from './OrdersContext';
@@ -45,7 +46,8 @@ export function RealtimeSyncEngine() {
   const { hasFeature } = useBranch();
   const pilot = useRef(false);
   pilot.current = hasFeature('pilot');
-  const available = (x: any) => (x.kitchenStatus || 'available') === 'available' && (x.availabilityStatus || 'available') === 'available';
+  const available = (x: any) => (x.kitchenStatus || 'available') === 'available' && (x.availabilityStatus || 'available') === 'available'
+    && !(pilot.current && isSoldOut(x));   // a counted item at 0 is told like the kitchen's "not available"
   // Pilot: a new "not available" line, or the present state on the line of one nobody has acknowledged yet.
   const tellItem = (p: (typeof products)[number], isNew = false) => {
     const a = { id: `stock-${p.id}`, kind: 'stock' as const, title: p.name, body: available(p) ? 'Available again' : 'Not available now', back: available(p) };

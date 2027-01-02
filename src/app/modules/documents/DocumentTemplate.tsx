@@ -1,5 +1,5 @@
 import { forwardRef } from 'react';
-import { PAY_TO, INVOICE_FROM, LOGO_URL, BUSINESS_NAME } from '../../../lib/branding';
+import { PAY_TO, INVOICE_ADDRESS, INVOICE_FROM, LOGO_URL, BUSINESS_NAME } from '../../../lib/branding';
 import { fmt } from '../../../lib/currency';
 import type { DocKind } from '../../hooks/useSavedDocuments';
 import { DOC_KIND } from './docKind';
@@ -79,7 +79,7 @@ export const DocumentTemplate = forwardRef<HTMLDivElement, Props>(({ kind, data 
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: 12 }}>
       <div>
         <p style={{ fontWeight: 700, textDecoration: 'underline', margin: '0 0 4px' }}>From</p>
-        {(INVOICE_FROM.trim() || BUSINESS_NAME).split('\n').filter(Boolean).map((line, i) => (
+        {(INVOICE_ADDRESS.trim() || INVOICE_FROM.trim() || BUSINESS_NAME).split('\n').filter(Boolean).map((line, i) => (
           <p key={i} style={{ fontWeight: i === 0 ? 600 : 400, margin: '0 0 2px' }}>{line}</p>
         ))}
       </div>

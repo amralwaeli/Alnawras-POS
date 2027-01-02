@@ -11,6 +11,8 @@ import { friendlyError } from '../../../lib/errors';
 import { supabase } from '../../../lib/supabase';
 import { formatTime } from '../../../lib/date';
 import { ExpenseForm, categoryLabel } from './ExpenseForm';
+import { StaffCashForm } from './StaffCashForm';
+import { loadStaffCash, owedToStaff, type StaffCash } from '../../controllers/StaffCashController';
 import { useBranch } from '../../context/BranchContext';
 import { reachablePrinters } from '../../controllers/PrinterController';
 import { DELIVERY_APPS, NOT_ENTERED, deliveryChanges, deliveryTotal, type DeliveryAmounts, type DeliveryTyped } from '../../models/deliverySales';
@@ -27,6 +29,8 @@ export function shiftReportLines(r: {
   paidOut: { category: string; description: string; amount: number; employee_name?: string | null; payment_method?: string | null }[];
   /** Refunds made during the shift; only CASH ones came out of the drawer. */
   refunds?: { bill: string | null; method: string; amount: number; reason: string }[];
+  /** Their own money staff put in the drawer, and what they got back from it: neither a sale nor an expense. */
+  staffCash?: Pick<StaffCash, 'kind' | 'employee_name' | 'amount' | 'note'>[];
   /** Grab / foodpanda / Shopee sales: printed on their own, never part of the sales or the cash. */
   delivery?: DeliveryAmounts;
 }): PrintLine[] {
@@ -38,7 +42,10 @@ export function shiftReportLines(r: {
   const paidOutTotal = drawerOut.reduce((s, e) => s + e.amount, 0);
   const refunds = r.refunds ?? [];
   const cashRefunds = refunds.filter(f => f.method === 'cash').reduce((s, f) => s + f.amount, 0);
-  const expected = r.openingCash + cashSales + r.debtCash - paidOutTotal - cashRefunds;
+  const staffCash = r.staffCash ?? [];
+  const staffSum = (kind: StaffCash['kind']) => staffCash.filter(c => c.kind === kind).reduce((s, c) => s + c.amount, 0);
+  const staffIn = staffSum('in'), staffBack = staffSum('back');
+  const expected = r.openingCash + cashSales + r.debtCash + staffIn - paidOutTotal - staffBack - cashRefunds;
   const lines: PrintLine[] = [
     { text: cleanPrintText(r.businessName).toUpperCase(), style: 'large', align: 'center' },
     { text: 'SHIFT REPORT', style: 'bold', align: 'center' },
@@ -57,7 +64,9 @@ export function shiftReportLines(r: {
     { text: 'Opening cash', value: fmt(r.openingCash) },
     { text: '+ Cash sales', value: fmt(cashSales) },
     { text: '+ Debt paid in cash', value: fmt(r.debtCash) },
+    ...(staffIn ? [{ text: '+ Paid in by staff', value: fmt(staffIn) }] : []),
     { text: '- Paid out', value: fmt(paidOutTotal) },
+    ...(staffBack ? [{ text: '- Paid back to staff', value: fmt(staffBack) }] : []),
     ...(cashRefunds ? [{ text: '- Cash refunds', value: fmt(cashRefunds) }] : []),
     { text: 'Expected cash', value: fmt(expected), style: 'bold' },
     { text: 'Counted cash', value: fmt(r.countedCash), style: 'bold' },
@@ -78,6 +87,8 @@ export function shiftReportLines(r: {
       if (e.description && e.description !== 'Salary / advance') lines.push({ text: `  ${cleanPrintText(e.description)}` });
     }
   };
+  listPaidOut('CASH FROM / TO STAFF', staffCash.map(c => ({
+    category: c.kind === 'in' ? 'Paid in' : 'Paid back', employee_name: c.employee_name, amount: c.amount, description: c.note ?? '' })));
   listPaidOut('PAID OUT FROM DRAWER', drawerOut);
   listPaidOut('PAID ONLINE (NOT FROM DRAWER)', onlineOut);
   if (onlineOut.length) lines.push({ text: 'Total paid online', value: fmt(onlineOut.reduce((s, e) => s + e.amount, 0)), style: 'bold' });
@@ -94,7 +105,7 @@ export function shiftReportLines(r: {
 
 export function ShiftManagementView() {
   const { currentUser } = usePOS();
-  const { businessName } = useBranch();
+  const { businessName, hasFeature } = useBranch();
 
   const [currentShift, setCurrentShift] = useState<Shift | null>(null);
   const [loading, setLoading] = useState(true);
@@ -182,7 +193,11 @@ export function ShiftManagementView() {
       .select('amount, method, reason, refunded_by_name, created_at, orders!inner(bill_number, branch_id)')
       .eq('orders.branch_id', currentUser!.branchId).gte('created_at', currentShift!.opened_at)
       .order('created_at');
-    if (debtErr || expErr || refErr) { setLoading(false); return toast.error(`Could not total the shift: ${friendlyError(debtErr ?? expErr ?? refErr)}`); }
+    // Staff's own money put in the drawer or given back from it during the shift (0092).
+    const { data: staffCash, error: staffErr } = !hasFeature('pilot') ? { data: [], error: null } : await supabase.from('staff_cash')
+      .select('kind, employee_name, amount, note').eq('branch_id', currentUser!.branchId).gte('created_at', currentShift!.opened_at)
+      .order('created_at');
+    if (debtErr || expErr || refErr || staffErr) { setLoading(false); return toast.error(`Could not total the shift: ${friendlyError(debtErr ?? expErr ?? refErr ?? staffErr)}`); }
 
     const res = await ShiftController.endShift(currentShift!.id, cash, summary.data!.revenue, currentUser!.name, typed.changes);
     setLoading(false);
@@ -200,6 +215,7 @@ export function ShiftManagementView() {
         delivery: endedShift,
         debtCash: (debtRows ?? []).reduce((s, r: any) => s + Number(r.amount), 0),
         paidOut: (paidOut ?? []).map((e: any) => ({ ...e, amount: Number(e.amount) })),
+        staffCash: (staffCash ?? []).map((c: any) => ({ ...c, amount: Number(c.amount) })),
         refunds: (refundRows ?? []).map((f: any) => ({ bill: f.orders?.bill_number ?? null, method: f.method, amount: Number(f.amount), reason: f.reason ?? '' })),
       }));
     } else {
@@ -395,10 +411,25 @@ function ShiftBills({ shift }: { shift: Shift | null }) {
 }
 
 /** Money paid out during the shift: salary advances (by employee) and small purchases, either
- *  cash from the drawer (the shift report subtracts it) or an online transfer (listed only). */
+ *  cash from the drawer (the shift report subtracts it) or an online transfer (listed only).
+ *  Pilot: also staff's own money put in the drawer, and what each of them is still owed. */
 function PayOutCard({ shift }: { shift: Shift }) {
+  const pilot = useBranch().hasFeature('pilot');
   const [list, setList] = useState<{ id: string; category: string; description: string; amount: number; employee_name?: string | null; payment_method?: string | null }[]>([]);
-  const [open, setOpen] = useState(false);
+  // The one open form: 'out', 'in', or the id of the employee being paid back.
+  const [open, setOpen] = useState('');
+  const toggle = (form: string) => setOpen(o => o === form ? '' : form);
+  const [staffCash, setStaffCash] = useState<StaffCash[]>([]);
+  const [staffError, setStaffError] = useState('');
+  const loadStaff = () => {
+    if (!pilot) return;
+    loadStaffCash(shift.branch_id).then(rows => { setStaffCash(rows); setStaffError(''); })
+      .catch(err => setStaffError(friendlyError(err, 'Could not load what staff paid in.')));
+  };
+  useEffect(loadStaff, [shift.id, pilot]);
+  const staffDone = (saved: boolean) => { loadStaff(); if (saved) setOpen(''); };
+  const owed = owedToStaff(staffCash);
+  const thisShift = staffCash.filter(c => new Date(c.created_at) >= new Date(shift.opened_at));
 
   useEffect(() => {
     supabase.from('expenses').select('id, category, description, amount, employee_name, payment_method')
@@ -410,16 +441,24 @@ function PayOutCard({ shift }: { shift: Shift }) {
     <div className="bg-white rounded-[32px] border border-gray-100 p-5 sm:p-8 shadow-sm space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-bold text-gray-900">Paid out</h3>
-        <button onClick={() => setOpen(o => !o)} className="min-h-11 px-4 rounded-xl bg-gray-900 text-white text-sm font-bold">
-          {open ? 'Cancel' : 'Pay out'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {pilot && (
+            <button onClick={() => toggle('in')} className="min-h-11 px-4 rounded-xl bg-gray-900 text-white text-sm font-bold">
+              {open === 'in' ? 'Cancel' : 'Pay in'}
+            </button>
+          )}
+          <button onClick={() => toggle('out')} className="min-h-11 px-4 rounded-xl bg-gray-900 text-white text-sm font-bold">
+            {open === 'out' ? 'Cancel' : 'Pay out'}
+          </button>
+        </div>
       </div>
-      {open && (
+      {open === 'in' && <StaffCashForm onDone={staffDone} />}
+      {open === 'out' && (
         <ExpenseForm
           defaultCategory="salary"
           onSaved={(e, method) => {
             setList(l => [...l, { id: e.id, category: e.category, description: e.description, amount: e.amount, employee_name: e.employeeName, payment_method: method }]);
-            setOpen(false);
+            setOpen('');
             toast.success('Paid out recorded');
           }}
         />
@@ -436,6 +475,46 @@ function PayOutCard({ shift }: { shift: Shift }) {
               <span className="shrink-0 font-bold">{fmt(e.amount)}</span>
             </div>
           ))}
+        </div>
+      )}
+      {staffError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm text-red-700">
+          <span>{staffError}</span>
+          <button onClick={loadStaff} className="min-h-11 px-4 rounded-xl border border-gray-200 font-bold text-gray-700">Try again</button>
+        </div>
+      )}
+      {(['in', 'back'] as const).filter(kind => thisShift.some(c => c.kind === kind)).map(kind => (
+        <div key={kind}>
+          <h4 className="text-sm font-bold text-gray-900">{kind === 'in' ? 'Paid in by staff' : 'Paid back to staff'}</h4>
+          <div className="divide-y divide-gray-100">
+            {thisShift.filter(c => c.kind === kind).map(c => (
+              <div key={c.id} className="py-2 flex justify-between gap-3 text-sm">
+                <span className="min-w-0 break-words" dir="auto"><b>{c.employee_name}</b>{c.note && <span className="text-gray-500"> — {c.note}</span>}</span>
+                <span className="shrink-0 font-bold">{fmt(c.amount)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+      {owed.length > 0 && (
+        <div>
+          <h4 className="text-sm font-bold text-gray-900">Owed to staff</h4>
+          <div className="divide-y divide-gray-100">
+            {owed.map(p => (
+              <div key={p.employee_id} className="py-2 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+                  <b className="min-w-0 break-words" dir="auto">{p.employee_name}</b>
+                  <span className="ml-auto flex items-center gap-3">
+                    <b>{fmt(p.owed)}</b>
+                    <button onClick={() => toggle(p.employee_id)} className="min-h-11 px-4 rounded-xl border border-gray-200 font-bold text-gray-700 hover:bg-gray-50">
+                      {open === p.employee_id ? 'Cancel' : 'Pay back'}
+                    </button>
+                  </span>
+                </div>
+                {open === p.employee_id && <StaffCashForm back={p} onDone={staffDone} />}
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

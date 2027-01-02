@@ -24,6 +24,7 @@ import { choicesText } from '../../models/modifierLines';
 import { TakeawayControl } from '../../components/TakeawayControl';
 import { takeawaySuffix, takeawayAddOnBlock } from '../../models/takeawayLines';
 import { fmt } from '../../../lib/currency';
+import { isSoldOut } from '../../models/businessLogic';
 
 interface CartItem {
   id: string;
@@ -272,7 +273,8 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
     ? `Takeaway #${addToOrder?.billNumber ?? '—'}${addToOrder?.customerName ? ` · ${addToOrder.customerName}` : ''}`
     : 'Takeaway Order';
   const sendLabel = addToOrderId ? 'Add to Bill' : 'Send Takeaway';
-  const canPayNow = takeawayOnly && !addToOrderId && hasFeature('pilot')
+  const pilot = hasFeature('pilot');
+  const canPayNow = takeawayOnly && !addToOrderId && pilot
     && !!permissionsFor(currentUser)?.canProcessPayments && DeviceService.isAuthorized('payment');
   // Waiters have no sidebar here, so this is their only way to the real Tables screen (QR toggle, move, void).
   const canViewTables = !!permissionsFor(currentUser)?.canViewTables;
@@ -504,7 +506,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
         <div className="flex-1 min-h-0 overflow-y-auto p-3 custom-scrollbar">
           <div className={`grid ${MENU_GRID} gap-2.5`}>
             {menu.items.map(p => {
-              const isAvailable = (p.kitchenStatus || 'available') === 'available' && (p.availabilityStatus || 'available') === 'available';
+              const isAvailable = (p.kitchenStatus || 'available') === 'available' && (p.availabilityStatus || 'available') === 'available' && !(pilot && isSoldOut(p));
               return (
                 <div
                   key={p.id}
@@ -684,7 +686,7 @@ export function CustomerMenuView({ takeawayOnly = false }: { takeawayOnly?: bool
         <div className="flex-1 min-h-0 overflow-y-auto p-4 custom-scrollbar">
           <div className={`grid ${MENU_GRID} gap-3`}>
             {menu.items.map(p => {
-              const isAvailable = (p.kitchenStatus || 'available') === 'available' && (p.availabilityStatus || 'available') === 'available';
+              const isAvailable = (p.kitchenStatus || 'available') === 'available' && (p.availabilityStatus || 'available') === 'available' && !(pilot && isSoldOut(p));
               return (
                 <div
                   key={p.id}

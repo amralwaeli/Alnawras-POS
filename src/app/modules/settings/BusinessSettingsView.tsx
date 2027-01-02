@@ -142,8 +142,18 @@ export function BusinessSettingsView() {
               <textarea id="bs-pay" rows={3} value={s.payTo} onChange={e => setS(p => ({ ...p, payTo: e.target.value }))}
                 placeholder={'Bank name\nAccount name\nAccount number'} className="w-full px-3 py-2 border border-input rounded-xl text-sm" />
             </div>
+            {hasFeature('pilot') && (
+              <div className="sm:col-span-2">
+                <label htmlFor="bs-inv" className="block text-xs font-medium text-gray-500 mb-1">Invoice address</label>
+                <textarea id="bs-inv" rows={4} maxLength={1000} aria-describedby="bs-inv-hint" value={s.invoiceAddress} onChange={e => set('invoiceAddress', e.target.value)}
+                  placeholder={'Company name (registration no.)\nAddress\nPhone: …\nE-Mail: …'} className="w-full px-3 py-2 border border-input rounded-xl text-sm" />
+                <p id="bs-inv-hint" className="text-xs text-gray-500 mt-1">Shown under "From" on invoices and quotations. One line each; the first line is bold.</p>
+              </div>
+            )}
             <div className="sm:col-span-2">
-              <label htmlFor="bs-from" className="block text-xs font-medium text-gray-500 mb-1">"From" on invoices and quotations (one line each; the first line is bold)</label>
+              <label htmlFor="bs-from" className="block text-xs font-medium text-gray-500 mb-1">{hasFeature('pilot')
+                ? '"From" on receipts: address and phone (one line each). Invoices and quotations use it only when the invoice address is empty.'
+                : '"From" on invoices and quotations (one line each; the first line is bold)'}</label>
               <textarea id="bs-from" rows={4} maxLength={1000} value={s.invoiceFrom} onChange={e => setS(p => ({ ...p, invoiceFrom: e.target.value }))}
                 placeholder={'Company name (registration no.)\nAddress\nPhone: …\nE-Mail: …'} className="w-full px-3 py-2 border border-input rounded-xl text-sm" />
             </div>

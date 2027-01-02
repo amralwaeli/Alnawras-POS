@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isLowStock } from './businessLogic';
+import { isLowStock, isSoldOut } from './businessLogic';
 
 describe('low stock (dashboard banner)', () => {
   it('never counts a product that does not track stock', () => {
@@ -20,4 +20,9 @@ describe('low stock (dashboard banner)', () => {
     const menu = Array.from({ length: 268 }, () => ({ trackStock: false, stock: 0, reorderPoint: 0 }));
     expect(menu.filter(isLowStock).length).toBe(0);
   });
+});
+
+it('sold out: only a counted item, at zero or below', () => {
+  const at = (trackStock: boolean, stock: number) => isSoldOut({ trackStock, stock });
+  expect([at(true, 0), at(true, -1), at(true, 1), at(false, 0)]).toEqual([true, true, false, false]);
 });

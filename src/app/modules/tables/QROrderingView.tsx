@@ -9,6 +9,9 @@ import { OrderController } from '../../controllers/OrderController';
 import { AuthController } from '../../controllers/AuthController';
 import { BranchController } from '../../controllers/BranchController';
 import { useAuth } from '../../context/AuthContext';
+import { useBranch } from '../../context/BranchContext';
+import { useCatalog } from '../../context/CatalogContext';
+import { isSoldOut } from '../../models/businessLogic';
 import { toast } from 'sonner';
 import {
   Plus, Minus, ShoppingCart, X, Search,
@@ -55,6 +58,9 @@ export function QROrderingView() {
   // standing at the table on the restaurant's own device — so it only applies
   // when there's no active staff session in this browser tab.
   const { currentUser } = useAuth();
+  const pilot = useBranch().hasFeature('pilot');
+  // The counts come from here: this list loads again after a lost connection, the page's own does not.
+  const { products: catalog } = useCatalog();
   const navigate = useNavigate();
 
   const [table, setTable]               = useState<Table | null>(null);
@@ -399,7 +405,7 @@ export function QROrderingView() {
   // Called as plain functions, not <ProductCard/>: a component declared inside render remounts on every
   // keystroke/tap, which reloads images and drops the note input's focus (keyboard flicker on phones).
   const productCard = (p: Product, compact = false) => {
-    const isAvailable = (p.kitchenStatus || 'available') === 'available' && (p.availabilityStatus || 'available') === 'available';
+    const isAvailable = (p.kitchenStatus || 'available') === 'available' && (p.availabilityStatus || 'available') === 'available' && !(pilot && isSoldOut(catalog.find(c => c.id === p.id) ?? p));
     return (
       <div
         key={p.id}

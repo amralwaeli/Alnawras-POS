@@ -352,8 +352,10 @@ export interface BranchSettings {
   kitchenWhatsapp: string;
   /** Bank / payee lines printed under "Pay To" on invoices and quotations. */
   payTo: string;
-  /** "From" lines on invoices and quotations: name (+ reg. no.), address, phone, email. */
+  /** Address lines on receipts, and the "From" lines on invoices and quotations while invoiceAddress is empty. */
   invoiceFrom: string;
+  /** "From" lines on invoices and quotations: name (+ reg. no.), address, phone, email (migration 0092). */
+  invoiceAddress: string;
   /** Logo on invoices and quotations (https image address; empty = no logo). */
   logoUrl: string;
   /** The printed customer receipt's labels and optional lines (migration 0077). */
@@ -378,6 +380,7 @@ export const DEFAULT_BRANCH_SETTINGS: BranchSettings = {
   kitchenWhatsapp: '',
   payTo: '',
   invoiceFrom: '',
+  invoiceAddress: '',
   logoUrl: '',
   receiptFormat: DEFAULT_RECEIPT_FORMAT,
   opensAt: '10:00',   // the column defaults (0063)

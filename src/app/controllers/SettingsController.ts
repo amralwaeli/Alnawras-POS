@@ -55,6 +55,7 @@ export class SettingsController {
         kitchen_whatsapp: s.kitchenWhatsapp.replace(/\D/g, '') || null,
         pay_to: s.payTo.trim() || null,
         invoice_from: s.invoiceFrom.trim() || null,
+        invoice_address: s.invoiceAddress.trim() || null,
         logo_url: s.logoUrl.trim() || null,
         opens_at: s.opensAt,
         closes_at: s.closesAt,
